@@ -33,7 +33,7 @@ Screenshots, screen recording, casting to insecure displays and Recents previews
 
 ## Download the current test APK
 
-The [signed debug APK for build 182](https://github.com/thekozugroup/PopcornStash/releases/download/test-build-2026-11-20/popcornstash-debug.apk) and its checksum are on the [GitHub test release](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-2026-11-20). Install it manually over a build signed with the same debug certificate using `adb install -r`. Production updates use the original release signing identity.
+[GitHub test build 187](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-2026-11-20-folder-menus) includes the signed debug APK and its SHA-256 checksum. To upgrade from GitHub test build 184, open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Keep the existing app installed so Android preserves its app data. Both builds use the same debug certificate.
 
 ## Build the app
 
@@ -136,11 +136,15 @@ Before anything is installed, the download must match the SHA-256 published next
 
 **What the app sends to GitHub:** once a day (unless turned off) and when you tap Check for updates, a request for the repository's public release list (`api.github.com/repos/thekozugroup/PopcornStash/releases`); when you tap Update, the download of the APK and its checksum. The requests carry the app's name and version (`PopcornStash-Android/0.1.0+412`) and nothing else: no account, no token, nothing about your server, your phone or what is in your libraries. GitHub sees your network's address, as for any web request. The app keeps the last answer's ETag, so an unchanged list comes back empty and saves the download; it still counts towards GitHub's limit of 60 such requests an hour from one network address, and the app says when that limit is reached.
 
-### Switching to the builds on GitHub
+### Updating the GitHub test builds
+
+The updater compiled into debug builds 184 and 187 blocks in-app installation for all debug builds. Moving one of these APKs into the numeric `android-N` feed makes the old app show a reinstall prompt with instructions intended for a change of signing key. For the same-signed GitHub test upgrade from build 184 to build 187, install the APK over the existing app to keep its data.
+
+### Switching to production-signed builds
 
 **Owner, before anyone switches:** add the release key's fingerprint (the value in `android/release-cert.sha256`) to `STASH_ANDROID_ASSETLINKS`, next to the debug key's, and recreate the container ([Sign in with a passkey](#sign-in-with-a-passkey)). Until then the switched app signs in by pairing only.
 
-A copy that was not installed from GitHub (any debug build, or a release signed with your own key) cannot update itself from the builds there: Settings says "Build 415 needs a one-time reinstall." and offers **Open the release page**, and it gets no daily notification. Switch once, in this order:
+The following steps are for switching from a different signing key to the production signing key. In this case Android requires a fresh installation. Settings shows “Build 415 needs a one-time reinstall” and offers **Open the release page**.
 
 1. In the app, choose **Open the release page** (or open [github.com/thekozugroup/PopcornStash/releases](https://github.com/thekozugroup/PopcornStash/releases) and find the newest "Android app, build N"). Under **Assets**, download `popcornstash-android-N.apk`. The browser may warn that the file might be harmful; keep it.
 2. Uninstall PopcornStash (press and hold its icon, then Uninstall). This signs it out and removes what it kept on the phone. Android will not install the new copy over the old one, because they are signed with different keys.

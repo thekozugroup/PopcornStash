@@ -1,3 +1,9 @@
+## Build 187 updater investigation, 2026-11-21
+
+The public GitHub release list contained manual test tags only. The installed updater reads published `android-N` releases with exact APK and SHA-256 asset names. Publishing build 187 with that layout proved discovery, then source review showed that build 184 routes every debug build to its reinstall prompt before it checks the candidate APK signature. The task's feed entry and tag were withdrawn to avoid showing those uninstall instructions. The existing manual release remains available and explains the in-place update.
+
+Downloaded both published APKs and verified the package, respective version codes 184 and 187, and the shared certificate SHA-256 `20a6923903ddb545a4458698925e2715e2d1b9df3d7dbc20d2fc927ea847018d`. The published build 187 APK matches SHA-256 `58264d3bae59b46f70f05b878dd713361503edabbd1b46f2aa1664e9fe709cfe`. An Android 36 ARM64 emulator accepted build 187 over 184 and retained the app UID and a test file in app-private storage. This verified Android's in-place installation path. In-app transfer from build 184 requires an updater the installed binary does not contain.
+
 ## Folder and download views, 2026-11-20
 
 Video collections on web and Android open with their subfolders collapsed, including series collections. Search stays visible. A single top-right menu holds subfolder visibility, folder actions and bulk video selection. Up or Back returns to the parent. Photos keep the timeline. Rename and Flatten files still show a preview before any physical file change.
