@@ -106,7 +106,7 @@ After the first release only: ghcr.io creates the package as private, and the sc
 
 ### The Android app
 
-The app updates itself from GitHub releases ([docs/android.md](docs/android.md#updates)). [scripts/android-release.sh](scripts/android-release.sh) publishes one: after main is pushed with a change under `android/`, it builds the release APK from that commit, signs it, checks it and creates the GitHub release `android-N`, where N is the number of commits on main (`git rev-list --count HEAD`, so it only grows). The APK's versionCode is N and its versionName the Cargo version with the build (`0.1.0+412`). The release is marked as a pre-release, so GitHub's "latest release" stays the server's, and carries `popcornstash-android-N.apk` and its `.sha256`. Every app checks those releases once a day and offers the newest build.
+The app updates itself from GitHub releases ([docs/android.md](docs/android.md#updates)). [scripts/android-release.sh](scripts/android-release.sh) publishes one: after main is pushed with a change under `android/`, it builds the release APK from that commit, signs it, checks it and creates the GitHub release `android-N`, where N is the number of commits on main (`git rev-list --count HEAD`, so it only grows). The APK's versionCode is N and its versionName the Cargo version with the build (`0.1.0+412`). The release is marked as a pre-release, so GitHub's "latest release" stays the server's, and carries `popcornstash-android-N.apk` and its `.sha256`. The production updater checks these releases once a day and offers the newest build.
 
 ```sh
 scripts/android-release.sh --dry-run   # build, sign and check; print what it would publish
@@ -137,7 +137,7 @@ docker run --rm -it -v "$PWD:/out" -w /out eclipse-temurin:21 \
 
 Put the SHA-256 line's value (colons are fine) in `android/release-cert.sha256` and commit it: it is public, the script refuses to publish an APK signed with any other key, and the app uses it to tell a copy signed with another key that it cannot update itself. Store `release.jks` and its password somewhere safe outside the repository as well as in the environment's secrets. **Losing the key means every phone has to uninstall the app and install it again** (and pair again): Android installs an update only when it is signed with the same key. Leaking it lets someone else sign updates the app would accept.
 
-After pushing to main a change under `android/`, run `scripts/android-release.sh`. Before the first build is published, every copy of the app is a debug build signed with its builder's own key; [docs/android.md](docs/android.md#switching-to-the-builds-on-github) says how to move a phone to the GitHub builds once.
+Publish every new Android version on GitHub Releases. If production signing is unavailable, build the tested APK from clean, pushed main with the existing test signing identity. Publish it as a manual prerelease under `test-build-android-N` and attach its SHA-256 checksum. Keep `android-N` tags for APKs signed with the production key. Verify the release's tag points to the built commit and that GitHub reports the expected APK digest before sharing the release link. [Android installation instructions](docs/android.md#updating-the-github-test-builds)
 
 ## License
 

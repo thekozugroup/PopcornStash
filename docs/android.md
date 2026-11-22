@@ -124,7 +124,7 @@ Startup logs report malformed certificates, missing permissions, noncanonical fi
 
 ## Updates
 
-The app updates itself from the project's GitHub releases. Each push to main that changes the app is built, signed with the project's release key and published as a release named "Android app, build N" (tag `android-N`), where N is the build number: it only ever grows. The server is not updated this way; you update the container yourself ([docs/deployment.md](deployment.md)).
+Every new Android version is published on GitHub Releases. Builds signed with the project's production key use the `android-N` tag for in-app updates, where N is the increasing build number. When production signing is unavailable, the existing test signing identity is used for a manual prerelease containing the APK and its SHA-256 checksum. The server is updated separately. [Server update instructions](deployment.md)
 
 **Settings, This app** shows the version and build ("Version 0.1.0, build 412") and where updates stand:
 

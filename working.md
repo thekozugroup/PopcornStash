@@ -1,3 +1,9 @@
+## Android GitHub release handoff, 2026-11-22
+
+Each new Android version now has a documented GitHub Releases handoff. Use the production release script when signing is available. Otherwise publish a manual test prerelease with the established test certificate, the APK and its SHA-256 checksum. Verify the source tag and uploaded APK digest before sharing the link.
+
+The current [build 187 release](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-2026-11-20-folder-menus) is public and points to application commit `30481a24119c578c19ea15fdccad5bec86fc3c50`. The GitHub asset digest matched the retained APK. This change updates the release instructions.
+
 ## Build 187 updater investigation, 2026-11-21
 
 The public GitHub release list contained manual test tags only. The installed updater reads published `android-N` releases with exact APK and SHA-256 asset names. Publishing build 187 with that layout proved discovery, then source review showed that build 184 routes every debug build to its reinstall prompt before it checks the candidate APK signature. The task's feed entry and tag were withdrawn to avoid showing those uninstall instructions. The existing manual release remains available and explains the in-place update.
