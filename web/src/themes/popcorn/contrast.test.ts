@@ -1,16 +1,6 @@
 /**
- * Action Blue pairings in the built Popcorn theme (popcorn.css, what ships),
- * measured with the WCAG 2 contrast formula in light and dark:
- *
- * - White on Action Blue, and on every hovered or pressed Action Blue fill,
- *   at 4.5:1 or more: button labels, checkbox marks, the switch's on knob.
- * - Thin Action Blue indicators at 3:1 or more against what they sit on:
- *   focus rings (on the page, a panel, a dialog, the Inbox form's fill and
- *   every Banner tint), the caret, progress fills against their track,
- *   checked boxes and on switches against the page and a panel.
- * - Over media, the zinc accent Astryx substitutes and its hover and press.
- *
- * DESIGN.md (Colors, Action Blue) records the same numbers.
+ * Kozu semantic roles and WCAG 2 contrast in the generated Astryx CSS.
+ * Measure interactive and media colors after their overlays are composited.
  */
 import {describe, expect, it} from 'vitest';
 import css from './popcorn.css?raw';
@@ -101,6 +91,12 @@ function color(value: string, scheme: Scheme, scopes: Declarations[] = [tokens])
     const [light = '', dark = ''] = splitArgs(call[2] ?? '');
     return color(scheme === 'light' ? light : dark, scheme, scopes);
   }
+  if (call?.[1] === 'rgb') {
+    const [channels = '', alphaPart] = (call[2] ?? '').split('/');
+    const [r = 0, g = 0, b = 0] = channels.trim().split(/\s+/).map(value => Number(value) / 255);
+    const opacity = alphaPart === undefined ? 1 : Number.parseFloat(alphaPart) / 100;
+    return [r, g, b, opacity];
+  }
   if (call?.[1] === 'oklch') {
     const [channels = '', alphaPart] = (call[2] ?? '').split('/');
     const [l = '0', c = '0', h = '0'] = channels.trim().split(/\s+/);
@@ -141,32 +137,72 @@ function contrast(a: Rgba, b: Rgba): number {
 
 const token = (name: string, scheme: Scheme, scopes?: Declarations[]) => color(`var(${name})`, scheme, scopes);
 
-describe.each(['light', 'dark'] as const)('Action Blue in %s', scheme => {
+const kitRoles = {
+  canvas: ['#FCFCFC', '#141A23'],
+  surface: ['#FFFFFF', '#202732'],
+  subtle: ['#F0F2F5', '#303946'],
+  ink: ['#141A23', '#FCFCFC'],
+  secondary: ['#5E6879', '#C3CAD4'],
+  action: ['#3A50A7', '#ABC1FF'],
+  'on-action': ['#FFFFFF', '#141A23'],
+  tint: ['#E9EFFF', '#1D2A57'],
+  focus: ['#8E51C4', '#EFBF37'],
+  attention: ['#8C3F15', '#FFB08C'],
+  recovery: ['#31672F', '#A7D5A4'],
+  information: ['#3A50A7', '#ABC1FF'],
+} as const;
+
+describe.each(['light', 'dark'] as const)('Kozu roles in %s', scheme => {
   const accent = token('--color-accent', scheme);
-  const white = token('--color-on-accent', scheme);
+  const onAccent = token('--color-on-accent', scheme);
+  const focus = token('--focus-outline-color', scheme);
   const page = token('--color-background-body', scheme);
   const panel = token('--color-background-surface', scheme);
-  const popover = token('--color-background-popover', scheme);
+  const subtle = token('--color-background-muted', scheme);
 
-  it('is Tailwind blue-600 with white on it, at 4.5:1 or more', () => {
-    expect(accent.slice(0, 3).map(v => Math.round(v * 255))).toEqual([0x15, 0x5d, 0xfc]);
-    expect(white.slice(0, 3).map(v => Math.round(v * 255))).toEqual([255, 255, 255]);
-    expect(contrast(white, accent)).toBeGreaterThanOrEqual(4.5);
-    // Badges and status fills on Action Blue, and the focus ring, are the same blue.
-    expect(token('--astryx-theme-neutral-color-status-fill-accent', scheme)).toEqual(accent);
-    expect(token('--focus-outline-color', scheme)).toEqual(accent);
+  it('preserves the kit colors and maps the Astryx surface, action and focus roles', () => {
+    for (const [role, [light, dark]] of Object.entries(kitRoles)) {
+      expect(token(`--kozu-${role}`, scheme), role).toEqual(color(scheme === 'light' ? light : dark, scheme));
+    }
+    const astryxRoles = {
+      '--color-background-body': 'canvas',
+      '--color-background-surface': 'surface',
+      '--color-background-card': 'surface',
+      '--color-background-popover': 'surface',
+      '--color-background-muted': 'subtle',
+      '--color-text-primary': 'ink',
+      '--color-text-secondary': 'secondary',
+      '--color-accent': 'action',
+      '--color-text-accent': 'action',
+      '--color-on-accent': 'on-action',
+      '--color-accent-muted': 'tint',
+      '--focus-outline-color': 'focus',
+    };
+    for (const [astryx, kozu] of Object.entries(astryxRoles)) {
+      expect(token(astryx, scheme), astryx).toEqual(token(`--kozu-${kozu}`, scheme));
+    }
+    for (const [name, surface] of Object.entries({page, panel, subtle})) {
+      for (const foreground of ['--color-text-primary', '--color-text-secondary', '--color-text-accent']) {
+        expect(contrast(token(foreground, scheme), surface), `${foreground} on ${name}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(focus, surface), name).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(onAccent, accent)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps a primary button label at 4.5:1 or more on hover and press, going darker', () => {
     const primary = [tokens, rule('.astryx-button[data-variant="primary"]')];
     for (const state of ['--color-overlay-hover', '--color-overlay-pressed']) {
       const fill = over(token(state, scheme, primary), accent);
-      expect(contrast(white, fill), state).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(onAccent, fill), state).toBeGreaterThanOrEqual(4.5);
       expect(luminance(fill), state).toBeLessThan(luminance(accent));
+      for (const surface of [page, panel, subtle]) {
+        expect(contrast(fill, surface), state).toBeGreaterThanOrEqual(3);
+      }
     }
   });
 
-  it('keeps the white mark and knob at 4.5:1 or more on a hovered checked control', () => {
+  it('keeps the mark and knob at 4.5:1 or more on a hovered checked control', () => {
     const controls = [
       '.astryx-switch[data-checked="checked"]',
       '.astryx-checkbox-indicator[data-checked="checked"]',
@@ -175,7 +211,7 @@ describe.each(['light', 'dark'] as const)('Action Blue in %s', scheme => {
     for (const selector of controls) {
       // Astryx: color-mix(in srgb, accent, tint-hover 15%) while the control is hovered.
       const hovered = mix(accent, token('--color-tint-hover', scheme, [tokens, rule(selector)]), 0.15);
-      expect(contrast(white, hovered), selector).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(onAccent, hovered), selector).toBeGreaterThanOrEqual(4.5);
       expect(luminance(hovered), selector).toBeLessThan(luminance(accent));
       // Still a control that stands out from the page and a panel while hovered.
       expect(contrast(hovered, page), selector).toBeGreaterThanOrEqual(3);
@@ -188,46 +224,50 @@ describe.each(['light', 'dark'] as const)('Action Blue in %s', scheme => {
     expect(contrast(knob, accent)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('keeps the white mark and knob at 3:1 or more while a checked control is pressed', () => {
-    // Astryx lays its own press overlay over a checked box, radio or on switch (Zinc Black in
-    // light, white in dark, set on the row for a touch press, out of the theme's reach). A
-    // mark or knob is a graphic, so its bar is 3:1; the label of a pressed button is held to
-    // 4.5:1 above.
+  it('keeps the mark and knob at 3:1 or more while a checked control is pressed', () => {
     const pressed = over(token('--color-overlay-pressed', scheme), accent);
-    expect(contrast(white, pressed)).toBeGreaterThanOrEqual(3);
+    expect(contrast(onAccent, pressed)).toBeGreaterThanOrEqual(3);
   });
 
-  it('keeps thin Action Blue indicators at 3:1 or more against what they sit on', () => {
-    // Focus rings, the caret, checked boxes and on switches: page, panel, dialog.
-    for (const [name, surface] of Object.entries({page, panel, popover})) {
+  it('keeps thin indicators at 3:1 or more against their controls or tracks', () => {
+    const off = token('--popcorn-switch-off', scheme);
+    const field = [tokens, rule('.astryx-text-input')];
+    const edge = token('--color-border-emphasized', scheme, field);
+    for (const [name, surface] of Object.entries({page, panel, subtle})) {
       expect(contrast(accent, surface), name).toBeGreaterThanOrEqual(3);
+      expect(contrast(off, surface), name).toBeGreaterThanOrEqual(3);
+      expect(contrast(edge, surface), name).toBeGreaterThanOrEqual(3);
     }
-    // The fill that holds the Inbox edit form, whose focus rings sit on it.
-    expect(contrast(accent, token('--popcorn-control-well', scheme))).toBeGreaterThanOrEqual(3);
-    // A download's progress fill against its track.
+    expect(contrast(focus, token('--popcorn-control-well', scheme))).toBeGreaterThanOrEqual(3);
     const bar = [tokens, rule('.astryx-progress-bar[data-variant="accent"]')];
     const fill = token('--color-accent', scheme, bar);
     const track = over(token('--color-background-muted', scheme, bar), panel);
     expect(contrast(fill, track)).toBeGreaterThanOrEqual(3);
-    // The watched hairline on a tile or an episode frame, on its Stage Black track.
-    expect(contrast(accent, token('--popcorn-stage', scheme))).toBeGreaterThanOrEqual(3);
+    expect(contrast(token('--popcorn-media-progress', scheme), token('--popcorn-stage', scheme))).toBeGreaterThanOrEqual(3);
   });
 
   it('keeps selected text at 4.5:1 or more on the selection tint', () => {
     const tint = over(token('--color-accent-muted', scheme), panel);
-    expect(contrast(token('--color-text-primary', scheme), tint)).toBeGreaterThanOrEqual(4.5);
+    for (const foreground of ['--color-text-primary', '--color-text-secondary']) {
+      expect(contrast(token(foreground, scheme), tint), foreground).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(focus, tint)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps secondary text readable on hovered and pressed subtle controls', () => {
+    const secondary = token('--color-text-secondary', scheme);
+    for (const state of ['--color-overlay-hover', '--color-overlay-pressed']) {
+      expect(contrast(secondary, over(token(state, scheme), subtle)), state).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('keeps the focus ring of a button in a Banner at 3:1 or more on its tint', () => {
-    // The Banner paints its status tint behind its buttons (PasskeyNotice's "Open <host>",
-    // "Try again", "Open VPN settings"), and the ring's 3px offset lands on that tint. A
-    // Banner sits on the page or inside a panel or dialog.
     const tints = {info: '--color-accent-muted', warning: '--color-warning-muted', error: '--color-error-muted', success: '--color-success-muted'};
     for (const [status, tintName] of Object.entries(tints)) {
       const banner = [tokens, rule('.astryx-banner'), rule(`.astryx-banner[data-status="${status}"]`)];
       const ring = token('--focus-outline-color', scheme, banner);
-      expect(ring, status).toEqual(accent);
-      for (const [name, surface] of Object.entries({page, panel, popover})) {
+      expect(ring, status).toEqual(focus);
+      for (const [name, surface] of Object.entries({page, panel, subtle})) {
         const tint = over(token(tintName, scheme, banner), surface);
         expect(contrast(ring, tint), `${status} on the ${name}`).toBeGreaterThanOrEqual(3);
         // Its title and text, in the status colour, stay well above 4.5:1.
@@ -235,16 +275,45 @@ describe.each(['light', 'dark'] as const)('Action Blue in %s', scheme => {
       }
     }
   });
+
+  it('keeps solid status labels and destructive action labels at 4.5:1 or more', () => {
+    for (const status of ['accent', 'warning', 'error', 'success']) {
+      const fill = token(`--astryx-theme-neutral-color-status-fill-${status}`, scheme);
+      expect(contrast(token(`--color-on-${status}`, scheme), fill), status).toBeGreaterThanOrEqual(4.5);
+    }
+    const destructive = [tokens, rule('.astryx-button[data-variant="destructive"]')];
+    for (const state of ['--color-overlay-hover', '--color-overlay-pressed']) {
+      const fill = over(token(state, scheme, destructive), token('--color-error-muted', scheme));
+      expect(contrast(token('--color-error', scheme), fill), state).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps the three material fill opacities exact', () => {
+    const ink = color(scheme === 'light' ? '#FFFFFF' : '#141A23', scheme).slice(0, 3);
+    const fills = {control: [0.42, 0.34], toolbar: [0.52, 0.44], overlay: [0.70, 0.60]};
+    for (const [material, [light, dark]] of Object.entries(fills)) {
+      expect(token(`--kozu-${material}-glass`, scheme)).toEqual([...ink, scheme === 'light' ? light : dark]);
+    }
+  });
 });
 
-describe('Action Blue over media', () => {
+describe('Controls over media', () => {
+  it('keeps white icons legible against black and white images', () => {
+    for (const image of ['white', 'black']) {
+      for (const fill of ['--popcorn-media-control', '--popcorn-media-control-hover']) {
+        const background = over(token(fill, 'dark'), color(image, 'dark'));
+        expect(contrast(token('--color-on-dark', 'dark'), background), `${fill} on ${image}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it('puts dark content on the light accent a dark picture gets, and light on the dark one', () => {
     for (const [media, scheme] of [['dark', 'dark'], ['light', 'light']] as const) {
       const surface = [tokens, rule(`[data-astryx-media="${media}"]`)];
       const fill = token('--color-accent', scheme, surface);
       const onFill = token('--color-on-accent', scheme, surface);
       expect(contrast(onFill, fill), media).toBeGreaterThanOrEqual(4.5);
-      // A primary button there, hovered and pressed: zinc steps, not Action Blue ones.
+      // A primary button on media uses Graphite hover and press steps.
       const primary = [...surface, rule('.astryx-button[data-variant="primary"]')];
       for (const state of ['--color-overlay-hover', '--color-overlay-pressed']) {
         const stepped = over(token(state, scheme, primary), fill);

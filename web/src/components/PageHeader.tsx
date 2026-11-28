@@ -19,7 +19,7 @@ const styles = stylex.create({
     rowGap: 16,
     marginBottom: 32,
   },
-  title: {minHeight: 44, display: 'flex', alignItems: 'center'},
+  title: {minHeight: 48, display: 'flex', alignItems: 'center'},
   copy: {
     display: 'flex',
     flexDirection: 'column',
@@ -36,7 +36,7 @@ const styles = stylex.create({
     textWrap: 'pretty',
   },
   actionsBelow: {
-    marginTop: 14,
+    marginTop: 12,
   },
   actions: {
     display: 'flex',

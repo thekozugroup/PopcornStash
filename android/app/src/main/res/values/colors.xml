@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Popcorn page colour (zinc-50) and the Icon Composer Azure fallback; Compose uses ui/theme/Color.kt. -->
-    <color name="page">#FFFAFAFA</color>
+    <!-- Popcorn page colour and the Icon Composer Azure fallback; Compose uses ui/theme/Color.kt. -->
+    <color name="page">#FFFCFCFC</color>
     <color name="launcher_background">#FF0088FF</color>
 </resources>

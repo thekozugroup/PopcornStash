@@ -319,7 +319,6 @@ export default function DownloadsPage() {
     <>
       <PageHeader
         title="Downloads"
-        actions={isOwner ? <Button label="Clean completed files" variant="secondary" href="/clean?folder=Downloads%2FCompleted" /> : undefined}
         subtitle="New files land here first, then move into your library."
       />
 
@@ -407,7 +406,7 @@ export default function DownloadsPage() {
           </section>
         ) : null}
 
-        {isReady && finished.length > 0 ? (
+        {isReady && (finished.length > 0 || isOwner) ? (
           <section aria-labelledby="finished-title" {...stylex.props(styles.section)}>
             <div {...stylex.props(styles.sectionHeader)}>
               <Heading level={2} id="finished-title">
@@ -416,23 +415,28 @@ export default function DownloadsPage() {
               <Text type="supporting" color="secondary" xstyle={styles.count}>
                 {finished.length}
               </Text>
+              {isOwner ? <div {...stylex.props(styles.layoutOptions)}>
+                <Button label="Clean completed files" variant="ghost" href="/clean?folder=Downloads%2FCompleted" />
+              </div> : null}
             </div>
-            <div {...stylex.props(styles.panel)}>
-              <TransferList grouped={grouped} libraries={libraries ?? []} label="finished-title" entries={visibleFinished.map(download => ({
-                key: download.id, libraryId: download.library_id,
-                row: <FinishedRow download={download} items={items} isOwner={isOwner} isRetrying={retrying.has(download.id)}
-                  onRetry={item => void retry(item)} onUploadAgain={() => uploadInputRef.current?.click()} onRemove={setRemoveTarget} />,
-              }))} />
-              {finished.length > visibleFinished.length ? (
-                <div {...stylex.props(styles.more)}>
-                  <Button
-                    label={`Show ${Math.min(FINISHED_PAGE, finished.length - visibleFinished.length)} more`}
-                    variant="ghost"
-                    onClick={() => setFinishedShown(shown => shown + FINISHED_PAGE)}
-                  />
-                </div>
-              ) : null}
-            </div>
+            {finished.length > 0 ? (
+              <div {...stylex.props(styles.panel)}>
+                <TransferList grouped={grouped} libraries={libraries ?? []} label="finished-title" entries={visibleFinished.map(download => ({
+                  key: download.id, libraryId: download.library_id,
+                  row: <FinishedRow download={download} items={items} isOwner={isOwner} isRetrying={retrying.has(download.id)}
+                    onRetry={item => void retry(item)} onUploadAgain={() => uploadInputRef.current?.click()} onRemove={setRemoveTarget} />,
+                }))} />
+                {finished.length > visibleFinished.length ? (
+                  <div {...stylex.props(styles.more)}>
+                    <Button
+                      label={`Show ${Math.min(FINISHED_PAGE, finished.length - visibleFinished.length)} more`}
+                      variant="ghost"
+                      onClick={() => setFinishedShown(shown => shown + FINISHED_PAGE)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         ) : null}
       </div>

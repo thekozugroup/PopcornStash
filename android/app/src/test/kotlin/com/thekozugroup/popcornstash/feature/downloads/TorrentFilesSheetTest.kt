@@ -14,7 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.thekozugroup.popcornstash.data.api.TorrentFile
 import com.thekozugroup.popcornstash.data.api.TorrentFileKind
@@ -58,7 +59,7 @@ class TorrentFilesSheetTest {
     @Test
     fun savedChoicesAreVisibleAndSubtitlesAreFullyOptional() {
         show()
-        compose.onNodeWithTag("torrent file list").performScrollToIndex(1)
+        compose.onNodeWithTag("torrent file list").performScrollToKey(4)
         compose.onNodeWithTag("torrent file 4").assertIsOn()
         compose.onNodeWithTag("torrent file 8").assertIsOff().performClick().assertIsOn()
         compose.onNodeWithText("Save").assertIsEnabled()
@@ -70,6 +71,23 @@ class TorrentFilesSheetTest {
         compose.onNodeWithTag("torrent file 8").performClick()
         compose.onNodeWithText("Save").assertIsEnabled().performClick()
         assertEquals(listOf("save"), calls)
+    }
+
+    @Test
+    fun savedNameFiltersOpenWhenTheManifestArrives() {
+        val manifest = shown.value
+        shown.value = manifest.copy(loading = true, ready = false, files = emptyList())
+        show()
+        compose.runOnIdle {
+            shown.value = manifest.copy(draft = TorrentRuleDraft(enabled = true, include = "Film"))
+        }
+        compose.onNodeWithText("Name contains").assertExists()
+        compose.onNodeWithText("Hide name filters").performScrollTo().performClick()
+        compose.onNodeWithText("Name contains").assertDoesNotExist()
+        compose.runOnIdle { shown.value = shown.value.copy(refreshing = true) }
+        compose.onNodeWithText("Name contains").assertDoesNotExist()
+        compose.onNodeWithText("Name filters").assertExists()
+        assertEquals(setOf(4), shown.value.selected)
     }
 
     @Test
@@ -87,7 +105,7 @@ class TorrentFilesSheetTest {
         val many = (0..499).map { TorrentFile(it * 3, "Episode $it.mkv", 1000, TorrentFileKind.Video, true) }
         shown.value = shown.value.copy(files = many, selected = many.map { it.index }.toSet())
         show()
-        compose.onNodeWithTag("torrent file list").performScrollToIndex(500)
+        compose.onNodeWithTag("torrent file list").performScrollToKey(1497)
         compose.onNodeWithTag("torrent file 1497").performClick().assertIsOff()
         compose.onNodeWithText("Save").assertIsEnabled().performClick()
         assertEquals(listOf("save"), calls)
@@ -97,7 +115,7 @@ class TorrentFilesSheetTest {
     fun aSaveInProgressLocksChoicesAndCancel() {
         shown.value = shown.value.copy(busy = true)
         show()
-        compose.onNodeWithTag("torrent file list").performScrollToIndex(1)
+        compose.onNodeWithTag("torrent file list").performScrollToKey(4)
         compose.onNodeWithTag("torrent file 4").assertIsNotEnabled()
         compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNodeWithText("Cancel").assertIsNotEnabled()

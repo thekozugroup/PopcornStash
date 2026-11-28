@@ -2,8 +2,7 @@
  * The signed-in app shell: Astryx AppShell with a sticky 228px SideNav on
  * desktop (Home, every library the person can see with its own icon, Other
  * files, Inbox, Downloads, Settings); under 800px a compact top bar with a
- * menu drawer, plus Home, the first three libraries and Downloads one tap
- * away. Owns the libraries list for every page below it, route-change focus,
+ * menu drawer and a floating tab bar for the frequent destinations. Owns the libraries list for every page below it, route-change focus,
  * the skip link (AppShell's), and the window-wide file drop overlay.
  */
 import * as stylex from '@stylexjs/stylex';
@@ -26,6 +25,7 @@ import {useInboxCount} from '../hooks/useInboxCount';
 import {LibrariesProvider, useLibraries} from './LibrariesProvider';
 import {NavPlaceContext, navPath, type NavPlace} from './navPlace';
 import {NAV_ICON_SIZE, NAV_ICON_STROKE, isActive, navGroups, quickDestinations} from './navigation';
+import './AppLayout.css';
 
 const MAIN_ID = 'astryx-app-shell-main';
 
@@ -68,34 +68,41 @@ const styles = stylex.create({
     maxWidth: 1320,
     marginInline: 'auto',
     paddingBlockStart: {default: 28, '@media (max-width: 799px)': 20},
-    paddingBlockEnd: {default: 'clamp(40px, 6vw, 80px)', '@media (max-width: 799px)': 48},
+    paddingBlockEnd: {
+      default: 'clamp(40px, 6vw, 80px)',
+      '@media (max-width: 799px)': 'calc(104px + env(safe-area-inset-bottom, 0px))',
+    },
     paddingInline: {default: 'clamp(24px, 5vw, 64px)', '@media (max-width: 799px)': 20},
     minWidth: 0,
   },
   quickNav: {
+    position: 'fixed',
+    zIndex: 9,
     display: 'grid',
-    // Room between cells so a long label's pill ("Downloads") never touches its neighbour.
     columnGap: 4,
-    maxWidth: 560,
-    marginBottom: 24,
-    // The current link's pill lines up with the page gutter, like the content below it.
-    marginInline: 0,
+    width: 'min(560px, calc(100% - 24px))',
+    insetInline: 0,
+    marginInline: 'auto',
+    bottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colorVars['--color-border-emphasized'],
+    borderRadius: 'var(--radius-container)',
+    padding: 4,
   },
-  // Icon above its label, like the sidebar's icon before its label; the
-  // current link's fill covers both.
   quickLink: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 2,
     minWidth: 0,
     minHeight: 52,
     // No side padding: "Downloads" needs the whole cell on a 390px phone.
     paddingInline: 0,
-    paddingBlock: 6,
+    paddingBlock: 4,
     borderRadius: 'var(--radius-element)',
-    color: colorVars['--color-text-secondary'],
+    color: colorVars['--color-text-primary'],
     fontSize: 12,
     fontWeight: 500,
     lineHeight: '16px',
@@ -107,13 +114,17 @@ const styles = stylex.create({
     },
     outlineStyle: {default: 'none', ':focus-visible': 'solid'},
     outlineWidth: 2,
-    outlineColor: colorVars['--color-accent'],
+    outlineColor: 'var(--kozu-focus, var(--color-accent))',
     outlineOffset: -2,
   },
   quickLinkActive: {
     color: colorVars['--color-text-primary'],
-    backgroundColor: colorVars['--color-neutral'],
+    backgroundColor: colorVars['--color-accent-muted'],
   },
+  marker: {
+    width: 4, height: 4, borderRadius: '50%', backgroundColor: 'transparent',
+  },
+  markerActive: {backgroundColor: colorVars['--color-text-accent']},
   quickLabel: {
     maxWidth: '100%',
     overflow: 'hidden',
@@ -151,7 +162,7 @@ function QuickNav({place}: {place: NavPlace | null}) {
   if (!isMobile) return null;
   const destinations = quickDestinations(libraries ?? []);
   return (
-    <nav aria-label="Quick links" {...stylex.props(styles.quickNav, columnStyles.columns(destinations.length))}>
+    <nav aria-label="Quick links" data-kozu-dock {...stylex.props(styles.quickNav, columnStyles.columns(destinations.length))}>
       {destinations.map(destination => {
         const active = isActive(destination, pathname);
         return (
@@ -163,6 +174,7 @@ function QuickNav({place}: {place: NavPlace | null}) {
             {...stylex.props(styles.quickLink, active && styles.quickLinkActive)}>
             <NavIcon icon={destination.icon} />
             <span {...stylex.props(styles.quickLabel)}>{destination.label}</span>
+            <span aria-hidden="true" {...stylex.props(styles.marker, active && styles.markerActive)} />
           </Link>
         );
       })}
@@ -180,6 +192,7 @@ function PopcornSideNav({place}: {place: NavPlace | null}) {
   return (
     <SideNav
       aria-label="Main navigation"
+      className="popcorn-side-navigation"
       xstyle={isMobile ? undefined : styles.sideNav}
       header={
         <div {...stylex.props(styles.brandRow)}>

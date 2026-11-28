@@ -99,7 +99,7 @@ private fun SheetTitle(text: String) {
 
 @Composable
 fun popcornFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Popcorn.colors.accent,
+    focusedBorderColor = Popcorn.colors.focus,
     unfocusedBorderColor = Popcorn.colors.fieldOutline,
     focusedLabelColor = Popcorn.colors.text,
     unfocusedLabelColor = Popcorn.colors.textMuted,

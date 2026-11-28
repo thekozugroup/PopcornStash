@@ -6,33 +6,33 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-/**
- * The Popcorn palette: Tailwind v4 zinc, blue and status shades, converted from the
- * web theme's oklch values (web/src/themes/popcorn/popcornTheme.ts) to sRGB.
- */
+/** Kozu Helm 33 shared ramps in sRGB. Media stays on a black stage. */
 object PopcornPalette {
     val White = Color(0xFFFFFFFF)
     val Black = Color(0xFF000000)
 
-    val Zinc50 = Color(0xFFFAFAFA)
-    val Zinc100 = Color(0xFFF4F4F5)
-    val Zinc200 = Color(0xFFE4E4E7)
-    val Zinc300 = Color(0xFFD4D4D8)
-    val Zinc400 = Color(0xFF9F9FA9)
-    val Zinc500 = Color(0xFF71717B)
-    val Zinc600 = Color(0xFF52525C)
-    val Zinc700 = Color(0xFF3F3F46)
-    val Zinc800 = Color(0xFF27272A)
-    val Zinc900 = Color(0xFF18181B)
-    val Zinc950 = Color(0xFF09090B)
+    val Graphite50 = Color(0xFFFCFCFC)
+    val Graphite100 = Color(0xFFF0F2F5)
+    val Graphite200 = Color(0xFFDFE3E9)
+    val Graphite300 = Color(0xFFC3CAD4)
+    val Graphite400 = Color(0xFFA0A9B7)
+    val Graphite500 = Color(0xFF7D8899)
+    val Graphite600 = Color(0xFF5E6879)
+    val Graphite700 = Color(0xFF45505F)
+    val Graphite800 = Color(0xFF303946)
+    val Graphite900 = Color(0xFF202732)
+    val Graphite950 = Color(0xFF141A23)
 
-    val Blue400 = Color(0xFF51A2FF)
-    val Blue500 = Color(0xFF2B7FFF)
-    val Blue600 = Color(0xFF155DFC)
+    val Blue100 = Color(0xFFE9EFFF)
+    val Blue300 = Color(0xFFABC1FF)
+    val Blue700 = Color(0xFF3A50A7)
+    val Blue900 = Color(0xFF1D2A57)
+    val Violet600 = Color(0xFF8E51C4)
+    val Gold300 = Color(0xFFEFBF37)
 
-    val Emerald400 = Color(0xFF00D492)
+    val Emerald400 = Color(0xFFA7D5A4)
     val Emerald500 = Color(0xFF00BC7D)
-    val Emerald700 = Color(0xFF007A55)
+    val Emerald700 = Color(0xFF31632D)
     val Amber400 = Color(0xFFFFB900)
     val Amber500 = Color(0xFFFE9A00)
     val Amber700 = Color(0xFFBB4D00)
@@ -49,19 +49,18 @@ data class PopcornColors(
     val subtle: Color,
     val divider: Color,
     val outline: Color,
-    /** The edge of a text field: zinc-500, 3:1 or more against the page in light and dark. */
     val fieldOutline: Color,
     val text: Color,
     val textMuted: Color,
-    /** Action Blue: blue-600 in both themes, the one blue for fills, focus and progress. */
     val accent: Color,
-    /** Words, icons and press feedback on Action Blue: white, 5.25:1 on blue-600. */
     val onAccent: Color,
     val link: Color,
-    /** The track under a download's progress: 3:1 or more against Action Blue in both themes. */
+    val tint: Color,
+    val focus: Color,
+    val navigationInk: Color,
+    val mediaProgress: Color,
     val progressTrack: Color,
     val mediaHairline: Color,
-    /** The track under the watched bar on a picture: dark enough that Action Blue keeps 3:1 over any picture. */
     val mediaProgressTrack: Color,
     val stage: Color,
     val mediaControl: Color,
@@ -69,7 +68,7 @@ data class PopcornColors(
     val badge: Color,
     val onBadge: Color,
     val toolbarShadow: Color,
-    /** The floating toolbar's glass: `surface` at the alpha that keeps `textMuted` icons at 3:1 over any picture. */
+    /** Tint keeps navigation labels readable over the darkest and brightest frames. */
     val glass: Color,
     /** The 1dp edge of the glass toolbar. */
     val glassEdge: Color,
@@ -83,28 +82,32 @@ data class PopcornColors(
 )
 
 val LightPopcornColors = PopcornColors(
-    page = PopcornPalette.Zinc50,
+    page = PopcornPalette.Graphite50,
     surface = PopcornPalette.White,
-    subtle = PopcornPalette.Zinc100,
-    divider = PopcornPalette.Zinc200,
-    outline = PopcornPalette.Zinc300,
-    fieldOutline = PopcornPalette.Zinc500,
-    text = PopcornPalette.Zinc900,
-    textMuted = PopcornPalette.Zinc600,
-    accent = PopcornPalette.Blue600,
+    subtle = PopcornPalette.Graphite100,
+    divider = PopcornPalette.Graphite200,
+    outline = PopcornPalette.Graphite300,
+    fieldOutline = PopcornPalette.Graphite500,
+    text = PopcornPalette.Graphite950,
+    textMuted = PopcornPalette.Graphite600,
+    accent = PopcornPalette.Blue700,
     onAccent = PopcornPalette.White,
-    link = PopcornPalette.Blue600,
-    progressTrack = PopcornPalette.Zinc100,
-    mediaHairline = PopcornPalette.Zinc950.copy(alpha = 0.08f),
-    mediaProgressTrack = PopcornPalette.Zinc950.copy(alpha = 0.9f),
+    link = PopcornPalette.Blue700,
+    tint = PopcornPalette.Blue100,
+    focus = PopcornPalette.Violet600,
+    navigationInk = PopcornPalette.Graphite950,
+    mediaProgress = PopcornPalette.Blue300,
+    progressTrack = PopcornPalette.Graphite100,
+    mediaHairline = PopcornPalette.Graphite950.copy(alpha = 0.08f),
+    mediaProgressTrack = PopcornPalette.Graphite950.copy(alpha = 0.9f),
     stage = PopcornPalette.Black,
-    mediaControl = PopcornPalette.Zinc950.copy(alpha = 0.62f),
-    onMedia = PopcornPalette.Zinc50,
-    badge = PopcornPalette.Zinc900,
-    onBadge = PopcornPalette.Zinc50,
-    toolbarShadow = PopcornPalette.Zinc950.copy(alpha = 0.18f),
-    glass = PopcornPalette.White.copy(alpha = 0.8f),
-    glassEdge = PopcornPalette.Zinc950.copy(alpha = 0.1f),
+    mediaControl = PopcornPalette.Graphite950.copy(alpha = 0.62f),
+    onMedia = PopcornPalette.Graphite50,
+    badge = PopcornPalette.Blue100,
+    onBadge = PopcornPalette.Graphite950,
+    toolbarShadow = PopcornPalette.Graphite950.copy(alpha = 0.18f),
+    glass = PopcornPalette.White.copy(alpha = 0.64f),
+    glassEdge = PopcornPalette.Graphite950.copy(alpha = 0.1f),
     connected = PopcornPalette.Emerald700,
     connectedDot = PopcornPalette.Emerald500,
     warning = PopcornPalette.Amber700,
@@ -115,28 +118,31 @@ val LightPopcornColors = PopcornColors(
 )
 
 val DarkPopcornColors = PopcornColors(
-    page = PopcornPalette.Zinc950,
-    surface = PopcornPalette.Zinc900,
-    subtle = PopcornPalette.Zinc800,
-    divider = PopcornPalette.Zinc800,
-    outline = PopcornPalette.Zinc700,
-    fieldOutline = PopcornPalette.Zinc500,
-    text = PopcornPalette.Zinc50,
-    textMuted = PopcornPalette.Zinc400,
-    accent = PopcornPalette.Blue600,
-    onAccent = PopcornPalette.White,
-    link = PopcornPalette.Blue400,
-    // zinc-800 would leave Action Blue at 2.84:1; zinc-900 gives 3.38:1.
-    progressTrack = PopcornPalette.Zinc900,
+    page = PopcornPalette.Graphite950,
+    surface = PopcornPalette.Graphite900,
+    subtle = PopcornPalette.Graphite800,
+    divider = PopcornPalette.Graphite800,
+    outline = PopcornPalette.Graphite700,
+    fieldOutline = PopcornPalette.Graphite500,
+    text = PopcornPalette.Graphite50,
+    textMuted = PopcornPalette.Graphite300,
+    accent = PopcornPalette.Blue300,
+    onAccent = PopcornPalette.Graphite950,
+    link = PopcornPalette.Blue300,
+    tint = PopcornPalette.Blue900,
+    focus = PopcornPalette.Gold300,
+    navigationInk = PopcornPalette.Graphite50,
+    mediaProgress = PopcornPalette.Blue300,
+    progressTrack = PopcornPalette.Graphite900,
     mediaHairline = PopcornPalette.White.copy(alpha = 0.08f),
-    mediaProgressTrack = PopcornPalette.Zinc950.copy(alpha = 0.9f),
+    mediaProgressTrack = PopcornPalette.Graphite950.copy(alpha = 0.9f),
     stage = PopcornPalette.Black,
-    mediaControl = PopcornPalette.Zinc950.copy(alpha = 0.62f),
-    onMedia = PopcornPalette.Zinc50,
-    badge = PopcornPalette.Zinc50,
-    onBadge = PopcornPalette.Zinc900,
+    mediaControl = PopcornPalette.Graphite950.copy(alpha = 0.62f),
+    onMedia = PopcornPalette.Graphite50,
+    badge = PopcornPalette.Blue900,
+    onBadge = PopcornPalette.Graphite50,
     toolbarShadow = PopcornPalette.Black.copy(alpha = 0.6f),
-    glass = PopcornPalette.Zinc900.copy(alpha = 0.8f),
+    glass = PopcornPalette.Graphite900.copy(alpha = 0.76f),
     glassEdge = PopcornPalette.White.copy(alpha = 0.1f),
     connected = PopcornPalette.Emerald400,
     connectedDot = PopcornPalette.Emerald500,
@@ -153,14 +159,12 @@ fun PopcornColors.toColorScheme(): ColorScheme {
     return base.copy(
         primary = accent,
         onPrimary = onAccent,
-        primaryContainer = accent,
-        onPrimaryContainer = onAccent,
-        // Blue words on the inverse surface (a snackbar's action) take the link blue for that surface:
-        // blue-400 on light's zinc-900 (6.72:1; blue-600 would be 3.38:1), blue-600 on dark's zinc-50 (5.03:1).
-        inversePrimary = if (isDark) PopcornPalette.Blue600 else PopcornPalette.Blue400,
+        primaryContainer = tint,
+        onPrimaryContainer = text,
+        inversePrimary = if (isDark) PopcornPalette.Blue700 else PopcornPalette.Blue300,
         secondary = text,
         onSecondary = page,
-        secondaryContainer = subtle,
+        secondaryContainer = tint,
         onSecondaryContainer = text,
         tertiary = text,
         onTertiary = page,
@@ -173,15 +177,15 @@ fun PopcornColors.toColorScheme(): ColorScheme {
         surfaceVariant = subtle,
         onSurfaceVariant = textMuted,
         surfaceTint = page,
-        inverseSurface = if (isDark) PopcornPalette.Zinc50 else PopcornPalette.Zinc900,
-        inverseOnSurface = if (isDark) PopcornPalette.Zinc900 else PopcornPalette.Zinc50,
+        inverseSurface = if (isDark) PopcornPalette.Graphite50 else PopcornPalette.Graphite900,
+        inverseOnSurface = if (isDark) PopcornPalette.Graphite900 else PopcornPalette.Graphite50,
         error = error,
-        onError = if (isDark) PopcornPalette.Zinc950 else PopcornPalette.White,
+        onError = if (isDark) PopcornPalette.Graphite950 else PopcornPalette.White,
         errorContainer = error,
-        onErrorContainer = if (isDark) PopcornPalette.Zinc950 else PopcornPalette.White,
+        onErrorContainer = if (isDark) PopcornPalette.Graphite950 else PopcornPalette.White,
         outline = outline,
         outlineVariant = divider,
-        scrim = PopcornPalette.Zinc950,
+        scrim = PopcornPalette.Graphite950,
         surfaceBright = surface,
         surfaceDim = page,
         surfaceContainer = surface,

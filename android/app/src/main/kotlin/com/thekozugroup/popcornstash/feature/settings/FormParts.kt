@@ -199,7 +199,7 @@ private fun ChoiceRow(
 /** Text fields in the Popcorn colours: the zinc-500 edge, Action Blue only while focused. */
 @Composable
 fun stashFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Popcorn.colors.accent,
+    focusedBorderColor = Popcorn.colors.focus,
     unfocusedBorderColor = Popcorn.colors.fieldOutline,
     disabledBorderColor = Popcorn.colors.divider,
     focusedLabelColor = Popcorn.colors.text,

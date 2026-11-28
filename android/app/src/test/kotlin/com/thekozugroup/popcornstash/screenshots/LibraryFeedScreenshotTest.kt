@@ -23,6 +23,9 @@ import com.thekozugroup.popcornstash.testing.SampleMedia
 import com.thekozugroup.popcornstash.testing.VideoFeedFixtures
 import com.thekozugroup.popcornstash.testing.WithSampleImages
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
+import com.thekozugroup.popcornstash.ui.theme.DarkPopcornColors
+import com.thekozugroup.popcornstash.ui.theme.LightPopcornColors
+import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,13 +60,14 @@ class LibraryFeedScreenshotTest {
         compose.runOnUiThread { compose.activity.window.decorView.invalidate() }
         compose.waitForIdle()
         val home = compose.onNodeWithTag("tab Home").captureToImage().toPixelMap()
-        val whites = (home.width / 4 until home.width * 3 / 4).sumOf { x ->
+        val ink = if (dark) DarkPopcornColors.accent else LightPopcornColors.accent
+        val inkPixels = (home.width / 4 until home.width * 3 / 4).sumOf { x ->
             (home.height / 4 until home.height * 3 / 4).count { y ->
                 val pixel = home[x, y]
-                pixel.red > 0.9f && pixel.green > 0.9f && pixel.blue > 0.9f
+                abs(pixel.red - ink.red) < 0.02f && abs(pixel.green - ink.green) < 0.02f && abs(pixel.blue - ink.blue) < 0.02f
             }
         }
-        check(whites > 10) { "The selected Home glyph must be drawn before capture." }
+        check(inkPixels > 10) { "The selected Home glyph must be drawn before capture." }
         if (atEnd) compose.assertNothingUnderTheToolbar()
         compose.onRoot().captureRoboImage(screenshot(name))
     }

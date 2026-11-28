@@ -6,6 +6,7 @@ import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {HStack, Layout, LayoutContent, LayoutFooter, VStack} from '@astryxdesign/core/Layout';
 import {Divider} from '@astryxdesign/core/Divider';
+import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {useEffect, useId, useMemo, useRef, useState, type ReactNode} from 'react';
@@ -195,7 +196,6 @@ function FilePicker({data, fresh, refresh, download, header, loadError, busy, se
     <Layout header={header} content={<LayoutContent xstyle={styles.scroll} label="Torrent file review" role="region"><VStack gap={3}>
       {loadError}
       {actionError && <Banner status="error" title="Action could not be completed" description={actionError} collapsible={false} />}
-      {review && <Text as="p" color="secondary">Choose which files to download, then start the torrent.</Text>}
       {!review && canEdit && <HStack><Button label={editing ? 'Cancel edits' : 'Edit selection'} variant="secondary"
         isDisabled={busy} aria-expanded={editing} onClick={() => {
           setEdits(new Map());
@@ -206,13 +206,16 @@ function FilePicker({data, fresh, refresh, download, header, loadError, busy, se
           setEditing(!editing);
         }} /></HStack>}
       {editing && <VStack gap={2}>
+        <Heading level={3}>File rules</Heading>
         <TorrentTypeChoices showHelp={false} label="File types" value={types} onChange={next => changeFilters(draft, next)} disabled={busy} />
         <FileRulesEditor value={draft} onChange={next => changeFilters(next, types)} disabled={busy} error={filterError} />
         <HStack gap={2} wrap="wrap"><Button label="Filter" variant="secondary" isDisabled={busy} onClick={applyFilters} />
-          <Text type="supporting" color="secondary" role="status">{pendingFilters ? 'Apply filters to update the selection.' : 'Filter selects matching files.'}</Text>
+          <Text type="supporting" color="secondary" role="status">{pendingFilters ? 'Rules changed. Select Filter to update your selection.' : 'Filter updates which files are selected.'}</Text>
         </HStack>
       </VStack>}
-      <TextInput label="Find files in this torrent" value={search} hasClear onChange={value => { setSearch(value); setShown(PAGE_SIZE); }} />
+      {editing && <Divider />}
+      <TextInput label="Find files in this torrent" description={editing ? 'Search only changes which files are shown.' : undefined}
+        value={search} hasClear onChange={value => { setSearch(value); setShown(PAGE_SIZE); }} />
       {editing && <HStack gap={2} wrap="wrap">
         <Button label="Select shown" variant="ghost" isDisabled={busy || !visible.length} onClick={() => choose(visible.map(f => f.index), true)} />
         <Button label="Deselect shown" variant="ghost" isDisabled={busy || !visible.length} onClick={() => choose(visible.map(f => f.index), false)} />

@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +60,7 @@ import com.thekozugroup.popcornstash.feature.settings.CheckRow
 import com.thekozugroup.popcornstash.feature.settings.FieldError
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.QuietButton
+import com.thekozugroup.popcornstash.ui.components.SecondaryButton
 import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
@@ -143,6 +145,8 @@ fun TorrentFilesContent(
     val maxHeight = with(LocalDensity.current) { (containerHeight * 0.85f).toDp() }
     var search by rememberSaveable(state.download.id, state.reviewRequired) { mutableStateOf("") }
     var editing by rememberSaveable(state.download.id, state.reviewRequired) { mutableStateOf(false) }
+    var nameFiltersOverride by rememberSaveable(state.download.id, state.reviewRequired) { mutableStateOf<Boolean?>(null) }
+    val showNameFilters = nameFiltersOverride ?: (state.draft.include.isNotBlank() || state.draft.exclude.isNotBlank())
     val managing = state.hasFileProgress && !state.reviewRequired && !editing && !state.changed && !state.filtersEdited
     var confirmFiles by remember(state.download.id) { mutableStateOf<FinishFilesPlan?>(null) }
     var skipIndex by remember(state.download.id) { mutableStateOf<Int?>(null) }
@@ -216,6 +220,10 @@ fun TorrentFilesContent(
                 Text("${state.selected.size} of ${state.files.size} selected · ${formatBytes(bytes)}", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
                 Spacer(Modifier.height(Popcorn.spacing.s))
                 LazyColumn(Modifier.weight(1f, fill = false).testTag("torrent file list")) {
+                    item(key = "find") {
+                        RuleField("Find files in this torrent", search, { search = it }, !state.busy)
+                        Spacer(Modifier.height(Popcorn.spacing.xs))
+                    }
                     item(key = "filters") {
                         if (!state.reviewRequired) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
@@ -228,10 +236,12 @@ fun TorrentFilesContent(
                             if (!managing) Text("Uncheck files to skip them, then save. Only selected files will be imported.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
                         }
                         if (!managing) Column(verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                            Text("File types", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-                            TorrentFileKind.entries.chunked(if (largeText) 1 else 2).forEach { pair ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                                    pair.forEach { kind -> CheckRow(kind.label, kind in state.types, onToggle = { onType(kind) }, enabled = !state.busy, modifier = Modifier.weight(1f)) }
+                            Column {
+                                Text("File types", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+                                TorrentFileKind.entries.chunked(if (largeText) 1 else 2).forEach { pair ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+                                        pair.forEach { kind -> CheckRow(kind.label, kind in state.types, onToggle = { onType(kind) }, enabled = !state.busy, modifier = Modifier.weight(1f)) }
+                                    }
                                 }
                             }
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -250,14 +260,22 @@ fun TorrentFilesContent(
                                 Box(Modifier.weight(1f)) { RuleField("Minimum ($unit)", state.draft.minimum, { onDraft(state.draft.copy(minimum = it)) }, !state.busy, decimal = true) }
                                 Box(Modifier.weight(1f)) { RuleField("Maximum ($unit)", state.draft.maximum, { onDraft(state.draft.copy(maximum = it)) }, !state.busy, decimal = true) }
                             }
-                            RuleField("Name contains", state.draft.include, { onDraft(state.draft.copy(include = it)) }, !state.busy)
-                            RuleField("Name excludes", state.draft.exclude, { onDraft(state.draft.copy(exclude = it)) }, !state.busy)
-                            Text("Choose filters, then press Filter. Adjust individual files below. Separate alternative names with commas; blank sizes have no limit.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-                            QuietButton("Filter", onClick = onFilter, enabled = !state.busy)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs)) {
+                                SecondaryButton("Filter", onClick = onFilter, enabled = !state.busy)
+                                QuietButton(
+                                    if (showNameFilters) "Hide name filters" else "Name filters",
+                                    onClick = { nameFiltersOverride = !showNameFilters },
+                                    enabled = !state.busy,
+                                )
+                            }
+                            if (showNameFilters) {
+                                RuleField("Name contains", state.draft.include, { onDraft(state.draft.copy(include = it)) }, !state.busy)
+                                RuleField("Name excludes", state.draft.exclude, { onDraft(state.draft.copy(exclude = it)) }, !state.busy)
+                                Text("Separate alternative names with commas.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+                            }
                             if (state.filtersPending) Text("Filters changed · selection unchanged", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
                             FieldError(state.filterError)
                         }
-                        RuleField("Find files in this torrent", search, { search = it }, !state.busy)
                     }
                     if (visible.isEmpty()) item { Text("No matching files.", style = Popcorn.type.body, color = Popcorn.colors.textMuted) }
                     items(visible, key = { it.index }, contentType = { managing }) { file ->
@@ -295,6 +313,15 @@ private fun TorrentFileProgressRow(file: TorrentFile, canSkip: Boolean, onSkip: 
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Text(breakableName(file.path), maxLines = 2, overflow = TextOverflow.Ellipsis, style = Popcorn.type.item, color = Popcorn.colors.text)
             Text(file.transferDescription(file.selected), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+            if (file.selected && file.size > 0) {
+                val verified = file.verifiedBytes?.takeIf { it in 1..file.size }
+                if (verified != null) {
+                    Spacer(Modifier.height(Popcorn.spacing.xxs))
+                    Box(Modifier.clearAndSetSemantics { }) {
+                        ThinProgress(verified.toDouble() / file.size, moving = true, label = "")
+                    }
+                }
+            }
         }
         if (file.selected && file.isVerifiedIncomplete) QuietButton(
             "Skip", onClick = onSkip, enabled = canSkip,

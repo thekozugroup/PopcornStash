@@ -1,0 +1,41 @@
+@media (max-width: 799px) {
+  :root:has([data-kozu-dock]) {
+    scroll-padding-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+[data-kozu-dock] {
+  background: var(--color-background-surface);
+}
+
+/* The dock crosses browsing content. Bolster the kit's tint so ink and its
+   selection mark stay legible over the lightest and darkest media crops. */
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    [data-kozu-dock] {
+      background: color-mix(in srgb, var(--color-background-surface) 88%, transparent);
+      backdrop-filter: blur(var(--kozu-control-blur));
+    }
+
+    .astryx-popover:has([role='menu']) {
+      background: color-mix(in srgb, var(--color-background-popover) 90%, transparent);
+      backdrop-filter: blur(var(--kozu-overlay-blur));
+    }
+  }
+}
+
+.popcorn-side-navigation a[aria-current='page'] {
+  background: var(--color-accent-muted);
+}
+
+@media (forced-colors: active) {
+  [data-kozu-dock] {
+    background: Canvas;
+    backdrop-filter: none;
+  }
+
+  [data-kozu-dock] [aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

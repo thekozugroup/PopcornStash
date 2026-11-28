@@ -37,25 +37,23 @@ const styles = stylex.create({
     marginBottom: 40,
   },
   form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-  },
-  fieldRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'flex-end',
-    gap: 8,
+    display: 'grid',
+    gridTemplateColumns: {default: 'minmax(0, 3fr) minmax(0, 2fr) auto', '@media (max-width: 999px)': 'minmax(0, 1fr)'},
+    alignItems: 'start',
+    columnGap: 8,
+    rowGap: 8,
   },
   field: {
-    flex: '1 1 320px',
     minWidth: 0,
   },
+  destination: {minWidth: 0},
   submit: {
-    flex: {default: '0 0 auto', '@media (max-width: 559px)': '1 1 100%'},
+    alignSelf: 'start',
     minWidth: 112,
+    marginBlockStart: {default: 24, '@media (max-width: 999px)': 0},
   },
   feedback: {
+    gridColumn: '1 / -1',
     display: 'flex',
     alignItems: 'flex-start',
     gap: 8,
@@ -219,28 +217,29 @@ export function AddPanel({
   return (
     <section aria-label="Add to downloads" {...stylex.props(styles.panel)}>
       <form onSubmit={event => void onSubmit(event)} noValidate {...stylex.props(styles.form)}>
-        <div {...stylex.props(styles.fieldRow)}>
-          <div {...stylex.props(styles.field)}>
-            <TextInput
-              label="Paste a link or magnet"
-              value={value}
-              onChange={next => {
-                setValue(next);
-                setServerError(null);
-                if (!next.trim()) setTouched(false);
-              }}
-              placeholder="https://… or magnet:?xt=…"
-              htmlName="link"
-              autoComplete="off"
-              hasClear
-              isDisabled={isBusy}
-              status={showError ? {type: 'error'} : undefined}
-              width="100%"
-            />
-          </div>
-          <div {...stylex.props(styles.submit)}>
-            <Button type="submit" variant="primary" label={check.status === 'ok' && isTorrentLink(check.link) ? 'Review torrent' : 'Add'} isLoading={isBusy} width="100%" />
-          </div>
+        <div {...stylex.props(styles.field)}>
+          <TextInput
+            label="Paste a link or magnet"
+            value={value}
+            onChange={next => {
+              setValue(next);
+              setServerError(null);
+              if (!next.trim()) setTouched(false);
+            }}
+            placeholder="https://… or magnet:?xt=…"
+            htmlName="link"
+            autoComplete="off"
+            hasClear
+            isDisabled={isBusy}
+            status={showError ? {type: 'error'} : undefined}
+            width="100%"
+          />
+        </div>
+        <div {...stylex.props(styles.destination)}>
+          <DestinationSelect value={libraryId} onChange={onLibrary} disabled={isBusy || isAddingTorrents} />
+        </div>
+        <div {...stylex.props(styles.submit)}>
+          <Button type="submit" variant="primary" label={check.status === 'ok' && isTorrentLink(check.link) ? 'Review torrent' : 'Add'} isLoading={isBusy} width="100%" />
         </div>
         {/* Only problems are announced; the description changes on every keystroke. */}
         <p
@@ -254,8 +253,6 @@ export function AddPanel({
         </p>
       </form>
 
-      <Text as="p" type="supporting" color="secondary">Torrents fetch their file list first. Review filters and individual files before starting.</Text>
-      <DestinationSelect value={libraryId} onChange={onLibrary} disabled={isBusy || isAddingTorrents} />
       <div {...stylex.props(styles.others)}>
         <input
           ref={uploadInputRef}

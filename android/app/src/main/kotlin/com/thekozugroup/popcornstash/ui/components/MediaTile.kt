@@ -100,7 +100,7 @@ fun WatchedBar(fraction: Float, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .background(colors.accent),
+                .background(colors.mediaProgress),
         )
     }
 }

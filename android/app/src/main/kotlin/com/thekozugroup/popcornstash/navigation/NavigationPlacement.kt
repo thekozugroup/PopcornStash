@@ -4,7 +4,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Current window space, including split screen and folded displays, decides navigation. */
-enum class NavigationPlacement { Bottom, Left }
+enum class NavigationPlacement { Bottom, Leading }
 
 fun navigationPlacement(width: Dp, height: Dp): NavigationPlacement =
-    if (width >= 600.dp && height >= 480.dp) NavigationPlacement.Left else NavigationPlacement.Bottom
+    if (width >= 600.dp && height >= 480.dp) NavigationPlacement.Leading else NavigationPlacement.Bottom

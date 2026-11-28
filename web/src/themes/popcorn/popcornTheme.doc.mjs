@@ -4,6 +4,6 @@ export default {
   name: 'popcorn',
   displayName: 'Popcorn',
   description:
-    'Zinc neutrals, a single blue-600 action accent with white on blue, the system sans, flat panels and 44px controls. Shared with Popcorn SR.',
+    'Kozu Graphite surfaces, light and dark action roles, Inter body text, Helvetica Neue headings, and 48px touch targets.',
   maintained: false,
 };

@@ -1,7 +1,7 @@
 /* Astryx exposes this stable slot class, but no control-height prop. Keep the
    actual slider pointer target as tall as Popcorn's other playback controls. */
 [data-player-controls] .astryx-slider-control {
-  min-height: 44px;
+  min-height: var(--kozu-touch-target);
 }
 
 [data-player-controls] [data-dragging] .astryx-slider-thumb {
@@ -49,7 +49,7 @@
   [data-player-time="elapsed"] { justify-self: start; }
   [data-player-time="duration"] { justify-self: end; }
 
-  /* Make room for both clocks above the rail, within the same 44px target. */
+  /* Make room for both clocks above the rail, within the seek target. */
   [data-player-timeline] .astryx-slider-control > [aria-hidden="true"],
   [data-player-timeline] .astryx-slider-thumb {
     top: calc(50% + 6px);
@@ -60,4 +60,22 @@
 
   /* Anchor the volume panel above both rows so the whole timeline stays usable. */
   [data-player-tools] [data-player-volume] { position: static; }
+}
+
+[data-player-controls] {
+  background-color: #141a23;
+}
+
+@supports (backdrop-filter: blur(28px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    [data-player-controls] {
+      background-color: rgb(20 26 35 / 82%);
+      backdrop-filter: blur(var(--kozu-control-blur));
+    }
+
+    [data-player-controls] [data-kozu-player-overlay] {
+      background-color: rgb(20 26 35 / 90%);
+      backdrop-filter: blur(var(--kozu-overlay-blur));
+    }
+  }
 }

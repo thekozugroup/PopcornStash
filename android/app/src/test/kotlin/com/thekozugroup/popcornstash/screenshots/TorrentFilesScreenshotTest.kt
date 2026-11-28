@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -92,10 +93,30 @@ class TorrentFilesScreenshotTest {
     @Test @Config(qualifiers = "w800dp-h1100dp-xhdpi")
     fun transferTabletDark() = captureTransfer("torrent-transfer-tablet-dark", dark = true)
 
-    @Test fun filtersLight() = capture("torrent-files-filters-light", ready.copy(draft = TorrentRuleDraft(enabled = true, include = "Harbor", minimum = "500")))
+    @Test
+    fun filtersLight() = capture(
+        "torrent-files-filters-light",
+        ready.copy(draft = TorrentRuleDraft(enabled = true, include = "Harbor", minimum = "500")),
+    ) {
+        compose.onNodeWithText("Filter").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Hide name filters").assertIsDisplayed()
+        compose.onNodeWithText("Name contains").assertExists()
+    }
+
     @Test fun filtersDark() = capture("torrent-files-filters-dark", ready.copy(draft = TorrentRuleDraft(enabled = true)), dark = true)
-    @Test fun filesLight() = capture("torrent-files-light")
-    @Test fun filesDark() = capture("torrent-files-dark", dark = true)
+
+    private fun captureDefaultReview(name: String, dark: Boolean = false) = capture(name, dark = dark) {
+        compose.onNodeWithText("File types").assertIsDisplayed()
+        compose.onNodeWithText("Minimum (MB)").assertIsDisplayed()
+        compose.onNodeWithText("Maximum (MB)").assertIsDisplayed()
+        compose.onNodeWithText("Filter").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Name filters").assertIsDisplayed()
+        compose.onNodeWithText("Name contains").assertDoesNotExist()
+        compose.onNodeWithTag("torrent file 2").assertIsDisplayed()
+    }
+
+    @Test fun filesLight() = captureDefaultReview("torrent-files-light")
+    @Test fun filesDark() = captureDefaultReview("torrent-files-dark", dark = true)
     @Test fun noFilesSelectedLight() = capture("torrent-files-empty-light", ready.copy(selected = emptySet()))
     @Test fun metadataPendingDark() = capture("torrent-files-pending-dark", ready.copy(ready = false, files = emptyList(), selected = emptySet()), dark = true)
     @Test

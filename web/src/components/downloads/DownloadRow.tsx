@@ -50,6 +50,8 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
   const progress = known || download.progress > 0 ? Math.min(1, Math.max(0, download.progress)) : null;
   const moving = download.state === 'downloading';
   const fetchingDetails = fetchingTorrentDetails(download);
+  const waiting = download.kind === 'torrent' && moving && !fetchingDetails &&
+    download.error !== 'Checking downloaded files.' && download.peers === 0 && download.down_bps === 0;
   const detail = [
     fetchingDetails ? 'Waiting for a peer to share the file list. Retrying automatically.' : null,
     known ? formatBytesOf(download.done_bytes, download.total_bytes) : download.done_bytes > 0 ? formatBytesOf(download.done_bytes, null) : null,
@@ -67,6 +69,7 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
       progress={progress}
       tone={download.state === 'paused' || download.state === 'queued' ? 'paused' : 'active'}
       detail={detail}
+      note={waiting ? 'PopcornStash will keep looking for peers.' : undefined}
       telemetry={
         <>
           <span role="img" aria-label={`Download speed: ${down}`}><Badge variant={download.down_bps > 0 ? 'green' : 'neutral'} icon={<ArrowDown size={12} />} label={down} /></span>

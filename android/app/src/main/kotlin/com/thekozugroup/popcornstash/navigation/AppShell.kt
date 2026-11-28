@@ -42,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -50,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.ui.components.FloatingNavToolbar
@@ -66,14 +66,14 @@ data class TabPage(
     /**
      * Padding a page leaves at its end (under its last row) so that, scrolled to the end, its last
      * row clears the bottom toolbar on phones and the system navigation bar. Wide layouts
-     * reserve a separate strip on the left for the rail.
+     * reserve a separate strip on the leading edge for the rail.
      */
     val bottomClearance: Dp,
     /** Grows each time the person taps the tab they are already on: scroll to the top, or pop to the first page. */
     val reselections: Int,
     /**
      * Where the page's snackbars go ([com.thekozugroup.popcornstash.ui.components.TabSnackbarHost]):
-     * padding inside the page that keeps them above the phone toolbar or beside the left rail.
+     * padding inside the page that keeps them above the phone toolbar or beside the rail.
      */
     val snackbarPadding: PaddingValues = PaddingValues(0.dp),
 )
@@ -83,7 +83,7 @@ data class TabPage(
  * (android/DESIGN.md, Navigation).
  *
  * - Phones use a horizontal toolbar at the bottom, including landscape. Windows at least
- *   600dp wide and 480dp tall use a vertically centered physical left rail, with content beside it.
+ *   600dp wide and 480dp tall use a vertically centered leading rail, with content beside it.
  * - Page transitions follow the toolbar axis; reduced motion uses crossfades.
  * - Each tab keeps its state and scroll position while another tab shows (one saveable
  *   state holder entry per tab).
@@ -126,14 +126,16 @@ fun AppShell(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val bottomInset = with(density) { edges.getBottom(density).toDp() }
-    val leftInset = with(density) { edges.getLeft(density, layoutDirection).toDp() }
-    val rightInset = with(density) { edges.getRight(density, layoutDirection).toDp() }
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val startInset = with(density) { (if (rtl) edges.getRight(density, layoutDirection) else edges.getLeft(density, layoutDirection)).toDp() }
+    val endInset = with(density) { (if (rtl) edges.getLeft(density, layoutDirection) else edges.getRight(density, layoutDirection)).toDp() }
+    val towardLeading = if (rtl) 1 else -1
     BoxWithConstraints(modifier.fillMaxSize().background(Popcorn.colors.page)) {
-        val vertical = navigationPlacement(maxWidth, maxHeight) == NavigationPlacement.Left
+        val vertical = navigationPlacement(maxWidth, maxHeight) == NavigationPlacement.Leading
         val clearance = (if (vertical) toolbar.contentGap else toolbar.thickness + toolbar.margin + toolbar.contentGap) + bottomInset
-        val snackbarPadding = PaddingValues.Absolute(
-            left = if (vertical) 0.dp else leftInset + toolbar.margin,
-            right = rightInset + toolbar.margin,
+        val snackbarPadding = PaddingValues(
+            start = if (vertical) 0.dp else startInset + toolbar.margin,
+            end = endInset + toolbar.margin,
             bottom = bottomInset + if (vertical) toolbar.margin else toolbar.thickness + toolbar.margin + toolbar.contentGap,
         )
         val backdrop = rememberGlassBackdrop(glassTier)
@@ -152,7 +154,7 @@ fun AppShell(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(PaddingValues.Absolute(left = if (vertical && !toolbarRequests.hidden) leftInset + toolbar.besideClearance else 0.dp))
+                                .padding(PaddingValues(start = if (vertical && !toolbarRequests.hidden) startInset + toolbar.besideClearance else 0.dp))
                                 .background(Popcorn.colors.page)
                                 .testTag("page ${tab.name}"),
                         ) {
@@ -165,22 +167,22 @@ fun AppShell(
             // The platform's backdrop blur reads the window only when the bar is not drawn into a
             // layer of its own, so on that tier the fade is drawn per operation (ModulateAlpha).
             val fadeThroughLayer = glassTier != GlassTier.Backdrop
-            // Slide offsets are in screen pixels: the rail leaves towards the left edge, half its width.
+            // Slide offsets are in screen pixels: the rail leaves towards the leading edge, half its width.
             AnimatedVisibility(
                 visible = !toolbarRequests.hidden && !WindowInsets.isImeVisible,
-                enter = (if (reduceMotion) EnterTransition.None else if (vertical) slideInHorizontally(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) { -it / 2 }
+                enter = (if (reduceMotion) EnterTransition.None else if (vertical) slideInHorizontally(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) { towardLeading * it / 2 }
                     else slideInVertically(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) { it / 2 }) +
                     if (fadeThroughLayer) fadeIn(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) else EnterTransition.None,
-                exit = (if (reduceMotion) ExitTransition.None else if (vertical) slideOutHorizontally(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) { -it / 2 }
+                exit = (if (reduceMotion) ExitTransition.None else if (vertical) slideOutHorizontally(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) { towardLeading * it / 2 }
                     else slideOutVertically(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) { it / 2 }) +
                     if (fadeThroughLayer) fadeOut(tween(PopcornMotion.TOOLBAR_SHOW_HIDE_MS)) else ExitTransition.None,
                 // The column the bar may use: from under the status bar to above the navigation bar,
-                // in from the left edge. The bar is centered in that safe height and only shrinks if needed.
+                // in from the leading edge. The bar is centered in that safe height and only shrinks if needed.
                 modifier = (if (vertical) Modifier
-                    .align(AbsoluteAlignment.CenterLeft)
+                    .align(Alignment.CenterStart)
                     .fillMaxHeight()
-                    .windowInsetsPadding(WindowInsets.statusBars.union(edges).only(WindowInsetsSides.Top + WindowInsetsSides.Left + WindowInsetsSides.Bottom))
-                    .padding(PaddingValues.Absolute(top = toolbar.margin, left = toolbar.margin, bottom = toolbar.margin))
+                    .windowInsetsPadding(WindowInsets.statusBars.union(edges).only(WindowInsetsSides.Top + WindowInsetsSides.Start + WindowInsetsSides.Bottom))
+                    .padding(PaddingValues(top = toolbar.margin, start = toolbar.margin, bottom = toolbar.margin))
                     else Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()

@@ -1,0 +1,27 @@
+/* Two rows of fixed-pitch dots. Astryx owns the accessible exact value and
+   still renders its native track in high-contrast and indeterminate states. */
+@supports (mask-image: radial-gradient(black, transparent)) {
+  @media (forced-colors: none) {
+    [data-kozu-transfer-progress] .astryx-progress-bar-track {
+      height: 12px;
+      border-radius: 0;
+      background-color: color-mix(in srgb, var(--color-text-secondary) 34%, transparent);
+      mask-image: radial-gradient(circle at 4px 3px, black 1.2px, transparent 1.8px);
+      mask-size: 8px 6px;
+      mask-repeat: round repeat;
+    }
+
+    [data-kozu-transfer-progress] .astryx-progress-bar-fill {
+      border-radius: 0;
+      background-color: var(--color-accent);
+    }
+
+    [data-kozu-transfer-progress='paused'] .astryx-progress-bar-fill {
+      background-color: var(--color-text-primary);
+    }
+
+    [data-kozu-transfer-progress='failed'] .astryx-progress-bar-fill {
+      background-color: var(--color-error);
+    }
+  }
+}

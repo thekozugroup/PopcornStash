@@ -21,68 +21,34 @@ data class PopcornSpacing(
     val minTouch: Dp = 48.dp,
 )
 
-/**
- * The floating toolbar (android/DESIGN.md, Floating toolbar): one column of squares on the
- * right edge of the screen. The outer radius is derived, never set: square radius plus
- * padding, so the selected square sits concentric in the bar's corners.
- */
+/** The floating bar and rail use the same 56dp target height and concentric corners. */
 @Immutable
 data class ToolbarTokens(
-    /** Size of each square target on a normal phone. */
-    val square: Dp = 52.dp,
-    /** The squares shrink on short windows, never below this. */
+    val square: Dp = 56.dp,
+    val compactTabWidth: Dp = 72.dp,
     val minSquare: Dp = 48.dp,
-    val squareRadius: Dp = 12.dp,
-    /**
-     * A `surface` ring around the selection square, outside its edge. Over a bright picture the
-     * dark glass turns grey and Action Blue alone is 1.79:1 against it; next to the ring it keeps
-     * 3.38:1 in dark and 5.25:1 in light, whatever the glass shows.
-     */
+    val squareRadius: Dp = 20.dp,
+    val gap: Dp = 8.dp,
+    val padding: Dp = 8.dp,
     val indicatorRing: Dp = 2.dp,
-    /** Space between the squares; 0 merges them into one bar. */
-    val gap: Dp = 0.dp,
-    /** Space between the squares and the bar's edge. */
-    val padding: Dp = 4.dp,
     val icon: Dp = 24.dp,
     val elevation: Dp = 8.dp,
     val border: Dp = 1.dp,
-    /** The frosted glass's blur radius: text and edges behind the bar turn to soft colour. */
-    val glassBlur: Dp = 24.dp,
-    /** How much more saturated the colours behind the glass read through its tint. */
-    val glassSaturation: Float = 1.8f,
-    /**
-     * Distance from the right edge of the screen and from the navigation bar inset under it, and
-     * between the bar and a snackbar beside it. With gesture navigation the system's back-swipe
-     * zone is usually wider than this, so the bar's outer part lies in it; that is fine, because
-     * the bar takes only taps and long presses, which the system passes on.
-     */
+    val glassBlur: Dp = 28.dp,
+    val glassSaturation: Float = 1f,
     val margin: Dp = 16.dp,
-    /** Between the bar's edge and a square's tooltip, which opens to the left of the bar. */
     val tooltipGap: Dp = 8.dp,
-    /** Between the end of a page's content and the top of the bar, once the page is scrolled to its end. */
     val contentGap: Dp = 16.dp,
-    /** The ready-to-import count on the Downloads square. */
     val badgeHeight: Dp = 18.dp,
-    /** A ring in the toolbar's colour that keeps the badge apart from the icon under it. */
     val badgeRing: Dp = 2.dp,
-    /** How far the badge sits out from the square's top-left corner (the side away from the screen edge). */
     val badgeOffset: Dp = 4.dp,
 ) {
     val outerRadius: Dp get() = squareRadius + padding
-
-    /** How wide the bar is: one square and its padding. */
     val thickness: Dp get() = square + padding * 2
 
-    /** How tall the bar is with [count] squares stacked in it. */
+    /** Layout height when targets are stacked. */
     fun length(count: Int): Dp = square * count + gap * (count - 1) + padding * 2
-
-    /**
-     * Space a page leaves at its end (plus the navigation bar inset) so that, scrolled to the end,
-     * its last row sits [contentGap] above a bar of [count] squares.
-     */
     fun clearance(count: Int): Dp = length(count) + margin + contentGap
-
-    /** Space a snackbar leaves on the right (plus the right inset) so it sits beside the bar, not under it. */
     val besideClearance: Dp get() = thickness + margin * 2
 }
 

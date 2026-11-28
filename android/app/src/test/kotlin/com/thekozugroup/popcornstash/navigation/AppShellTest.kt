@@ -56,6 +56,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.thekozugroup.popcornstash.ui.components.GlassTier
 import com.thekozugroup.popcornstash.ui.components.TabSnackbarHost
+import com.thekozugroup.popcornstash.ui.theme.DarkPopcornColors
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 import com.thekozugroup.popcornstash.ui.theme.ToolbarTokens
 import org.junit.Assert.assertEquals
@@ -202,7 +203,7 @@ class AppShellTest {
         tab(Tab.Home).assertIsNotSelected()
         page(Tab.Settings).assertExists()
         page(Tab.Home).assertDoesNotExist()
-        // The blue square has slid down under the tapped square.
+        // The tonal indicator has slid down under the tapped square.
         assertEquals(bounds("tab Settings").top, bounds("toolbar indicator").top, 0.5f)
         assertEquals(bounds("tab Settings").left, bounds("toolbar indicator").left, 0.5f)
 
@@ -280,9 +281,8 @@ class AppShellTest {
     @Test
     fun longPressShowsTheTabNameToTheRightOfTheBar() = tooltipToTheRight(LayoutDirection.Ltr)
 
-    /** The physical left rail keeps tooltips over the content to its right in every language. */
     @Test
-    fun theTooltipStaysRightOfTheBarInARightToLeftLayout() = tooltipToTheRight(LayoutDirection.Rtl)
+    fun theTooltipOpensOverContentInARightToLeftLayout() = tooltipToTheRight(LayoutDirection.Rtl)
 
     private fun tooltipToTheRight(layoutDirection: LayoutDirection) {
         showShell(layoutDirection = layoutDirection)
@@ -297,8 +297,13 @@ class AppShellTest {
         // The popup's root is the tooltip itself, separated from the rail by the normal gap.
         val tooltip = onScreen(generateSequence(text) { it.parent }.last())
         val gap = tokens.tooltipGap.value * compose.density.density
-        assertEquals("The tooltip starts ${tokens.tooltipGap} right of the bar", bar.right + gap, tooltip.left, 1f)
-        assertTrue("The name starts right of the square", name.left >= square.right)
+        if (layoutDirection == LayoutDirection.Rtl) {
+            assertEquals("The tooltip keeps the gap on the page side", bar.left - gap, tooltip.right, 1f)
+            assertTrue(name.right <= square.left)
+        } else {
+            assertEquals("The tooltip keeps the gap on the page side", bar.right + gap, tooltip.left, 1f)
+            assertTrue(name.left >= square.right)
+        }
         assertTrue("The name is level with the square", name.center.y > square.top && name.center.y < square.bottom)
         // A long press only names the tab; it does not switch to it.
         tab(Tab.Home).assertIsSelected()
@@ -400,10 +405,10 @@ class AppShellTest {
         assertTrue("The snackbar respects the right gutter", note.right <= screen.right - tokens.margin.value + 0.5f)
         compose.onNodeWithText("Moved to Kids.").assertExists()
         // Those bounds are the visible surface, not space around it: 2dp inside each edge is the
-        // snackbar's own zinc-900, where Material's 12dp of padding would show the page.
+        // snackbar’s inverse surface, where Material's 12dp of padding would show the page.
         val pixels = compose.onRoot().captureToImage().toPixelMap()
         val density = compose.density.density
-        val surface = Color(0xFF18181B)
+        val surface = DarkPopcornColors.surface
         listOf(
             "left" to (note.left + 2f to note.center.y),
             "right" to (note.right - 2f to note.center.y),
@@ -412,7 +417,7 @@ class AppShellTest {
         ).forEach { (edge, at) ->
             val pixel = pixels[(at.first * density).roundToInt(), (at.second * density).roundToInt()]
             val near = abs(pixel.red - surface.red) < 0.02f && abs(pixel.green - surface.green) < 0.02f && abs(pixel.blue - surface.blue) < 0.02f
-            assertTrue("Inside the $edge edge the snackbar is zinc-900, not $pixel", near)
+            assertTrue("Inside the $edge edge the snackbar has its inverse surface, got $pixel", near)
         }
     }
 
@@ -500,20 +505,16 @@ class AppShellTest {
         assertEquals(to, bounds("toolbar indicator").top, 0.5f)
     }
 
-    /**
-     * Mid-slide, the edge of the square crosses the Home icon: the part over the blue is white and
-     * the part beside it is the muted grey, and no icon is white on the glass or grey on the blue
-     * (dark theme, where the glass is dark and the unselected icons zinc-400).
-     */
+    /** The moving boundary supplies action ink on the tint and navigation ink elsewhere. */
     @Test
-    fun eachIconIsWhiteExactlyWhereTheSquareIsUnderIt() {
+    fun eachIconUsesActionInkWhereTheTintIsUnderIt() {
         showShell(dark = true)
         val home = bounds("tab Home")
         compose.mainClock.autoAdvance = false
         tab(Tab.Search).performClick()
         var square = bounds("toolbar indicator")
         var frames = 0
-        // Until the square's top edge is in the middle of Home's 24dp icon (14dp to 38dp down).
+        // Until the square's top edge is in the middle of Home’s 24dp icon.
         while (square.top < home.top + 20f && frames++ < 60) {
             advanceFrames(1)
             square = bounds("toolbar indicator")
@@ -523,11 +524,11 @@ class AppShellTest {
         val bar = bounds("toolbar")
         val pixels = compose.onNodeWithTag("toolbar").captureToImage().toPixelMap()
         val density = compose.density.density
-        fun Color.white() = red > 0.95f && green > 0.95f && blue > 0.95f
-        fun Color.muted() = abs(red - 0.62f) < 0.08f && abs(blue - 0.66f) < 0.08f
-        fun Color.greyish() = abs(red - blue) < 0.1f && red > 0.45f && red < 0.8f
-        var whiteOnSquare = 0
-        var mutedBeside = 0
+        val colors = DarkPopcornColors
+        fun Color.matches(other: Color) =
+            abs(red - other.red) < 0.025f && abs(green - other.green) < 0.025f && abs(blue - other.blue) < 0.025f
+        var actionOnTint = 0
+        var neutralBeside = 0
         for (name in listOf("tab Home", "tab Search")) {
             val target = bounds(name)
             var y = target.top + 12f
@@ -538,12 +539,12 @@ class AppShellTest {
                     when {
                         // The clip's own edge is anti-aliased: leave the 1dp either side of it out.
                         y > square.top + 1f && y < square.bottom - 1f -> {
-                            assertTrue("Over the square at ${y - target.top}dp in $name: not grey, but $pixel", !pixel.greyish())
-                            if (pixel.white()) whiteOnSquare++
+                            assertTrue(!pixel.matches(colors.navigationInk))
+                            if (pixel.matches(colors.accent)) actionOnTint++
                         }
                         y < square.top - 1f || y > square.bottom + 1f -> {
-                            assertTrue("Beside the square at ${y - target.top}dp in $name: not white, but $pixel", !pixel.white())
-                            if (pixel.muted()) mutedBeside++
+                            assertTrue(!pixel.matches(colors.accent))
+                            if (pixel.matches(colors.navigationInk)) neutralBeside++
                         }
                     }
                     x += 0.5f
@@ -551,8 +552,8 @@ class AppShellTest {
                 y += 0.5f
             }
         }
-        assertTrue("Part of the Home icon is white on the square ($whiteOnSquare samples)", whiteOnSquare > 10)
-        assertTrue("Part of the icons is muted beside it ($mutedBeside samples)", mutedBeside > 10)
+        assertTrue("Action ink over selection ($actionOnTint samples)", actionOnTint > 10)
+        assertTrue("Navigation ink beside selection ($neutralBeside samples)", neutralBeside > 10)
     }
 
     @Test
@@ -566,15 +567,12 @@ class AppShellTest {
         assertEquals(bounds("tab Settings").top, bounds("toolbar indicator").top, 0.5f)
     }
 
-    /**
-     * Handedness does not change with the language: in a right-to-left layout the bar stays on
-     * the left edge with Downloads at the top, and the pages still slide up and down.
-     */
+    /** The rail moves to the right in RTL, keeping the vertical navigation order. */
     @Test
-    fun rightToLeftKeepsTheBarOnTheLeftAndTheSlidesVertical() {
+    fun rightToLeftMovesTheRailToTheLeadingEdgeAndKeepsSlidesVertical() {
         showShell(layoutDirection = LayoutDirection.Rtl)
         val bar = bounds("toolbar")
-        assertEquals(screen().left + tokens.margin.value, bar.left, 0.5f)
+        assertEquals(screen().right - tokens.margin.value, bar.right, 0.5f)
         assertEquals(screen().center.y, bar.center.y, 0.5f)
         assertTrue(bounds("tab Downloads").bottom <= bounds("tab Home").top + 0.5f)
         assertTrue(bounds("tab Home").bottom <= bounds("tab Settings").top + 0.5f)
@@ -585,7 +583,7 @@ class AppShellTest {
         val outgoing = bounds("page Home")
         assertTrue("Settings rises from below, at ${incoming.top}", incoming.top > 0f)
         assertTrue("Home leaves upwards, at ${outgoing.top}", outgoing.top < 0f)
-        assertEquals(tokens.besideClearance.value, incoming.left, 0.5f)
+        assertEquals(screen().right - tokens.besideClearance.value, incoming.right, 0.5f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals(0f, bounds("page Settings").top, 0.5f)

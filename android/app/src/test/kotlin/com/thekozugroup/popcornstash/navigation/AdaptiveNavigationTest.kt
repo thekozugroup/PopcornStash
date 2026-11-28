@@ -53,16 +53,18 @@ class AdaptiveNavigationTest {
         }
     }
 
-    private fun assertBottom() {
+    private fun assertBottom(rtl: Boolean = false) {
         val bar = compose.onNodeWithTag("toolbar").getUnclippedBoundsInRoot().rect()
         val root = compose.onRoot().getUnclippedBoundsInRoot().rect()
         assertEquals(tokens.thickness.value, bar.height, .5f)
-        assertEquals(tokens.length(Tab.entries.size).value, bar.width, .5f)
+        val expectedWidth = tokens.compactTabWidth * Tab.entries.size + tokens.gap * (Tab.entries.size - 1) + tokens.padding * 2
+        assertEquals(expectedWidth.value, bar.width, .5f)
         assertEquals(root.center.x, bar.center.x, .5f)
         val items = Tab.entries.map { compose.onNodeWithTag("tab ${it.name}").getUnclippedBoundsInRoot().rect() }
         assertEquals(items[0].top, items[1].top, .5f)
         assertEquals(items[1].top, items[2].top, .5f)
         assertEquals(items[1].left - items[0].left, items[2].left - items[1].left, .5f)
+        assertTrue(if (rtl) items.first().left > items.last().left else items.first().left < items.last().left)
         items.forEach { assertTrue(it.width >= 48f && it.height >= 48f) }
         compose.onNodeWithTag("toolbar").assert(SemanticsMatcher("one row of four tabs") {
             val info = it.config[SemanticsProperties.CollectionInfo]
@@ -74,7 +76,7 @@ class AdaptiveNavigationTest {
 
     @Test fun bottomNavigationKeepsIndicatorAlignedInRtl() {
         show(LayoutDirection.Rtl)
-        assertBottom()
+        assertBottom(rtl = true)
         compose.onNodeWithTag("tab Settings").performClick().assertIsSelected()
         val item = compose.onNodeWithTag("tab Settings").getUnclippedBoundsInRoot().rect()
         val indicator = compose.onNodeWithTag("toolbar indicator", useUnmergedTree = true).getUnclippedBoundsInRoot().rect()
@@ -138,7 +140,7 @@ class AdaptiveNavigationTest {
 
     @Test fun breakpointsUseAvailableWidthAndHeight() {
         assertEquals(NavigationPlacement.Bottom, navigationPlacement(599.dp, 1000.dp))
-        assertEquals(NavigationPlacement.Left, navigationPlacement(600.dp, 480.dp))
+        assertEquals(NavigationPlacement.Leading, navigationPlacement(600.dp, 480.dp))
         assertEquals(NavigationPlacement.Bottom, navigationPlacement(900.dp, 479.dp))
     }
 }

@@ -104,6 +104,7 @@ export function TorrentSettings({isPrimary, isNoVpn = false}: TorrentSettingsPro
   const form = useSettingsDraft(pick);
   const [errors, setErrors] = useState<Errors>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [saveGroup, setSaveGroup] = useState<'torrents' | 'web'>('torrents');
   const {draft} = form;
 
   if (form.isLoading || (!draft && !form.error)) {
@@ -122,6 +123,7 @@ export function TorrentSettings({isPrimary, isNoVpn = false}: TorrentSettingsPro
   }
 
   const set = <K extends keyof TorrentDraft>(key: K, value: TorrentDraft[K]) => {
+    setSaveGroup(key === 'http_via_vpn' ? 'web' : 'torrents');
     form.edit(current => ({...current, [key]: value}));
     if (errors[key]) setErrors(current => ({...current, [key]: undefined}));
   };
@@ -129,7 +131,12 @@ export function TorrentSettings({isPrimary, isNoVpn = false}: TorrentSettingsPro
   const save = async () => {
     const found = validate(draft);
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      if (saveGroup === 'web') {
+        showToast({type: 'error', body: 'Check the highlighted values under Torrents.'});
+      }
+      return;
+    }
     setIsSaving(true);
     try {
       await form.save({
@@ -151,6 +158,34 @@ export function TorrentSettings({isPrimary, isNoVpn = false}: TorrentSettingsPro
       setIsSaving(false);
     }
   };
+
+  const actions = (
+    <div {...stylex.props(styles.footer)}>
+      {/* A primary action appears only when there is something to save. */}
+      <Button
+        label="Save changes"
+        variant={isPrimary && form.isDirty ? 'primary' : 'secondary'}
+        onClick={() => void save()}
+        isLoading={isSaving}
+        isDisabled={!form.isDirty}
+      />
+      {form.isDirty ? (
+        <>
+          <Button
+            label="Discard"
+            variant="ghost"
+            onClick={() => {
+              form.reset();
+              setErrors({});
+            }}
+          />
+          <Text type="supporting" color="secondary">
+            Unsaved changes
+          </Text>
+        </>
+      ) : null}
+    </div>
+  );
 
   return (
     <>
@@ -245,6 +280,7 @@ export function TorrentSettings({isPrimary, isNoVpn = false}: TorrentSettingsPro
             width="100%"
           />
         </div>
+        {saveGroup === 'torrents' ? actions : null}
       </SettingsGroup>
 
       <SettingsGroup
@@ -272,31 +308,7 @@ export function TorrentSettings({isPrimary, isNoVpn = false}: TorrentSettingsPro
           />
           <RadioListItem value="never" label="Never" description="Web downloads use your home connection." />
         </RadioList>
-        <div {...stylex.props(styles.footer)}>
-          {/* Blue only when there is something to save: a disabled primary reads as broken. */}
-          <Button
-            label="Save changes"
-            variant={isPrimary && form.isDirty ? 'primary' : 'secondary'}
-            onClick={() => void save()}
-            isLoading={isSaving}
-            isDisabled={!form.isDirty}
-          />
-          {form.isDirty ? (
-            <>
-              <Button
-                label="Discard"
-                variant="ghost"
-                onClick={() => {
-                  form.reset();
-                  setErrors({});
-                }}
-              />
-              <Text type="supporting" color="secondary">
-                Unsaved changes
-              </Text>
-            </>
-          ) : null}
-        </div>
+        {saveGroup === 'web' ? actions : null}
       </SettingsGroup>
     </>
   );

@@ -40,7 +40,7 @@ import {
   XCircle,
 } from 'lucide-react';
 
-const iconProps = {size: '1em', strokeWidth: 1.75, 'aria-hidden': true as const};
+const iconProps = {size: '1em', strokeWidth: 1.8, 'aria-hidden': true as const};
 
 // createElement instead of JSX: the theme build loads this module outside the
 // app's JSX transform.

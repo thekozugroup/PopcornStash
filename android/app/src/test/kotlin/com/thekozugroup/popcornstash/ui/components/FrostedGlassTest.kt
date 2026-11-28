@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
@@ -24,6 +25,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.thekozugroup.popcornstash.navigation.AppShell
 import com.thekozugroup.popcornstash.navigation.Tab
 import com.thekozugroup.popcornstash.navigation.TabPage
+import com.thekozugroup.popcornstash.ui.theme.DarkPopcornColors
+import com.thekozugroup.popcornstash.ui.theme.LightPopcornColors
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -72,6 +75,12 @@ class FrostedGlassTest {
         }
     }
 
+    private fun Color.contrastWith(other: Color): Float {
+        val first = luminance() + 0.05f
+        val second = other.luminance() + 0.05f
+        return maxOf(first, second) / minOf(first, second)
+    }
+
     private fun Color.reddish() = red - blue > 0.1f
     private fun Color.bluish() = blue - red > 0.1f
 
@@ -101,14 +110,14 @@ class FrostedGlassTest {
     }
 
     /**
-     * Over a white picture the dark glass is grey (1.79:1 against Action Blue); the ring keeps
-     * zinc-900 next to the blue (3.38:1). Over black the light glass is light grey; the ring keeps white.
+     * The tonal selection keeps its opaque edge over either extreme of the glass composite.
      */
     @Test
     fun theSelectedSquareIsRingedInSurfaceOnAnyGlass() {
         shell(GlassTier.Captured, dark = true) { page -> Bands(page.tab, listOf(Color.White)) }
         val dark = besideTheSquare()
-        assertTrue("Beside the square on dark glass over white: zinc-900, not $dark", dark.red < 0.12f && dark.blue < 0.13f)
+        assertTrue("Beside the square on dark glass over white: Graphite 900, got $dark", dark.red < 0.14f && dark.green < 0.17f && dark.blue < 0.22f)
+        assertTrue("Light labels hold 4.5:1 over white-backed frost", glass().contrastWith(DarkPopcornColors.navigationInk) >= 4.5f)
     }
 
     @Test
@@ -116,6 +125,7 @@ class FrostedGlassTest {
         shell(GlassTier.Captured) { page -> Bands(page.tab, listOf(Color.Black)) }
         val light = besideTheSquare()
         assertTrue("Beside the square on light glass over black: white, not $light", light.red > 0.97f && light.blue > 0.97f)
+        assertTrue("Dark labels hold 4.5:1 over black-backed frost", glass().contrastWith(LightPopcornColors.navigationInk) >= 4.5f)
     }
 
     @Test

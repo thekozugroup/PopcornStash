@@ -289,28 +289,39 @@ export default function HomePage() {
     );
   }
 
+  const emptyLibraries = data.libraries.every(entry => entry.library.item_count === 0);
   let body: ReactNode;
   if (data.libraries.length === 0) {
-    body = isOwner ? (
-      <EmptyPanel
-        title="No libraries yet"
-        description="A library is a folder of videos or photos with a name and an icon. Make one to see it here and in the sidebar."
-        icon={<LibraryGlyph size={28} strokeWidth={1.5} />}
-        actions={<Button label="Make a library" variant="primary" href="/settings/libraries/new" />}
-      />
-    ) : (
-      <EmptyPanel
-        title="Nothing has been shared with you yet"
-        description="Libraries appear here once the owner shares them with you."
-        icon={<LibraryGlyph size={28} strokeWidth={1.5} />}
-      />
+    body = (
+      <>
+        {notices}
+        {isOwner ? (
+          <EmptyPanel
+            title="No libraries yet"
+            description="A library is a folder of videos or photos with a name and an icon. Make one to see it here and in the sidebar."
+            icon={<LibraryGlyph size={28} strokeWidth={1.5} />}
+            actions={<Button label="Make a library" variant="primary" href="/settings/libraries/new" />}
+          />
+        ) : (
+          <EmptyPanel
+            title="Nothing has been shared with you yet"
+            description="Libraries appear here once the owner shares them with you."
+            icon={<LibraryGlyph size={28} strokeWidth={1.5} />}
+          />
+        )}
+      </>
     );
   } else if (
-    data.libraries.every(entry => entry.library.item_count === 0) &&
+    emptyLibraries &&
     data.continue_watching.length === 0 &&
     data.other_files_count === 0
   ) {
-    body = <FirstRunPanel />;
+    body = (
+      <>
+        {notices}
+        <FirstRunPanel />
+      </>
+    );
   } else {
     body = (
       <>
@@ -323,6 +334,7 @@ export default function HomePage() {
             )}
           </Shelf>
         ) : null}
+        {notices}
         {data.suggested?.length ? <Shelf title="Suggested for you" headingLevel={2} shape="frame">
           {renderTiles(data.suggested.map(item => ({key: item.id, href: itemHref(item), title: displayTitle(item), meta: itemMeta(item), image: thumbSources(item, versions[item.id])})), 'frame', false, data.continue_watching.length === 0)}
         </Shelf> : null}
@@ -346,7 +358,6 @@ export default function HomePage() {
     <>
       <PageHeader title="Home" />
       <div {...stylex.props(styles.stack)}>
-        {notices}
         {body}
       </div>
     </>

@@ -16,7 +16,7 @@ const styles = stylex.create({
   chrome: {
     position: 'absolute', insetInline: 12, bottom: 12, paddingInline: 8,
     borderRadius: 'var(--radius-container)', color: colorVars['--color-on-dark'],
-    backgroundColor: 'color-mix(in oklch, var(--popcorn-stage) 88%, transparent)',
+
     display: 'flex', alignItems: 'center', gap: 4,
     opacity: {default: 1, ':focus-within': 1},
   },
@@ -29,7 +29,7 @@ const styles = stylex.create({
     position: 'absolute', bottom: '100%', insetInlineEnd: 0, width: 160,
     padding: 12, borderRadius: 'var(--radius-container)', backgroundColor: 'var(--popcorn-stage)',
   },
-  button: {color: 'inherit', flexShrink: 0, minWidth: 44, minHeight: 44},
+  button: {color: 'inherit', flexShrink: 0, minWidth: 'var(--kozu-touch-target)', minHeight: 'var(--kozu-touch-target)'},
   preview: {
     position: 'absolute', bottom: '100%', marginBottom: 8, width: 160, maxWidth: '100%',
     borderRadius: 'var(--popcorn-radius-media)', overflow: 'hidden', pointerEvents: 'none',
@@ -306,7 +306,7 @@ export function PlayerControls({videoRef, itemId, durationHint, onSeek, onSkip}:
       <div data-player-tools {...stylex.props(styles.actions)}>
         <div ref={volumeControl} data-player-volume {...stylex.props(styles.volume)} onPointerEnter={() => { dismissPreview(); setVolumeOpen(true); }}
           onFocusCapture={() => setVolumeOpen(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setVolumeOpen(false); }}>
-          {volumeOpen ? <div ref={volumePanel} role="group" aria-label="Volume controls" {...stylex.props(styles.volumePanel)}>
+          {volumeOpen ? <div ref={volumePanel} data-kozu-player-overlay role="group" aria-label="Volume controls" {...stylex.props(styles.volumePanel)}>
             <Slider label="Volume" isLabelHidden min={0} max={100} step={1} value={clock.muted ? 0 : Math.round(clock.volume * 100)}
               formatValue={v => `${v}%`} valueDisplay="none" width="100%" onChange={(value: number) => {
                 const video = videoRef.current; if (video) { video.volume = value / 100; video.muted = value === 0; } reveal();

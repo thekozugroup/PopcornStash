@@ -8,24 +8,24 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 object PopcornCorners {
-    val panel = 16.dp
+    val panel = 28.dp
     val menuInset = 8.dp
     val menuItem get() = panel - menuInset
 }
 
 /**
- * One radius scale (android/DESIGN.md, Shape): tags 6, controls 8, media 10,
- * toolbar squares 12, panels, sheets and the toolbar 16, the avatar a circle.
+ * Kozu controls, panels and sheets use 24, 28 and 32dp. Compact media and tags
+ * use smaller radii so thumbnails and metadata keep their shape.
  */
 @Immutable
 data class PopcornShapes(
     val tag: Shape = RoundedCornerShape(6.dp),
-    /** Menu outer 16 minus Material’s 8dp vertical content inset. */
+    /** The outer panel radius minus Material’s 8dp menu inset. */
     val menuItem: Shape = RoundedCornerShape(PopcornCorners.menuItem),
-    val control: Shape = RoundedCornerShape(8.dp),
+    val control: Shape = RoundedCornerShape(24.dp),
     val media: Shape = RoundedCornerShape(10.dp),
     val panel: Shape = RoundedCornerShape(PopcornCorners.panel),
-    val sheet: Shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+    val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     val avatar: Shape = CircleShape,
 )
 
@@ -33,8 +33,8 @@ val DefaultPopcornShapes = PopcornShapes()
 
 fun popcornMaterialShapes(): Shapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(24.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )

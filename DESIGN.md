@@ -2,80 +2,51 @@
 name: PopcornStash
 description: A quiet, private family library where the media itself provides the colour.
 colors:
-  accent: "oklch(54.6% 0.245 262.881)"
-  accent-hover: "oklch(48.8% 0.243 264.376)"
-  accent-pressed: "oklch(42.4% 0.199 265.638)"
-  on-accent: "#ffffff"
-  accent-text: "oklch(54.6% 0.245 262.881)"
-  accent-text-dark: "oklch(70.7% 0.165 254.624)"
-  white-surface: "#ffffff"
-  zinc-paper: "oklch(98.5% 0 none)"
-  zinc-subtle: "oklch(96.7% 0.001 286.375)"
-  zinc-divider: "oklch(92% 0.004 286.32)"
-  zinc-dark-muted: "oklch(70.5% 0.015 286.067)"
-  zinc-status: "oklch(55.2% 0.016 285.938)"
-  zinc-muted: "oklch(44.2% 0.017 285.786)"
-  zinc-dark-divider: "oklch(27.4% 0.006 286.033)"
-  zinc-ink: "oklch(21% 0.006 285.885)"
-  zinc-black: "oklch(14.1% 0.005 285.823)"
-  stage-black: "oklch(0% 0 0)"
-  media-control: "oklch(14.1% 0.005 285.823 / 0.62)"
-  status-connected: "oklch(69.6% 0.17 162.48)"
-  status-warning: "oklch(76.9% 0.188 70.08)"
-  status-error: "oklch(63.7% 0.237 25.331)"
+  accent: "#3A50A7"
+  accent-dark: "#ABC1FF"
+  on-accent: "#FFFFFF"
+  on-accent-dark: "#141A23"
+  canvas: "#FCFCFC"
+  canvas-dark: "#141A23"
+  surface: "#FFFFFF"
+  surface-dark: "#202732"
+  subtle: "#F0F2F5"
+  subtle-dark: "#303946"
+  ink: "#141A23"
+  ink-dark: "#FCFCFC"
+  secondary: "#5E6879"
+  secondary-dark: "#C3CAD4"
+  tint: "#E9EFFF"
+  tint-dark: "#1D2A57"
+  focus: "#8E51C4"
+  focus-dark: "#EFBF37"
 typography:
   headline:
-    fontFamily: 'Newsreader, Georgia, serif'
-    fontSize: "1.875rem"
+    fontFamily: 'Helvetica Neue, Inter, sans-serif'
+    fontSize: "32px"
     fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: "-0.025em"
-  title:
-    fontFamily: 'Newsreader, Georgia, serif'
-    fontSize: "1.25rem"
-    fontWeight: 600
-    lineHeight: 1.4
-    letterSpacing: "-0.025em"
-  section:
-    fontFamily: 'Newsreader, Georgia, serif'
-    fontSize: "1rem"
-    fontWeight: 600
-    lineHeight: 1.5
+    lineHeight: 1.1875
   body:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: "1rem"
+    fontFamily: 'Inter, sans-serif'
+    fontSize: "17px"
     fontWeight: 400
-    lineHeight: 1.5
-  label:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: "14px"
-    fontWeight: 550
-    lineHeight: 1.5
+    lineHeight: 1.4118
   action:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: "0.875rem"
+    fontFamily: 'Inter, sans-serif'
+    fontSize: "14px"
     fontWeight: 600
-    lineHeight: 1.4285714286
-  navigation:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: "0.875rem"
-    fontWeight: 500
-    lineHeight: 1.4285714286
-  metadata:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: "13px"
-    fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: 1.4286
   tag:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'Inter, sans-serif'
     fontSize: "12px"
-    fontWeight: 400
-    lineHeight: 1.4
+    fontWeight: 500
+    lineHeight: 1.3333
 rounded:
-  control: "8px"
-  panel: "16px"
+  control: "24px"
+  panel: "28px"
+  dialog: "32px"
   media: "10px"
-  tag: "6px"
+  tag: "24px"
   progress: "4px"
 spacing:
   field-gap: "8px"
@@ -94,38 +65,38 @@ components:
     typography: "{typography.action}"
     rounded: "{rounded.control}"
     padding: "8px 12px"
-    height: "44px"
+    height: "48px"
   button-secondary:
-    backgroundColor: "{colors.white-surface}"
-    textColor: "{colors.zinc-ink}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
     typography: "{typography.action}"
     rounded: "{rounded.control}"
     padding: "8px 12px"
-    height: "44px"
+    height: "48px"
   button-ghost:
-    textColor: "{colors.zinc-muted}"
+    textColor: "{colors.secondary}"
     typography: "{typography.action}"
     rounded: "{rounded.control}"
     padding: "8px 12px"
-    height: "44px"
+    height: "48px"
   input:
-    backgroundColor: "{colors.white-surface}"
-    textColor: "{colors.zinc-ink}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
-    height: "44px"
+    height: "48px"
   status-tag:
-    backgroundColor: "{colors.zinc-subtle}"
-    textColor: "{colors.zinc-muted}"
+    backgroundColor: "{colors.subtle}"
+    textColor: "{colors.secondary}"
     typography: "{typography.tag}"
     rounded: "{rounded.tag}"
     padding: "5px 9px"
   panel:
-    backgroundColor: "{colors.white-surface}"
+    backgroundColor: "{colors.surface}"
     rounded: "{rounded.panel}"
     padding: "28px"
   media-tile:
-    backgroundColor: "{colors.zinc-subtle}"
+    backgroundColor: "{colors.subtle}"
     rounded: "{rounded.media}"
 ---
 
@@ -137,100 +108,27 @@ components:
 
 A private shelf for a family's videos and photos. Neutral surfaces step back so posters, frames and photos carry the colour. Every incoming file has a visible, honest path: in progress, completed, sorted. The interface earns trust by saying exactly where things are and whether torrent traffic is protected, once and in plain words.
 
-PopcornStash shares Popcorn SR's world: Tailwind zinc neutrals, Tailwind blue-600 as the single action and focus accent with white on blue, Newsreader headings and platform system sans text, flat panels, thin dividers, 44px controls, system light and dark, and reduced motion. Components come from Astryx (`@astryxdesign/core`) with a custom `popcorn` theme (`web/src/themes/popcorn`, rebuilt with `npm run theme:build`) that maps these tokens onto Astryx's token surface. Astryx components are used as they are wherever one exists; local components are limited to media pieces (poster grid, shelf, episode rows, photo timeline, player chrome) and small layout wrappers (page header, settings group, status tag).
-
-It is an operating surface, not a showcase: familiar patterns, steady density, and no decoration that the library's own pictures do not provide.
-
-**Key Characteristics:**
-- Zinc chrome, blue only where the next action is, colour from the media.
-- One h1 per page with at most one sentence under it.
-- Flat white panels with a 1px divider border; no shadows on the workspace.
-- Status in words with a small dot, never a dot alone.
-- 44px targets everywhere, including on touch for "small" controls.
+PopcornStash applies the Kozu Universal UI Kit to a private media library. The web theme maps Kozu tokens onto Astryx (`web/src/themes/popcorn`, rebuilt with `npm --prefix web run theme:build`). Android uses native components and an adaptive shell (`android/DESIGN.md`). Keep library content and bulk workflows familiar.
 
 ## Colors
 
-A cool neutral zinc ramp with one saturated blue, plus three status hues that only ever appear next to words.
-
-### Primary
-- **Action Blue** (`accent`, Tailwind blue-600): fill of the one primary button per view, checked boxes and radios, on switches, focus rings (2px, 3px offset), the progress fill of downloads and the watched hairline on tiles, text selection tint, and the caret. One blue for all of them. Everything on Action Blue is white in both themes: button labels and icons, checkbox marks and radio dots, the on switch's knob, a badge's text, a spinner inside a busy button. Hover goes darker, never lighter, so white keeps 4.5:1: a primary button takes blue-700 on hover and blue-800 when pressed (`accent-hover`, `accent-pressed`), and a checked box, radio or on switch mixes 15% of Zinc Black (light) or blue-800 (dark) into its fill on hover. Pressing a checked box, radio or on switch lays Astryx's own press overlay over it, Zinc Black at 10% in light and white at 12% in dark. The theme leaves that overlay as it is: for a touch press Astryx resolves it on the row, which has no checked state, so it cannot be set for checked controls alone. In dark the fill lightens for the moment of the press, and the white mark or knob is then 4.3:1 (a mark needs 3:1). Over a picture (MediaTheme) Astryx turns the accent into the surface's own on-colour, and what sits on it takes the opposite one (Zinc Black on a dark picture); its hover and press steps are zinc as well (zinc-200 and zinc-300 on a dark picture, zinc-800 and zinc-700 on a light one), never Action Blue.
-- **Link Blue** (`accent-text` in light, `accent-text-dark` in dark): inline text links only ("Nord Account", "Sunset Drive (2020)"). It steps one shade away from the surface so links keep AA contrast. A standalone link that is the way forward in a row is a ghost button instead, so it keeps a 44px target.
-
-### Neutral
-- **White Surface** / **Zinc Ink** (dark): panels, cards, inputs, menus, the sidebar.
-- **Zinc Paper** / **Zinc Black** (dark): the page canvas behind everything.
-- **Zinc Ink** / **Zinc Paper** (dark): main text and icons.
-- **Zinc Muted** / **Zinc Dark Muted** (dark): supporting text, labels, ghost buttons, inactive navigation and its icons.
-- **Zinc Divider** / **Zinc Dark Divider** (dark): panel borders, row dividers, the settings group rules.
-- **Zinc Subtle** / **Zinc Dark Divider** (dark): status tag fill, media placeholders, the code box in pairing, the selected navigation fill (at low alpha).
-- **Stage Black** (`stage-black`): the player and lightbox stage in both themes, so media is judged against neutral black.
-- **Media Control** (`media-control`, `--popcorn-media-control`: zinc-950 at 62%, 80% on hover): the disc or plate behind controls laid over a picture (the photo viewer's arrows and close button, the full-screen button on a photo), so they read on a bright beach and a night sky alike.
-
-### Status
-- **Connected** (emerald), **Warning** (amber), **Error** (red): VPN protected, connecting or paused, blocked or off; download failures; low disk space. As text they step to the 700 shade in light and the 400 shade in dark for contrast.
-- **Banner tints:** a Banner (PasskeyNotice, load errors, form errors) is filled with its status hue at 18% (warning), 14% (error, info) or 16% (success) in light. In dark the tint is fainter, warning 7%, error and info 12%, success 8%, because a button in a Banner draws its Action Blue focus ring on the tint and the ring needs 3:1 there whether the Banner sits on the page or in a panel (`banner` in the theme, `--popcorn-banner-*`). The Banner's title, text and icon in the status colour say which kind it is (8:1 or more on the tint).
-
-| Semantic | Light | Dark |
+| Role | Light | Dark |
 | --- | --- | --- |
-| Page | Zinc Paper | Zinc Black |
-| Surface | White Surface | Zinc Ink |
-| Main text | Zinc Ink | Zinc Paper |
-| Supporting text | Zinc Muted | Zinc Dark Muted |
-| Border/divider | Zinc Divider | Zinc Dark Divider |
-| Subtle fill | Zinc Subtle | Zinc Dark Divider |
-| Action fill/focus | Action Blue | Action Blue |
-| Action fill, hovered / pressed | blue-700 / blue-800 | blue-700 / blue-800 |
-| On Action Blue | White | White |
-| Track behind an Action Blue fill | zinc-300 | Zinc Black |
-| Fill that holds controls | Zinc Subtle | Zinc Black |
-| Link text | Link Blue (blue-600) | Link Blue (blue-400) |
+| Canvas | `#FCFCFC` | `#141A23` |
+| Surface | `#FFFFFF` | `#202732` |
+| Subtle fill | `#F0F2F5` | `#303946` |
+| Main ink | `#141A23` | `#FCFCFC` |
+| Secondary ink | `#5E6879` | `#C3CAD4` |
+| Primary action | `#3A50A7` | `#ABC1FF` |
+| On action | `#FFFFFF` | `#141A23` |
+| Selection tint | `#E9EFFF` | `#1D2A57` |
+| Focus ring | `#8E51C4` | `#EFBF37` |
 
-**The One Accent Rule.** Blue marks the next action, focus and real progress. Navigation, tabs, filters and secondary actions stay neutral; the selected tab marker is ink, not blue.
-
-**Action Blue, measured** (WCAG 2 contrast; `web/src/themes/popcorn/contrast.test.ts` and `extension/test/unit/contrast.test.ts` hold every row to its bar). White on blue needs 4.5:1; a thin blue mark (a focus ring, the caret, a progress fill, a checked box's or an on switch's edge) needs 3:1 against what it sits on.
-
-| Pairing | Light | Dark |
-| --- | --- | --- |
-| White on Action Blue (labels, marks, knob, badge text) | 5.3:1 | 5.3:1 |
-| White on a hovered primary (blue-700) / a pressed one (blue-800) | 6.8:1 / 8.8:1 | 6.8:1 / 8.8:1 |
-| White on a hovered checked box, radio or on switch | 6.6:1 | 5.7:1 |
-| White on a pressed checked box, radio or on switch (Astryx's press overlay) | 6.1:1 | 4.3:1 |
-| Action Blue against the page | 5.0:1 | 3.8:1 |
-| Action Blue against a panel or dialog | 5.3:1 | 3.4:1 |
-| A hovered checked control against the page / a panel | 6.3:1 / 6.6:1 | 3.5:1 / 3.1:1 |
-| A hovered checked control against its rest state | 1.26:1 | 1.08:1 |
-| Focus ring against the fill that holds the Inbox edit form | 4.8:1 | 3.8:1 |
-| Focus ring on a Banner's tint over the page / a panel: warning | 4.4:1 / 4.6:1 | 3.5:1 / 3.0:1 |
-| Focus ring on a Banner's tint over the page / a panel: error | 4.1:1 / 4.3:1 | 3.5:1 / 3.0:1 |
-| Focus ring on a Banner's tint over the page / a panel: info | 4.1:1 / 4.3:1 | 3.5:1 / 3.1:1 |
-| Focus ring on a Banner's tint over the page / a panel: success | 4.3:1 / 4.5:1 | 3.5:1 / 3.0:1 |
-| Download progress fill against its track | 3.6:1 | 3.8:1 |
-| Watched hairline on its Stage Black track | 4.0:1 | 4.0:1 |
-| Selected text on the selection tint over a panel | 14.0:1 | 13.4:1 |
-
-Four things changed with the darker blue so the thin marks keep 3:1. In dark the track behind a download's progress fill is Zinc Black, a groove in the panel (it was zinc-700: 2.0:1), and the Inbox edit form sits on Zinc Black rather than Zinc Dark Divider, where its focus rings were 2.8:1 (`--popcorn-progress-track`, `--popcorn-control-well`). In dark a Banner's tint is fainter (see Banner tints above): at the old strength the focus ring of PasskeyNotice's "Open <host>" was 2.6:1 on the page, and of SharePage's "Open VPN settings" 2.7:1 in its panel. The watched hairline's track on tiles and episode frames is opaque Stage Black: the translucent one let a bright or mid-grey frame show through, at 1.0:1 to 3.0:1. The extension does the same with its own tokens: its progress track in dark is halfway between Zinc Ink and Zinc Dark Divider (3.1:1; Zinc Dark Divider was 2.8:1), a notice that holds a button is Zinc Ink in dark (3.4:1), and an error notice's red fill is 12% in dark (3.5:1 on the page, 3.05:1 on a panel; at 14% it was 2.98:1 on a panel).
-
-In dark the empty part of a download's progress bar reads faintly: the web's Zinc Black track is 1.12:1 against the Zinc Ink panel it sits in. That is the most it can be there: the blue fill is 3.4:1 against a dark panel, so a track that keeps the fill at 3:1 can differ from the panel by about 1.12:1 at most, lighter or darker. The percentage beside every bar carries the value. The extension's bars sit on the Zinc Black page, which leaves more room, so its track is lighter than Zinc Ink and shows at 1.22:1.
-
-**The Words First Rule.** Emerald, amber and red never stand alone: every dot sits beside the words that carry the meaning.
+The action hue marks primary actions and progress. Selection also has an independent marker, icon or selected state. Give every VPN or download status a word label. Keep the stage black in both themes. The source of truth for state contrast is `web/src/themes/popcorn/contrast.test.ts`. The companion Chrome extension retains its own tokens.
 
 ## Typography
 
-**Body and display font:** Newsreader headings and platform system sans text (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`).
-**Code font:** `ui-monospace` for paths, codes and commands only.
-
-**Character:** Newsreader adds warmth to page, title and section headings. The system sans keeps body text, controls and metadata compact and familiar. Both fonts are available offline; Newsreader is bundled under the SIL Open Font License.
-
-### Hierarchy
-- **Headline** (600, 30px, 1.2, -0.025em): the page h1 ("Movies", "Settings", a film's title).
-- **Title** (600, 20px, 1.4, -0.025em): section headings on Home and Downloads ("Continue watching", "In progress"), photo months, status headlines in panels.
-- **Section** (600, 16px, 1.5): h3 headings of settings groups and shelves ("Who has access", "Movies 3 new").
-- **Body** (400, 16px, 1.5): page subtitles, panel text, values in fact rows. Subtitles cap at 58ch and wrap with `text-wrap: pretty`.
-- **Label** (550, 14px): form labels and short headings inside panels.
-- **Action** (600, 14px): every button label.
-- **Navigation** (500, 14px): sidebar and tabs.
-- **Metadata** (400, 13px): one line under tiles, download and inbox facts, settings group descriptions, helper text. Numbers use tabular figures. Two facts join with a middle dot ("2014 · 1 min"); a strip of three or more ("Upload  Finished 3 minutes ago  345 KB") is spaced 16px apart instead of dotted.
-- **Tag** (400, 12px): status tags and badges.
+Use Inter for body copy, controls and metadata, with a local font file and system fallback. On the web, the page heading uses Helvetica Neue where available with Inter as fallback. Use 32px/38px for headline, 17px/24px for body, 14px/20px for labels and controls, and 12px for compact captions. Keep tabular figures for status and file sizes. Use a UI monospace face only for literal codes and commands.
 
 **File names** ("Saltwater.Choir.2022.1080p.WEB.webm") in Downloads and the Inbox wrap after their dots, underscores and hyphens, never mid-word; only a long run without separators breaks where it must. **Web addresses and paths** wrap after their slashes, dots, hyphens and other separators, never inside "https://" and never with a line that starts with a separator ("…/live-at-" then "the-pier", not "…live-at-the" then "-pier"); one inside a sentence ("enter this address: http://stash.local:8788") moves to the next line whole and breaks only when it is longer than a line. **Short facts stay whole:** a date ("Oct 14, 2026") never splits inside a sentence, and a folder's name in a list ("Grandma's Slides/") is shown whole: a short one keeps its line, and one too long for the row wraps at its spaces and separators instead of ending in an ellipsis, because a phone shows no tooltip. On phones a folder row's icon sits at the top, beside the name and its counts, with "Make a library" under them.
 
@@ -242,7 +140,7 @@ In dark the empty part of a download's progress bar reads faintly: the web's Zin
 
 ## Layout
 
-**Shell.** Desktop: a sticky 228px sidebar (brand; Home, then every library the person can see in the owner's order, each with its own icon, then Other files; Inbox with its count, Downloads; Settings; a foot with the VPN tag, the person's name and Sign out) and a bounded main column (max 1320px, padding `clamp(24px, 5vw, 64px)`, more at the bottom). When the libraries do not fit the window height, the middle of the sidebar scrolls and the brand and the foot stay put. Under 800px the sidebar becomes a compact top bar with a menu drawer (the same sidebar, icons included), and a row of quick links (Home, the first three libraries the person can see, Downloads), each its icon above its label, sits on the 20px page gutter in equal cells 4px apart (fewer libraries, fewer cells), its current pill aligned with the content edge. See Navigation under Components.
+**Shell.** Desktop uses a sticky 228px sidebar with the brand, Home, Search, libraries in the owner's order, Other files, Inbox, Downloads and Settings. The foot holds VPN and account status. Only the middle scrolls when the libraries need more space. The main column is at most 1320px with a `clamp(24px, 5vw, 64px)` gutter. Under 800px use a compact top bar with the full navigation drawer and a floating bottom dock for Home, Search, up to two visible libraries and Downloads. Each tab shows an icon and label. Reserve space under the last page element for the dock and safe area.
 
 **Page header.** One h1, at most one sentence under it, then 32px to the content. Trailing actions are rare (Inbox's "Accept all suggestions"); when the action is the page's only way forward ("Go to Home" on a not-found page) it sits under the sentence.
 
@@ -256,44 +154,30 @@ In dark the empty part of a download's progress bar reads faintly: the web's Zin
 
 ## Elevation & Depth
 
-Flat by default. Workspace surfaces have no shadows: a white panel on the zinc page is separated by its 1px divider border alone. Dialogs, menus, popovers and toasts keep Astryx's own elevation because they float above the page. Media tiles, episode frames and the small thumbnails in Downloads use one 1px inner hairline token (`--popcorn-media-hairline`: zinc-950 at 8% in light, white at 8% in dark) instead of a shadow so light photos keep an edge on a light page; the same hairline carries the hover tint.
-
-**The No Nesting Rule.** A panel never holds boxed cards. Inside a panel, groups are separated by a thin divider or by space (the Downloads path is three flat steps under one rule, not three filled boxes).
+Keep workspace panels, media browsing and long lists opaque. Use a fine divider or whitespace between groups. Floating web navigation and player chrome use 28px backdrop blur. Compact web action menus use 40px blur. Tint each strongly enough to preserve contrast with media behind it. Fall back to opaque surfaces when backdrop blur is unsupported or reduced transparency is requested. Native behavior and fallbacks are documented in `android/DESIGN.md`.
 
 ## Shapes
 
-Gently rounded and consistent: controls 8px, panels and dialogs 16px, media tiles and episode frames 10px, tags and badges 6px, progress tracks 4px. The player stage is 16px on desktop and square edge to edge on phones. Pills are reserved for small selected states (the current quick link).
+Use the Kozu 4px spacing grid, with 8px between related controls. Use 24px control, 28px container and 32px dialog radii as the default. Small status marks and thin progress tracks use tighter geometry. Maintain a quiet radius on media so the imagery still defines the tile. Keep touch targets at least 48px, even when a checkbox or icon is drawn smaller.
 
 ## Components
 
-### Buttons
-- **Shape:** 8px corners, 44px tall (36px "small" on fine pointers only; 44px on touch), 8px by 12px padding, 14px semibold labels.
-- **Primary:** Action Blue fill, white label and icon (5.3:1). Hover goes darker to blue-700 and a press to blue-800 (6.8:1 and 8.8:1), in both themes; Astryx's default overlay is white in dark, which would lighten the blue under the label, so the theme sets the primary's own (`button`, `variant:primary`). One per view: the action that moves the task forward ("Add", "Approve", "Connect NordVPN", "Resume S01E02").
-- **Secondary:** White Surface fill, 1px Zinc Divider border, Zinc Ink label.
-- **Ghost:** no fill, Zinc Muted label, a quiet fill on hover. Used for "See all", back links (chevron plus parent name), "Show file details", "Open VPN settings". When a ghost button ends or starts a text row it shifts by its 12px padding so its label lines up with the text.
-- **Focus:** a 2px Action Blue ring with a 3px offset on every control.
+### Buttons and fields
 
-### Inputs / Fields
-- **Style:** White Surface, 1px border, 8px corners, 44px tall, 16px text. Label above, optional description under the label, error under the field. A select opens from anywhere on its 44px field.
-- **Numbers:** typed or stepped with the arrow keys; no stepper buttons (they cannot hold a 44px target). Units sit inside the field ("KB/s", "days").
-- **Focus:** the border turns Action Blue.
-- **Switches:** on is the Action Blue track with a white knob in both themes (5.3:1); hovered, the track goes darker in both themes, 15% of Zinc Black in light (knob 6.6:1) and of blue-800 in dark (knob 5.7:1, track still 3:1 against a dark panel). Off reads on its own, without the blue to compare with: a Zinc Subtle track (Zinc Dark Divider in dark) inside a 2px ring, with a knob in the ring's colour, Zinc Status in light and Zinc Dark Muted in dark. Ring and knob are 3:1 or more against the page, a panel and the track (measured: ring 4.6:1 on the light page and 7.6:1 on the dark one, knob 4.4:1 and 5.7:1 on its track), and in dark the knob is lighter than its track. Set once in the theme (`switch`, `switch-thumb`), so every switch has it.
-- **Checkboxes and radios:** checked is the Action Blue fill with a white mark or dot (5.3:1), tinted darker on hover like an on switch (6.6:1 in light, 5.7:1 in dark). Unchecked has the off switch's edge: a 1px border in Zinc Status (light) or Zinc Dark Muted (dark), 4.6:1 and 7.6:1 against the page, so an unchosen radio, an unchecked box and an off switch on one page read alike and all reach 3:1 (WCAG 1.4.11); the Android app draws them in its `fieldOutline` (zinc-500) for the same reason. Set once in the theme (`checkbox-indicator`, `radio-indicator`, and their `checked` state for the hover); disabled ones keep Astryx's faint border.
-- **Choice lists:** a CheckboxList row is bare like a RadioList row: no inline inset and no checked fill, so checkboxes sit in the radios' column and a choice shows by its own mark.
-- **Copyable values:** a value to paste elsewhere (an invite link, a device token, the owner recovery command `docker exec popcornstash popcornstash admin reset-owner`) sits in a Zinc Subtle monospace box with a "Copy" secondary button beside it, under a label that says what to do with it.
+Use one primary action per task. Put a field label above its control, supporting copy next to the label and errors under the field. Use the distinct theme focus ring plus a visible selected indicator on controls that toggle. Keep the hit area full size when a compact glyph sits inside it. Provide a programmatic name for icon buttons and dialog triggers. Separate settings groups with space or a divider.
 
 ### Navigation
-- **Sidebar rows:** 44px tall with 8px corners; an 18px Lucide line icon at stroke 1.5, then 8px, then the 14px medium label, the icon centred on the label's line. Icon and label share one colour: Zinc Muted at rest (Zinc Dark Muted in dark), Zinc Ink (Zinc Paper in dark) on the selected navigation fill when current. The current destination is the place the page belongs to: its address or anything under it (a show's page is inside its library), and on an item's page (`/item/:id`) the item's library, Other files, or Inbox for a file waiting there; an item outside all of them (a folder that is not a library, the trash) marks nothing. No blue, no filled "selected" glyphs, no colour per category. The Inbox count stays a neutral badge at the trailing edge.
+- **Sidebar rows:** 48px tall with 24px corners; an 18px Lucide line icon at stroke 1.5, then 8px, then the 14px medium label, the icon centred on the label's line. Icon and label share the secondary ink at rest and primary ink on the selection tint. The current destination is the place the page belongs to: its address or anything under it (a show's page is inside its library), and on an item's page (`/item/:id`) the item's library, Other files, or Inbox for a file waiting there; an item outside all of them (a folder that is not a library, the trash) marks nothing. Use each destination’s existing icon in all states. The Inbox count stays a neutral badge at the trailing edge.
 - **One icon per destination, everywhere:** fixed places keep fixed glyphs: Home `house`, Other files `file-text`, Inbox `inbox`, Downloads `arrow-down-to-line` (as on Home's downloads notice), Settings `settings`. Each library shows the icon its owner chose from the curated list (docs/architecture.md, Libraries; the four starting libraries use Movies `film`, Shows `tv`, Home Videos `clapperboard`, Photos `image`), and that same glyph is its empty-state icon and the placeholder on its picture-less tiles. The fixed glyphs are not in the list, so no library can look like Home or Inbox, and neither is `folder`, which belongs to folders that are not a library. Fixed places are defined once (`web/src/app/navigation.ts`) and library icons map through one table of names to lucide-react components, so the sidebar, the phone menu, the quick links, Home and the Android app never disagree. A name the web does not know draws `folder`.
 - **Library names in navigation:** one line; a long name ends in an ellipsis and keeps its full text in a tooltip and as the link's name. Names are the owner's words, shown as typed (no case change).
-- **Phone:** the menu drawer is the sidebar itself. The quick links stack the same 18px icon over a 12px medium label in a 52px cell, with room reserved for the full Downloads label even at 320px; a library name longer than its cell ends in an ellipsis; the current one takes the same fill as the sidebar's.
+- **Phone:** the menu drawer is the sidebar itself. A floating bottom dock stacks the same 18px icon over a 12px medium label in a 52px cell, with room reserved for the full Downloads label even at 320px; a library name longer than its cell ends in an ellipsis; the current one takes the same fill as the sidebar's.
 - **Icons never stand alone on the web:** every icon sits beside or above its label and is hidden from screen readers, so links keep their plain names ("Inbox 1").
 
 ### Disclosure rows
-A Collapsible trigger ("Use a WireGuard or OpenVPN file instead") is a 44px row with the chevron before a semibold label; the theme sets the height (`collapsible-trigger`), so every disclosure keeps the target.
+A Collapsible trigger ("Use a WireGuard or OpenVPN file instead") is a 48px row with the chevron before a semibold label; the theme sets the height (`collapsible-trigger`), so every disclosure keeps the target.
 
 ### Status tag
-- **Style:** Zinc Subtle fill, 6px corners, 12px Zinc Muted text, a 7px status dot. One line: in the narrow sidebar a long VPN name ends in an ellipsis, with the whole label in its tooltip (with the detail) and for screen readers. Only a long reason in a narrow column (System) may wrap.
+- **Style:** subtle surface fill, pill corners, 12px secondary text, a 7px status dot. One line: in the narrow sidebar a long VPN name ends in an ellipsis, with the whole label in its tooltip (with the detail) and for screen readers. Only a long reason in a narrow column (System) may wrap.
 - **Use:** the VPN in the sidebar foot and on Downloads, engine and passkey health in System, failed job counts.
 
 ### VPN status panel
@@ -301,13 +185,13 @@ The VPN page opens with a panel: a status dot and a title in words ("Protected �
 
 ### Media tile
 - **Character:** the picture is the tile. Thumbnail at its shape's ratio with a 10px radius and the inner hairline, then the title (two lines, then truncated) and one metadata line ("2014 · 1 min", "Jun 13, 2024 · 12 s", "PDF · 592 B").
-- **States:** a 4px Action Blue hairline on an opaque Stage Black track along the image's bottom edge shows partial watch progress (4.0:1 whatever the frame); hover tints the image; keyboard focus rings the whole tile. Files without a picture show a 22px icon on Zinc Subtle: the library's icon in a library, the file type's (music, document) in Other files.
+- **States:** a 4px action-colour hairline on an opaque Stage Black track along the image's bottom edge shows partial watch progress; hover tints the image; keyboard focus rings the whole tile. Files without a picture show a 22px icon on Zinc Subtle: the library's icon in a library, the file type's (music, document) in Other files.
 
 ### Episode rows
 A 176px 16:9 frame, then the episode's name, then its state ("Watched", "Up next · 5 min left", or its runtime). Inside its show an untitled episode is "Episode 3"; the code ("S01E03") appears only above a real episode title. The show's Resume or Play button names the code, and the line under it names the episode.
 
 ### Rows in panels
-Downloads, Inbox decisions, people, devices, passkeys and browsers are rows inside one white panel, separated by thin dividers: name, a metadata line, and actions at the trailing edge (a quiet "More" menu for rarer actions).
+Downloads, Inbox decisions, people, devices, passkeys and browsers are rows inside one opaque panel, separated by thin dividers: name, a metadata line, and actions at the trailing edge (a quiet "More" menu for rarer actions).
 
 ### Devices
 Settings, Devices lists the connected devices, then how to connect each kind, the Android app first: "Android app" (what it does in one sentence; where it comes from: for an owner "It is not in a store, so you build it once." with a link to how, for anyone else "Get the app from whoever runs this server."; enter this server's address; then what always works first, "Choose Pair with a code and approve it on the page it opens, or here.", and the passkey only as what comes once the server is set up for it, with a link to how for an owner), then "Chrome extension", and last "Share without the app" (install PopcornStash from Chrome's menu, which adds it to the phone's share sheet). The steps never offer a way in that a default server does not allow. The share page's "On Android" note says the same in one paragraph. Group headings in the intro column are balanced (`text-wrap: balance`), and short enough to sit on one line there, so none leaves one word on a line of its own.
@@ -358,7 +242,7 @@ Owners move a file into a library, or to another one, from the item's More menu 
 ### Player and lightbox
 Native `<video>` playback (HLS through hls.js wherever Media Source Extensions work; the browser's own HLS only where they do not) on the Stage Black stage, with Astryx Button and Slider controls in dark MediaTheme; Play or "Resume from 0:31" as the primary button over the poster with "Start from the beginning" as a ghost below it; quality, audio and "Next episode" in a bar under the stage. A photo's page shows it on the same stage (24px of black around it on desktop, edge to edge on phones) with a full-screen button on the photo's own top-right corner; photos open in Astryx's Lightbox with arrow keys, a count, the date and camera, and "Download original". In the viewer the photo keeps the same inset on every side on desktop (the controls' 12px offset, their 44px size and 12px again), and runs edge to edge on phones; the close, previous and next controls are 44px Media Control discs, and an arrow at the first or last photo stays in place at 40% opacity.
 
-Playback controls keep play/pause, seeking, mute and volume, and fullscreen, with 44px button and seek targets. Keep elapsed time and duration visible whenever the controls show, including on compact screens; move the times above the track rather than shrinking targets. Element fullscreen includes the controls and previews; Safari native video fullscreen is the fallback, and the fullscreen action is omitted when neither API exists. Keyboard and focus access remain available when the chrome hides.
+Playback controls keep play/pause, seeking, mute and volume, and fullscreen, with 48px button and seek targets. Keep elapsed time and duration visible whenever the controls show, including on compact screens; move the times above the track rather than shrinking targets. Element fullscreen includes the controls and previews; Safari native video fullscreen is the fallback, and the fullscreen action is omitted when neither API exists. Keyboard and focus access remain available when the chrome hides.
 
 Hovering the seek track or changing its position shows a compact preview above the track: a fitted 16:9 frame and tabular target timestamp, on Stage Black with the existing media corners. The preview follows the target within the control strip's edges and shrinks on narrow screens. Dragging changes a draft position until release; direct taps and keyboard slider changes seek normally. Frames come from the signed-in server after a short debounce, without browser caching; stale frames are hidden, and loading or failure keeps the target timestamp visible.
 
@@ -368,17 +252,17 @@ The whole app accepts dropped files; a full-window overlay says where they will 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** let posters, frames and photos provide the colour; keep the chrome zinc.
+- **Do** let posters, frames and photos provide the colour. Keep the chrome graphite.
 - **Do** show the real state of downloads and the VPN in words, with the dot as a second signal.
-- **Do** keep one primary action per view, 44px targets and a visible 2px focus ring.
+- **Do** keep one primary action per view, 48px targets and a visible 2px focus ring.
 - **Do** say where a file will move before moving it ("Will move to Kids", "Will move to Other files").
 - **Do** show each library with the icon and the name its owner chose, everywhere it appears, and nothing about a library a person cannot see.
 - **Do** give each page one h1 and at most one sentence under it, wrapped so no word sits alone on the last line.
 - **Do** put a settings group's action under its description, and a lone way forward under the page's sentence.
 
 ### Don't:
-- **Don't** add gradients, glass, decorative charts, shadows on workspace panels or fake activity. The one glass surface is the Android app's floating toolbar (android/DESIGN.md, Frosted glass).
-- **Don't** use status colours as action colours, or blue for navigation.
+- **Don't** put blur behind dense lists and workspace panels. Reserve it for floating chrome and overlays.
+- **Don't** use status colours as action colours.
 - **Don't** repeat a state, a name or a code twice in one place (a title and detail that say the same thing, "NordVPN · Netherlands · nl812 · Netherlands", "S01E01" above "The Lantern Keepers S01E01").
 - **Don't** nest boxed cards inside a panel.
 - **Don't** hide the VPN state when torrents exist.
@@ -388,7 +272,7 @@ The whole app accepts dropped files; a full-window overlay says where they will 
 
 The web header, sidebar and sign-in page use the standalone Lucide Popcorn symbol in the text color: 32px in the brand lockup, 40px for a large standalone mark, stroke 1.75. Keep the full contour visible. The flattened gradient app tile is for launcher/install surfaces, not in-page branding.
 
-The shared handoff template is `design-family/DESIGN.md`. The app icon uses the merged popcorn silhouette in `brand/popcorn.png`, rendered and exported by Apple Icon Composer from `brand/PopcornStash.icon`. Material, lighting and the blue gradient are flattened in `brand/popcornstash.png`. PopcornSR uses violet and PopcornBatch uses orange (`brand/family/`); UI surfaces and Action Blue stay consistent across the family.
+The shared handoff template is `design-family/DESIGN.md`. The app icon uses the merged popcorn silhouette in `brand/popcorn.png`, rendered and exported by Apple Icon Composer from `brand/PopcornStash.icon`. Material, lighting and the blue gradient are flattened in `brand/popcornstash.png`. PopcornSR uses violet and PopcornBatch uses orange (`brand/family/`); The app tile gradients are independent of the Kozu workspace palette.
 
 ### Download destination
 
@@ -396,7 +280,7 @@ Add and Share offer “Where it goes”, default “Sorted automatically”, bef
 
 ### Transfer row layout and hierarchy
 
-Use the Apple HIG layout principles of clear hierarchy, alignment and adaptive spacing, while retaining platform controls (48dp touch targets on Android). The name leads, one changing status follows, and a single progress bar anchors the row. Keep names to one line with an ellipsis; preserve the complete accessible name. A centered magnet glyph identifies torrents. Desktop content fits beside its 64px icon; on phones the status and telemetry use the available width below the filename and actions. Large text may increase row height. Never shrink actions to force density.
+Use the Apple HIG layout principles of clear hierarchy, alignment and adaptive spacing, while retaining platform controls (48dp touch targets on Android). The name leads, one changing status follows, and a single determinate dot-matrix track and percentage anchor the web row. Allow two lines for long download names and preserve the complete accessible name. A centered magnet glyph identifies torrents. Desktop content fits beside its 64px icon; on phones the status and telemetry use the available width below the filename and actions. Large text may increase row height. Never shrink actions to force density.
 
 Download and upload rates and connected peers are quiet, noninteractive chips. Green denotes incoming bytes, blue outgoing bytes; arrows and accessible labels convey direction independently of color. Zero rates are neutral. Unknown peers say “Peers pending”; they are not reported as zero. Metadata waits say “Fetching torrent details”, known-size discovery says “Looking for peers”, and paused/queued reasons take precedence. No duplicated kind/status labels or “Idle” line. Keep errors visible below progress.
 
@@ -406,8 +290,7 @@ The Files action opens the same manifest used during torrent review. Keep the fi
 
 ### Concentric geometry
 
-Keep all custom corners on the shared semantic radius tokens: controls 8px, media 10px,
-large glyph wells 12px, panels 16px and tags 6px. When a surface closely frames another,
+Keep all custom corners on the shared semantic radius tokens: controls 24px, panels 28px and dialogs 32px. Media and glyph wells use the tighter media scale. When a surface closely frames another,
 use `outer radius = inner radius + inset` on every adjacent edge; include a real layout
 border in the inset. Astryx menus and segmented controls already derive their inner radius
 from their own padding; retain that behavior. A full-bleed layer inherits its parent's
@@ -430,8 +313,8 @@ in the switch's description; link the maintained source, without showing a wall 
 
 Search is always one tap away. Use one labeled scope selector and the existing search/list patterns. Library folder browsing shows the current path, Up one folder and immediate child folders. Owners select files with named checkboxes and an explicit selected count. Destination browsing and confirmation state where the files will move; partial failures stay visible and selected. Inbox deletion uses the same selection pattern and a recoverable Trash confirmation. The Android toolbar has four evenly spaced targets: Downloads, Home, Search, Settings; compact windows keep the bottom row and large windows keep the centered left rail. Player double-tap feedback is brief, on the chosen side, with no decorative motion; physical left means back and right means forward in every language.
 
-Shared layout refinements: desktop brand and page-title/action rows begin at 28px and share a 44px header height. Mobile retains its compact top bar and 20px content inset. Web checkbox indicators are 20px with a 5px radius; the whole label row has a minimum 44px press target. Reduce marks, never hit areas. Torrent review exposes types, per-file size bounds/units and names together; edits update the local selection immediately, followed by manual overrides and one final Start/Save action. Keep the file search separate: it narrows the visible list without changing selections.
+Shared layout refinements: desktop brand and page-title/action rows begin at 28px and share a 48px header height. Mobile retains its compact top bar and 20px content inset. Web checkbox indicators are 20px with a 5px radius; the whole label row has a minimum 48px press target. Reduce marks, never hit areas. Torrent review shows types and per-file size bounds. Optional name rules open from Name filters and are visible by default when saved. Filter updates the local selection explicitly, followed by manual overrides and one final Start/Save action. Keep the file search separate: it narrows the visible list without changing selections.
 
 
 ### Download folder organization
-Operate refinement: the source download is the main folder. Browse child folders with counts and breadcrumbs; keep Collapse subfolders visible as a reversible view choice. Physical New subfolder, Rename folder and Flatten files live under Folder actions so the default view stays focused on videos. A rename shows source/destination, file/folder counts and blockers before Rename on Atlas. Cancel never writes; a failure requires a fresh preview. Maintain Astryx controls, compact checkbox visuals with 44px targets, wrapping toolbars, native body text and the established Newsreader headings.
+Operate refinement: the source download is the main folder. Browse child folders with counts and breadcrumbs; keep Collapse subfolders visible as a reversible view choice. Physical New subfolder, Rename folder and Flatten files live under Folder actions so the default view stays focused on videos. A rename shows source/destination, file/folder counts and blockers before Rename on Atlas. Cancel never writes; a failure requires a fresh preview. Maintain Astryx controls, compact checkbox marks with 48px targets, wrapping toolbars and Kozu typography.

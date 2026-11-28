@@ -1,7 +1,6 @@
 /**
  * One row of the In progress list: torrents, web downloads and browser
- * uploads share it. One truncated name, one status, inline telemetry and a
- * real progress bar. The icon and trailing actions share the row's center.
+ * uploads share it. Title, status, telemetry and progress stay grouped.
  */
 import * as stylex from '@stylexjs/stylex';
 import {colorVars} from '@astryxdesign/core/theme/tokens.stylex';
@@ -11,6 +10,7 @@ import {Badge} from '@astryxdesign/core/Badge';
 import type {LucideIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {formatPercent} from '../../lib/format';
+import './TransferRow.css';
 
 export const rowStyles = stylex.create({
   list: {
@@ -36,7 +36,7 @@ const styles = stylex.create({
     paddingInline: {default: 20, '@media (max-width: 559px)': 16},
   },
   icon: {
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '1 / 4'},
+    gridRow: {default: 'auto', '@media (max-width: 559px)': '1 / 3'},
     display: 'grid',
     placeItems: 'center',
     width: {default: 64, '@media (max-width: 559px)': 40},
@@ -73,7 +73,7 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   titleLine: {
-    gridColumn: {default: 'auto', '@media (max-width: 559px)': '2'},
+    gridColumn: {default: 'auto', '@media (max-width: 559px)': '2 / -1'},
     gridRow: {default: 'auto', '@media (max-width: 559px)': '1'},
     display: 'flex',
     alignItems: 'center',
@@ -102,9 +102,11 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   actions: {
-    gridColumn: {default: 'auto', '@media (max-width: 559px)': '3'},
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '1'},
+    gridColumn: {default: 'auto', '@media (max-width: 559px)': '1 / -1'},
+    gridRow: {default: 'auto', '@media (max-width: 559px)': '5'},
     display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     gap: 4,
   },
@@ -153,7 +155,7 @@ export function TransferRow({icon: Icon, name, stateText, progress, tone = 'acti
       </span>
       <div {...stylex.props(styles.body)} title={detail}>
         <div {...stylex.props(styles.titleLine)} title={name}>
-          <Text type="label" as="p" maxLines={1} wordBreak="break-all" xstyle={styles.title}>{name}</Text>
+          <Text type="label" as="p" maxLines={2} wordBreak="break-word" xstyle={styles.title}>{name}</Text>
         </div>
         <div {...stylex.props(styles.stateLine)}>
           <Text type="supporting" color="secondary" xstyle={styles.stateText}>
@@ -165,7 +167,7 @@ export function TransferRow({icon: Icon, name, stateText, progress, tone = 'acti
           </div> : null}
           {entries.length > 0 ? <ul {...stylex.props(styles.meta)}>{entries.map(entry => <li key={entry}>{entry}</li>)}</ul> : null}
         </div>
-        <div {...stylex.props(styles.progress)}><ProgressBar
+        <div data-kozu-transfer-progress={hasSize ? tone : undefined} {...stylex.props(styles.progress)}><ProgressBar
           label={`${name} progress`}
           isLabelHidden
           value={hasSize ? Math.round((progress ?? 0) * 1000) / 10 : 0}

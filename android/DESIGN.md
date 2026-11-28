@@ -1,77 +1,41 @@
 # PopcornStash for Android: design system
 
-The Android app lives in the same world as the web app (`../DESIGN.md`): zinc chrome, Action Blue only where the next action is, colour from the posters, frames and photos, flat surfaces, thin dividers, Newsreader headings and system sans text. Material 3 is the base for structure and behaviour (insets, system Back, sheets, tooltips, ripples, accessibility); the Popcorn tokens theme it. There is no dynamic (wallpaper) colour: the library's pictures provide the colour, and a wallpaper tint would compete with them.
+The native app adapts Kozu Helm 33 to Material 3. Graphite surfaces frame the library’s imagery. The app uses bundled Inter, a tonal selection with a shape marker, and frosted navigation. Reading surfaces, including settings and file pickers, stay opaque. Material components own sheet behavior, safe areas, system Back, focus, and accessibility.
 
-Every value below is a token in `app/src/main/kotlin/com/thekozugroup/popcornstash/ui/theme/`. To try a change, edit the token, run `./gradlew recordRoborazziDebug` and look at `app/src/test/screenshots/`.
+The shared tokens live in `app/src/main/kotlin/com/thekozugroup/popcornstash/ui/theme/`. Record changes with `./gradlew recordRoborazziDebug` and inspect `app/src/test/screenshots/`.
 
 ## Tokens
 
 ### Colour (`Color.kt`)
 
-| Token | Light | Dark | Used for |
+| Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `page` | zinc-50 `#FAFAFA` | zinc-950 `#09090B` | the canvas behind every page, the top app bar |
-| `surface` | white `#FFFFFF` | zinc-900 `#18181B` | toolbar, sheet, panels, the ring around the toolbar's selected square and its badge |
-| `subtle` | zinc-100 `#F4F4F5` | zinc-800 `#27272A` | media placeholders, avatar |
-| `divider` | zinc-200 `#E4E4E7` | zinc-800 `#27272A` | panel borders, row dividers, the scrolled top bar's rule |
-| `fieldOutline` | zinc-500 `#71717B` | zinc-500 `#71717B` | the edge of a text field (3:1 or more on the page) |
-| `text` | zinc-900 `#18181B` | zinc-50 `#FAFAFA` | main text and icons |
-| `textMuted` | zinc-600 `#52525C` | zinc-400 `#9F9FA9` | metadata, unselected toolbar icons, ghost buttons |
-| `accent` (Action Blue) | blue-600 `#155DFC` | blue-600 `#155DFC` | the selected toolbar square, primary buttons, progress, the seek bar, the focused field edge, the pull-to-refresh arc: one blue for all of them |
-| `onAccent` | white `#FFFFFF` | white `#FFFFFF` | words, icons, the busy ring and press ripples on Action Blue (5.25:1) |
-| `link` | blue-600 `#155DFC` | blue-400 `#51A2FF` | inline links only |
-| `progressTrack` | zinc-100 `#F4F4F5` | zinc-900 `#18181B` | the track under a download's progress |
-| `mediaHairline` | zinc-950 at 8% | white at 8% | the 1dp inner edge on tiles |
-| `mediaProgressTrack` | zinc-950 at 90% | zinc-950 at 90% | the track under the watched bar on a picture |
-| `glass` | white at 80% | zinc-900 at 80% | the floating toolbar's tint over its blur |
-| `glassEdge` | zinc-950 at 10% | white at 10% | the glass toolbar's 1dp edge |
-| `stage` | black | black | photo viewer and player |
-| `mediaControl` | zinc-950 at 62% | zinc-950 at 62% | discs behind controls laid over a picture |
-| `connected` / `warning` / `error` | emerald-700, amber-700, red-700 | emerald-400, amber-400, red-400 | status words; the dot beside them uses the 500 shade |
+| Canvas | `#FCFCFC` | `#141A23` | Pages and top bar |
+| Surface | `#FFFFFF` | `#202732` | Opaque sheets, dialogs and navigation fallback |
+| Subtle | `#F0F2F5` | `#303946` | Neutral controls and placeholders |
+| Ink | `#141A23` | `#FCFCFC` | Text and navigation labels |
+| Secondary | `#5E6879` | `#C3CAD4` | Metadata and secondary actions |
+| Action | `#3A50A7` | `#ABC1FF` | Primary action, selected glyph, links and progress |
+| On action | `#FFFFFF` | `#141A23` | Foreground on primary actions |
+| Tint | `#E9EFFF` | `#1D2A57` | Tonal navigation selection and count badge |
+| Focus | `#8E51C4` | `#EFBF37` | Focused field outline and keyboard navigation marker |
 
-Material roles: `primary` = accent, `onPrimary` = onAccent, `background` and `surface` = page, every `surfaceContainer*` = surface, `onSurface` = text, `onSurfaceVariant` = textMuted, `outlineVariant` = divider, `outline` = zinc-300 / zinc-700, `secondaryContainer` = subtle, `inverseSurface` = zinc-900 / zinc-50 (tooltips, snackbars), `inversePrimary` = blue-400 / blue-600 (blue words on the inverse surface, such as a snackbar action, take the link blue for that surface: 6.72:1 on zinc-900, 5.03:1 on zinc-50), `error` = red-700 / red-400.
-
-#### Action Blue, measured
-
-Action Blue is blue-600 in both themes so that everything on it can be white: white on blue-500 was 3.76:1, under the 4.5:1 a button's words need; on blue-600 it is 5.25:1. Each pairing below is the WCAG 2 contrast ratio, worked out from the token values with sRGB blending (as Skia draws), and the glass rows checked against the rendered screenshots.
-
-| Pairing | Light | Dark |
-| --- | --- | --- |
-| White on Action Blue: button words and icons, the busy ring, the toolbar's selected icon | 5.25:1 | 5.25:1 |
-| The same under a press, keyboard focus or drag (an 8% white ripple, `OnAccentRipple`) | 4.61:1 | 4.61:1 |
-| The same under a mouse hover (4% white) | 4.92:1 | 4.92:1 |
-| Action Blue on `page`: buttons, the focused field edge | 5.03:1 | 3.79:1 |
-| Action Blue on `surface`: buttons in sheets and dialogs, the pull-to-refresh arc on its disc | 5.25:1 | 3.38:1 |
-| Action Blue on `progressTrack`: a download's progress | 4.77:1 | 3.38:1 |
-| Action Blue on `mediaProgressTrack` over a picture: the watched bar | 3.04:1 over white, 3.81:1 over black | the same |
-| Action Blue on its `surface` ring: the toolbar's selected square, on glass or on the opaque bar | 5.25:1 | 3.38:1 |
-
-What changed to keep those numbers, and what is still short:
-
-- **Press ripples.** Material's ripple is 10%, which would leave white words at 4.45:1 while pressed; presses on Action Blue use 8% instead (4% for a mouse hover). There is no darker hover as on the web: on a phone the press is the state that shows. Material draws the hover or focus layer and the press together, so two moments fall short while a key or button is held: hovering with a mouse and clicking adds up to 11.7% white (4.33:1), and pressing a button that has keyboard or D-pad focus adds up to 15.4% white (4.06:1). Keeping every combination at 4.5:1 would need 9.4% white in total: next to an 8% press, focus would be about 1.5%, too faint to see, and an even split (about 5% and 4%) would make both the press and the focus hard to see on the blue. A visible focus matters more than the moment of the press.
-- **A download's progress (dark).** The track was `subtle` (zinc-800), where blue-600 is 2.84:1; it is now `progressTrack`, zinc-900 in dark (3.38:1). Light keeps zinc-100.
-- **The watched bar.** Its zinc-950 track was 40%, so over a bright picture the blue was 1.93:1 (blue-500 was 1.38:1); at 90% it is 3.04:1 over white and 3.81:1 over black.
-- **The player's seek bar** (always dark, on a `mediaControl` plate over the video). Over a white frame the plate turns mid grey and the blue thumb was 1.09:1 against it (blue-500 was 1.51:1), so the 16dp thumb now has a 2dp `onMedia` ring: 5.45:1 against the plate over a white frame, 19.45:1 over black. The played part against the unplayed track is 1.0 to 1.7:1 (1.64:1 over a white frame, 1.69:1 over black): the track is lighter than the blue over bright frames and darker over dark ones, so over a mid-grey frame the two match and the played part disappears into the track (blue-500 had the same problem, 1.0 to 2.4:1). A track that held 3:1 would have to be nearly opaque white or black and would hide the buffered part, so the position is carried by the ringed thumb, 5.45:1 or more against the plate over any frame, with the times beside the bar.
-- **The toolbar's selected square.** On glass the blue square's neighbour is whatever the glass shows: over a pure white picture the dark glass turns grey (`#464649`) and the square was 1.79:1 against it (blue-500 would have been 2.49:1, so the glass causes it, not the darker blue); over black the light glass is `#CCCCCC` and the square was 3.27:1. The square now has a 2dp `surface` ring outside its edge (`ToolbarTokens.indicatorRing`) that slides with it, as the badge has, so its neighbour is always white or zinc-900: 5.25:1 in light and 3.38:1 in dark, on any picture and on the opaque bar. Making the dark glass opaque enough to hold 3:1 instead (zinc-950 at 90%) would have cost most of the translucency.
-- The launcher icon uses the merged white Lucide popcorn silhouette, Apple Icon Composer glass rendering, and a blue gradient. The flattened export is `drawable-nodpi/ic_launcher_flat.png`; the themed monochrome icon remains a plain white silhouette. App screens keep flat zinc backgrounds.
-- Links keep their own tokens (blue-600 in light, blue-400 in dark). Checkboxes, radios and the icon picker stay neutral (`text`), because a choice is not an action.
+Action and on-action pairings measure 7.28:1 in light and 9.82:1 in dark. White and Graphite 950 switch roles on filled actions. The action tint maps to Material’s primary container and secondary container. Alerts use explicit status words and keep red for destructive actions and errors. Recovery uses green, and amber signals attention. The player remains a black media stage. Watched progress over imagery uses the lighter action blue in both themes and a near-opaque graphite track.
 
 ### Type (`Type.kt`)
 
-Newsreader is bundled for headline, title and section roles. Body text, controls and metadata use the device system sans. Sizes remain in sp and follow the font-size setting.
+Inter is bundled under the SIL Open Font License. Headings use the kit’s Inter fallback for Helvetica Neue. Android supplies the system typeface for system chrome. The scales use sp and follow system font size.
 
-| Token | Size / line | Weight | Material role | Used for |
-| --- | --- | --- | --- | --- |
-| `headline` | 28 / 34 | 600, -0.025em | headlineMedium | page title in the top bar |
-| `title` | 20 / 28 | 600, -0.025em | titleLarge | "Continue watching", "In progress", photo months |
-| `section` | 16 / 24 | 600 | titleMedium | shelf headings, the person's name in the sheet |
-| `body` | 16 / 24 | 400 | bodyLarge | sentences |
-| `item` | 14 / 20 | 500 | bodyMedium | tile titles, row names |
-| `action` | 14 / 20 | 600 | labelLarge | buttons, "See all" |
-| `metadata` | 13 / 18 | 400, tabular figures | bodySmall | the line under a tile or row ("2016 · 1 h 52 min") |
-| `tag` | 12 / 16 | 500 | labelSmall | counts and badges |
-
-Sentence case everywhere, no em dashes, two facts join with a middle dot.
+| Token | Size / line | Weight | Used for |
+| --- | --- | --- | --- |
+| `headline` | 28 / 34 | 600 | Top bar page title |
+| `title` | 20 / 28 | 600 | Section headings, sheet titles |
+| `section` | 16 / 24 | 600 | Shelf headings, subsections |
+| `body` | 17 / 24 | 400 | Sentences and forms |
+| `item` | 14 / 20 | 500 | Tile titles and row names |
+| `action` | 14 / 20 | 600 | Buttons |
+| `metadata` | 13 / 18 | 400, tabular figures | Supporting facts and progress |
+| `tag` | 12 / 16 | 500, tabular figures | Counts and badges |
 
 ### Spacing (`Tokens.kt`)
 
@@ -79,7 +43,7 @@ Sentence case everywhere, no em dashes, two facts join with a middle dot.
 
 ### Shape (`Shape.kt`)
 
-One scale: tags 6dp, controls 8dp, media 10dp, toolbar squares 12dp, panels, sheets and the toolbar 16dp, the avatar a circle. Library icon squares in lists are 40dp with 8dp corners; icon picker cells are 48dp with 8dp corners. The toolbar's outer radius is always the square's radius plus the toolbar padding (12 + 4 = 16), so the selected square sits concentric in the corner squares.
+Controls use 24dp corners, panels 28dp, and sheets 32dp. Compact metadata tags and media retain smaller radii so their silhouettes stay legible in dense lists. The navigation surface uses a 28dp outer radius with a 20dp inset and 8dp padding.
 
 ### Elevation
 
@@ -90,7 +54,7 @@ Flat. Pages, panels and tiles have no shadow; tiles get the 1dp `mediaHairline` 
 | Token | Value | Used for |
 | --- | --- | --- |
 | `pageSpring` | spring, no bounce, stiffness 500 (about 300 ms) | page slides: tabs up and down, pushes sideways |
-| `indicatorSpring` | spring, damping 0.85, stiffness 500 | the toolbar's selection square sliding up or down the bar |
+| `indicatorSpring` | spring, damping 0.85, stiffness 500 | the toolbar’s tonal selection sliding up or down the bar |
 | `fast` | 150 ms | crossfades |
 | `toolbarShowHide` | 200 ms | the toolbar leaving (30dp towards the navigation edge, with a fade) for the photo viewer and the keyboard, and coming back |
 | `push` | 30dp horizontal shift with a fade, `pageSpring` | opening and closing a page inside a tab (a library, a show, an item, the library editor) |
@@ -131,56 +95,23 @@ Every target is at least 48dp. Icons are Lucide (the web's set, from the same Lu
 
 ### Floating toolbar (`ui/components/FloatingNavToolbar.kt`)
 
-The navigation adapts to the current window, including split screen. Phones use a bottom row, including landscape. A window at least 600dp wide and 480dp tall uses a vertically centered physical left rail. Downloads, Home and Settings keep that order; Home is the start tab.
+Navigation adapts to window size, including split screen. Phones use a bottom bar in both orientations. A window at least 600dp wide and 480dp tall uses a vertically centered 72dp rail, 16dp from the leading safe edge. The rail uses 56dp targets, 8dp padding and 8dp gaps, with a 48dp target minimum when space is tight. Compact tabs show labels when the available width and text scale fit. Public accessibility names and selected state remain available at all sizes, and a long press shows the label.
 
-- Equal 52dp targets, never below 48dp, with 12dp corners, 4dp outer padding and 16dp outer corners. The three targets have the same spacing and selection treatment on both axes.
-- Bottom row: centered, 16dp above the system navigation inset and clear of both side cutouts. Pages reserve 92dp plus the bottom inset so the last row clears it.
-- Left rail: 16dp inside the physical left safe edge, regardless of language direction, vertically centered between the top and bottom safe insets. Pages reserve 92dp plus the left inset across their full height. Rows, buttons and grid tiles stay beside the rail, including midway through a scroll.
-- The blue selection and page transitions follow the navigation axis. Reduced motion uses crossfades. Tab state survives window resizing and folding.
-- TalkBack identifies each tab and its selected state, with the correct row or column collection semantics. Long-press tooltips appear above the bottom row or right of the rail.
-- Snackbars sit above the bottom row or beside the rail. The toolbar leaves toward its edge for a photo viewer and while the keyboard is open. A full-screen photo viewer reclaims the rail strip. The player has its own activity.
+The order is Downloads, Home, Search and Settings. Home is the start tab. Right-to-left layouts mirror the rail and the compact row. Rail tooltips open over the content. Each page reserves room for the appropriate bar, and snackbars sit above or beside it. The bar hides while the keyboard or photo viewer is open, and the dedicated player has its own controls.
 
 ### Frosted glass (`ui/components/FrostedGlass.kt`)
 
-The pages scroll under the toolbar softened and tinted: what is behind it turns to its colours, so the bar shows where it is without competing with the pictures. One look, made three ways, chosen by `glassTierFor(SDK_INT, SDK_INT_FULL, moreContrast)` from the phone's release and its contrast setting (tested in `GlassTierTest`):
+The bar blurs the actual content beneath it at 28dp. Android 17 QPR2 and later use the window backdrop effect. Android 12 through 17.1 record the signed-in page once per frame into a graphics layer and sample only the chrome’s region. Android 9–11 and devices using medium or high system contrast use an opaque surface with the same order and controls. The system contrast listener switches tiers while the app is open.
 
-| Tier | Android | How the blur is made |
-| --- | --- | --- |
-| Backdrop | 17 QPR2 (SDK 37.2) and later | The platform blurs what the window drew behind the bar: a render node the bar's size with `RenderNode.setBackdropRenderEffect` (blur, then saturation) and the tint drawn inside it. Nothing is recorded. The bar fades in and out with its alpha applied to each drawing operation (`CompositingStrategy.ModulateAlpha`), not through a layer of its own: inside such a layer the platform would blur the empty layer instead of the window, and the pages would show sharp under the tint for the 200 ms of the fade. |
-| Captured | 12 (API 31) to 17.1 | `AppShell` records the tab pages into one Compose `GraphicsLayer` each frame they draw (`glassSource`); the bar draws that layer moved to its own place, blurred (`BlurEffect`) and saturated, clipped to its shape, under the tint. Only the bar's part of the pages, and the blur's reach around it, is blurred. It follows scrolling, page slides and the bar's own slide in and out. |
-| Opaque | 9 to 11 (API 28 to 30), and any phone set to medium or high contrast | No RenderEffect, or the person asked for stronger edges: the opaque `surface` bar with its `divider` edge, as before. |
-
-Android 17 QPR2 reaches Pixels in December 2026, so the captured glass is what most phones show.
-
-- Blur radius 24dp (`ToolbarTokens.glassBlur`): text and edges behind the bar become soft colour; 16dp left the shapes of the pictures readable, 32dp looked the same as 24dp.
-- Saturation 1.8 (`glassSaturation`): the colours behind read through the tint instead of washing out to grey. It does not change white or black, so it does not change the contrast below.
-- Tint (`glass`): `surface` at 80% in both themes (white in light, zinc-900 in dark). The unselected icons need 64% or more in light and 76% or more in dark to stay at 3:1 over anything. The selected square does not depend on the tint: its `surface` ring is its neighbour.
-- Edge (`glassEdge`): zinc-950 at 10% in light, white at 10% in dark, drawn over the glass, so it reads as a hairline over any picture (it renders as `#E6E6E6` on white glass, `#58585B` on dark glass).
-- Shadow: the platform's 8dp elevation shadow, drawn with the bar's own area cut out, so it never shows through the glass.
-- The selected square, its slide (`indicatorSpring`) and its jump under reduce motion are the same on glass; reduce motion does not change the glass.
-- Android has no setting for reduced transparency (checked in the SDK 37.2 sources). The nearest is the colour contrast setting (Android 14 and later, `UiModeManager.getContrast`): at medium or high contrast the bar is the opaque one, and it follows a change of the setting while the app is open (`rememberGlassTier`, tested in `GlassTierTest` and `FrostedGlassTest`). High-contrast text is left out: its query (`AccessibilityManager.isHighContrastTextEnabled`) is behind a feature flag in the SDK, so a phone may not have it.
-
-Contrast on the glass, at its worst (the bar over a pure white and a pure black picture, white above the middle of the bar and black below it; `glass-white-black-light.png` and `-dark.png`):
-
-| | Light, over white | Light, over black | Dark, over white | Dark, over black |
-| --- | --- | --- | --- | --- |
-| The glass renders as | `#FFFFFF` | `#CCCCCC` | `#464649` | `#131316` |
-| Unselected icon (`textMuted`) | 7.72:1 | 4.81:1 | 3.59:1 | 7.07:1 |
-| The selected square (Action Blue) against its `surface` ring | 5.25:1 | 5.25:1 | 3.38:1 | 3.38:1 |
-| Action Blue against the bare glass, without the ring | 5.25:1 | 3.27:1 | 1.79:1 | 3.54:1 |
-| White icon on the selected square | 5.25:1 | 5.25:1 | 5.25:1 | 5.25:1 |
-
-The Downloads badge is opaque (`badge` with `onBadge` words, ringed in `surface`), so it reads the same on glass as on the opaque bar.
-
-Cost: on Android 12 to 17.1 the pages are recorded once per frame they draw and the bar reuses that recording; the blur runs over the bar's area only (about 156 by 260dp with its reach). On 17 QPR2 and later nothing is recorded.
+The bar uses a 64% white tint in light and a 76% Graphite 900 tint in dark. These fills are stronger than the kit’s toolbar specimens so labels remain readable across saturated or high-contrast photos. Across black-to-white composite bounds, navigation ink has at least 6.66:1 contrast at rest. Dense surfaces and modal content remain opaque. The shadow is drawn outside the bar, and the hairline separates it from imagery.
 
 ### Selection indicator
 
-One Action Blue square that lives behind the icons and slides along the bar to the tapped square with `indicatorSpring`. The icons take their colour from the square itself, not from a timer: each icon is drawn twice, white clipped to the square's current bounds and `textMuted` clipped to the rest, so while the square slides the part of an icon over the blue (the part inside the square) is white and the rest is grey. No icon is ever white on the glass (where it would vanish in light) or grey on the blue. Under reduce motion the square and the colours jump together. Tested frame by frame (`AppShellTest`): a few frames after a tap the square is between the two squares, straight below the first, and with its top edge across the Home icon the icon is white over the square and grey above it; under reduce motion the square is already under the tapped one. `transition-1-light.png` to `transition-3-light.png` show it.
+A tonal shape and a short blue line mark the selected destination. The shape slides along the same axis as the tabs, and glyph ink follows its moving bounds. The marker measures 6.33:1 in light and 7.76:1 in dark against the tint. Reduced motion snaps the marker to its destination. Keyboard focus uses the separate focus-color outline, and TalkBack reads the current tab’s selected state.
 
 ### Tab transitions (`navigation/PageTransitions.kt`)
 
-- On the left rail, tapping a tab slides the pages vertically, the way the selection moves on the bar: a square below the current one brings its page up from the bottom while the old page leaves through the top; a square above brings its page down from the top while the old one leaves through the bottom. Full height, `pageSpring` (about 300 ms). The rail's order is the same in every layout direction, and so are these slides. On phones the pages slide horizontally toward the selected square on the bottom bar; in right-to-left layouts both the bar and these slides mirror. Pages pushed inside a tab still move sideways (`push`); slide offsets are in screen pixels, so in a right-to-left layout a pushed page comes in from the end side (the left). `transition-1-light.png` to `transition-3-light.png` show Settings rising over Home early, half way and most of the way.
+- On the leading rail, tapping a tab slides the pages vertically, the way the selection moves on the bar: a square below the current one brings its page up from the bottom while the old page leaves through the top; a square above brings its page down from the top while the old one leaves through the bottom. Full height, `pageSpring` (about 300 ms). The rail's order is the same in every layout direction, and so are these slides. On phones the pages slide horizontally toward the selected square on the bottom bar; in right-to-left layouts both the bar and these slides mirror. Pages pushed inside a tab still move sideways (`push`); slide offsets are in screen pixels, so in a right-to-left layout a pushed page comes in from the end side (the left). `transition-1-light.png` to `transition-3-light.png` show Settings rising over Home early, half way and most of the way.
 - Each tab keeps its own back stack, state and scroll position (a saveable state holder per tab, data in a view model per destination). Tapping the current tab again scrolls its first page to the top, or pops its stack to the first page. The stack is `navigation/PageStack.kt`: routes saved with the tab (they survive another tab, a rotation and a recreated process), one saveable state and one view model store per page; a page's view models live until it closes or the person's session ends.
 - Inside a tab, pages open and close with `push`. The toolbar stays while browsing.
 - System Back pops the current tab's stack first; at a tab's first page it returns to Home (following the toolbar's axis and the side of its Home square), and from Home it leaves the app. Back closes the viewer or player before anything else.
@@ -201,7 +132,7 @@ One Action Blue square that lives behind the icons and slides along the bar to t
 
 On expanded screens, Continue watching frames use a maximum width of 440dp so the next card remains in reach. A single card uses the standard trailing gutter.
 
-1. **Continue watching** (only when there is something to resume; no empty state here). A horizontal pager of 16:9 frames, each card the gutter-to-gutter width minus a 32dp peek of the next card, 12dp apart, snapping one card at a time (`CarouselTokens`). Under each frame, 10dp down: the title in `item` (the show's name for an episode) and one `metadata` line ("S01E02 · 12 min left"); the picture and caption share one Resume action. The title can wrap to two lines. More has a separate 48dp target inside the caption row. Home and library shelves use the same font-scaled tile widths, bounded by the available content width. Loading placeholders follow the same sizing. The frame carries the 4dp Action Blue progress bar over a `mediaProgressTrack` (zinc-950 90%) track along its bottom. Tapping a card resumes it in the player at once; a 48dp More button beside the title offers "Details" and "Start from the beginning". Content description: "Resume Bluey S01E02, 12 minutes left". The pager has no dots: the peek shows there is more.
+1. **Continue watching** (only when there is something to resume; no empty state here). A horizontal pager of 16:9 frames, each card the gutter-to-gutter width minus a 32dp peek of the next card, 12dp apart, snapping one card at a time (`CarouselTokens`). Under each frame, 10dp down: the title in `item` (the show's name for an episode) and one `metadata` line ("S01E02 · 12 min left"); the picture and caption share one Resume action. The title can wrap to two lines. More has a separate 48dp target inside the caption row. Home and library shelves use the same font-scaled tile widths, bounded by the available content width. Loading placeholders follow the same sizing. The frame carries the 4dp watched progress bar over a `mediaProgressTrack` (Graphite 950 at 90%) track along its bottom. Tapping a card resumes it in the player at once; a 48dp More button beside the title offers "Details" and "Start from the beginning". Content description: "Resume Bluey S01E02, 12 minutes left". The pager has no dots: the peek shows there is more.
 2. **Suggested for you** (only when there are suggestions), after Continue watching and before Libraries: unstarted local videos in a snapping 16:9 frame shelf (`feature/library/VideoShelf.kt`), with the title in `item` and one `metadata` line. Tapping opens the item's details. Keep the existing poster, frame and square shapes on the library shelves below.
 3. **Libraries**, every one the person can see, in the owner's order, 40dp apart. Each starts with a 56dp header row: the library icon at 24dp in `textMuted`, 12dp, the name in `section`, its count in `metadata` beside it ("214 videos", "12 shows", "3,214 photos"; the name gives way with an ellipsis first), and a trailing `chevron-right` on the gutter; the whole row opens the library. Under it, 4dp down (the row's own padding parts the name from the tiles), a shelf of up to twelve of its newest items in the library's shape: posters for `posters` and `series` (a series library has a tile for every show, up to twelve, the show with the newest episode first, from `HomeLibrary.shows`, so the tiles match the heading's "3 shows": each pictured by its poster, with "New: S01E03", "3 new episodes", or "12 episodes" when nothing is new), frames for `frames`, squares for `timeline` (a photo opens the viewer on that shelf's photos; a phone clip plays). A library with nothing yet keeps its header, without a count, with "Nothing here yet" in `metadata` under it.
 4. **Other files**, last, as a single 56dp row (`file-text`, "Other files", its count, chevron) when the person has any.
@@ -235,7 +166,7 @@ Its own activity (`PlayerActivity`), opened with `openPlayer(itemId)`, so it can
 
 - **Orientation:** all videos follow the phone’s orientation and its rotation-lock setting. Wide videos in an upright window fit above a separate, always-visible control pane; portrait videos keep the immersive layout. Turning the phone changes layout without restarting playback.
 - **Flex mode:** a horizontal, half-open hinge reported by Jetpack WindowManager splits playback into two panes. The video fits entirely above the hinge; all playback controls remain visible below it. Both panes avoid the full hinge bounds. The lower pane avoids bottom/side system insets without repeating the top status-bar inset, scrolls in short windows, and gives Next episode its own row so it never squeezes the seek bar. Pause, seek, audio, quality, retry and next episode retain their existing actions. Flat and vertical book postures keep normal playback. Folding changes layout without creating another playback session.
-- **Top row:** close (`x`, "Close player") on a 52dp disc at the top start, the title plate beside it (the show in `section`, then "S01E02 · Pilot" in `metadata`; a film or a phone video has one line), and at the top end the audio and quality menu (`ellipsis-vertical`, "Audio and quality", "Audio" or "Quality") when the video offers either. Discs and plates in the top and bottom rows are all 52dp tall (the toolbar's square), 8dp apart, 16dp inside the safe area (the cutout and the system bars, measured whether or not they show, so nothing moves when the bars come and go).
+- **Top row:** close (`x`, "Close player") on a 52dp disc at the top start, the title plate beside it (the show in `section`, then "S01E02 · Pilot" in `metadata`; a film or a phone video has one line), and at the top end the audio and quality menu (`ellipsis-vertical`, "Audio and quality", "Audio" or "Quality") when the video offers either. Discs and plates in the top and bottom rows are all 52dp tall, 8dp apart, 16dp inside the safe area (the cutout and the system bars, measured whether or not they show, so nothing moves when the bars come and go).
 - **Centre:** play or pause on a 72dp disc with a 32dp glyph. While the stream loads, buffers or switches, a 28dp ring turns inside the disc instead (the only spinner, inside a control); it stays even when the rest of the chrome has faded, so a stalled frame never looks frozen.
 - **Bottom row:** a plate across the width with the position, the seek bar and the length ("12:04", "52:16", tabular figures). The bar is 4dp: Action Blue for what played, `onMedia` at 50% for what loaded, at 28% for the rest, a 16dp Action Blue thumb with a 2dp `onMedia` ring (so it holds 3:1 against the plate over a bright frame), a 48dp touch height. Tap anywhere on the track to jump immediately, or drag the thumb; both keep the current play/pause state. TalkBack hears "Position, 12 minutes 4 seconds of 52 minutes 16 seconds". Beside it, when the episode has a next one in the same library, a "Next episode" plate.
 - **Seek preview:** while the existing slider changes position, a compact 160dp fitted 16:9 frame and target timestamp follow the thumb above the bar. Use the existing media corners, `stage` background, `onMedia` text and `metadata` type. The non-focusable Compose `Popup` inherits the player's secure flag, clears its own accessibility semantics and stays within the window, so it avoids the control plate's clipping without taking focus from the slider. Frames use the signed-in image client after a 180ms debounce, with memory and disk image caching disabled; stale frames disappear, and the timestamp stays visible below a neutral frame placeholder while a frame loads or is unavailable. Releasing commits the seek and dismisses the preview, preserving play/pause. The same pattern extends the portrait, landscape and flex-mode seek bar.
@@ -256,7 +187,9 @@ The tab where files come in: watch what is downloading, then put what finished i
 3. **Ready to import** (when any), with its count and "Accept all" as a text button in the section header (from two files that are ready; confirmed: "Accept all 4 suggestions?", "Each file moves to the library shown in its row.", then "Moving 2 of 4."). Each row: a 64dp square tile (the server's thumbnail, else the file's glyph), the file name, the reason it waits in `metadata` from the server's `waiting`, in the web's words ("Not sure this is a movie."; "No library takes TV episodes yet." for the owner or "Choose a library for this file." for members; "The library's folder is not available."; no line when it only needs accepting), the size and length, then the library picker (an exposed dropdown, 48dp, showing the library's icon and name, or "Choose a library"; it lists only the libraries the person can see that fit the file, then Other files after a rule, the chosen one ticked; with one place to go it shows it without a chevron or menu, on a `divider` edge; for a file someone else added that the person sees only through the library that takes its kind, it lists that one library) and the actions: "Accept" (the primary button on the first row only, a tonal button on the others; disabled until a library is chosen; "Add details" opens Edit when the library is a series and the show or episode is missing; it sends the library the row shows), "Edit" and a More menu with "Ignore". Ignored files follow under a closed disclosure row, "Left where they are (3)", with the same row (no Ignore).
 4. **Finished:** the latest 20 downloads ("Show more" for the next 20) with "Finished 3 min ago" (or "Started 3 days ago" for one that failed) and the size, and where they went as a 48dp tappable line with the library's 16dp icon and a chevron: "In Kids" (opens the library), "In Other files", "2 waiting to import" (scrolls to Ready to import), or just "Sorted" with a check when nothing it brought in is visible to the person; "Failed. …" in the error colour, "Cancelled before it finished.", "Finished. Waiting to be sorted.", "Sorting into your library.". More: "Try again" for a failed link or magnet (resumed, or added again), "Remove" (a sorted download leaves the list and its files stay in the library). Members see their own downloads and someone else's only once sorted into something they can see; a row the server removes from view disappears without a message.
 
-Pull down to load everything again (the Material indicator in Action Blue on `surface`). After an action a snackbar says what happened ("Moved to Kids.", "Ignored. clip.mkv stays where it is.", "Download removed.", "Added clip.mp4.") or the server's sentence, in the snackbar beside the toolbar (Choices and confirmations, Snackbars).
+In the torrent picker, Find files narrows what is visible. File-type and size filters update the selection when Filter is pressed. Name filters are available on demand, with configured names shown initially. Verified bytes have a progress line and a textual status. The sheet keeps its main action visible while the single list scrolls.
+
+Pull down to load everything again (the Material action colour on `surface`). After an action a snackbar says what happened ("Moved to Kids.", "Ignored. clip.mkv stays where it is.", "Download removed.", "Added clip.mp4.") or the server's sentence, in the snackbar beside the toolbar (Choices and confirmations, Snackbars).
 
 Loading: the VPN line ("Checking VPN", the label alone) and placeholder rows in `subtle` at their final sizes. A failed load: "Downloads could not be loaded", the reason, "Try again". While the server does not answer (the load failed, or the events stream is cut off: "Not connected to the server. Trying again.") and the VPN status was never read, the VPN line is left out: the page says it once, and "Web links and uploads still work." would not be true. A status the server did report stays. When the server answers but the VPN status cannot be read: "VPN status unavailable" and "Web links and uploads still work."
 
@@ -310,7 +243,7 @@ The upload notification (channel "Uploads", low importance, private on the lock 
 
 - The picture is the tile. Shapes follow the library's `layout`: posters 2:3 (`posters`, `series`), frames 16:9 (`frames`, continue watching), photos square (`timeline`). 10dp corners, the 1dp hairline inside the edge, `subtle` placeholder with the library's icon at 22dp when there is no picture or while it loads; the picture fades in over it (`fast`; none under reduce motion). Pictures come through Coil with the session's own client (`ui/media/StashImages.kt`): thumbnails `sm` (400 px) for photos and episode rows, `lg` (1280 px) for posters, frames, continue watching and the item page.
 - Under the picture, 10dp down: the title in `item` (two lines, then an ellipsis) and one `metadata` line. Photo tiles have no caption.
-- Partial watch progress: a 4dp Action Blue bar along the bottom of the picture over a `mediaProgressTrack` (zinc-950 90%) track, so the blue keeps 3:1 over any picture.
+- Partial watch progress: a 4dp Action Blue bar along the bottom of the picture over a `mediaProgressTrack` (Graphite 950 at 90%) track, so the blue keeps 3:1 over any picture.
 - Shelves: a row that scrolls sideways with snapping, 12dp under their header. Tile widths: posters 132dp, frames 232dp, photos 112dp; 14dp between tiles.
 - Grids: posters at least 104dp wide (three columns on a phone), frames at least 160dp (two), photos at least 96dp (four, 3dp gaps, grouped under a month `title`).
 
@@ -322,13 +255,13 @@ Downloads, imports, libraries, folders and settings are rows on `page` separated
 
 - Radio rows and checkboxes: the whole row is the target (48dp, 56dp with a line under the label), the control at 24dp, 12dp, the label in `item` and its line in `metadata`. Checked and selected draw in `text` (the check mark in `page`), unchecked in `fieldOutline`; neutral like the icon picker, because a choice is not an action. Greyed choices fade their words to `textMuted`.
 - Segmented choices (seasons, "A movie" or "A camera video"; `ui/components/ChoiceSegments.kt`): every segment has a `fieldOutline` edge (3:1 or more on `page` and `surface` in both themes); the chosen one adds a `check` before its words, a `text` edge and a `subtle` fill, so which one is chosen never rests on a tint alone (the fill on its own is 1.05:1 in light). The others' words are `textMuted`.
-- Text fields: outlined, 8dp corners, the `fieldOutline` edge, Action Blue only while focused; errors in the error colour under the field.
-- Dialogs: one component for every confirmation (`ui/components/ConfirmDialog.kt`): Material's alert dialog on `surface` with 16dp corners and 24dp from the screen's edges; a title that asks the question, a sentence that says what happens, the action named by what it does and "Cancel" as 48dp text buttons; a destructive action ("Remove", "Delete library") in the error colour; while the action runs both buttons wait in `textMuted`.
-- Snackbars (`ui/components/TabSnackbarHost.kt`, one host for every tab): the inverse surface (zinc-900 in light, zinc-50 in dark) with 8dp corners. They sit above the bottom toolbar on a phone, or at the bottom beside the separate rail gutter on a tablet (`TabPage.snackbarPadding`), with 16dp edge spacing. Navigation never covers the snackbar. `PopcornSnackbar` is built on Material's content-slot snackbar: Material's `Snackbar(snackbarData)` adds 12dp of space of its own around the surface, which would put it 28dp from both edges and 12dp above the bar's bottom. On a wide window a snackbar keeps Material's 600dp maximum; it stays above a phone toolbar or beside a tablet rail. A line too long for the width wraps to two lines. While the bar has left for the photo viewer, the tab's snackbars wait (one on screen goes and comes back for its full time when the viewer closes) so they never sit on the viewer's plate; the viewer shows its own messages on top of its plate (Player and photo viewer). `shell-snackbar-light.png` and `-dark.png` show one; `AppShellTest` checks where the visible snackbar sits and that it waits for the viewer.
+- Text fields: outlined, 24dp corners, the `fieldOutline` edge and the focus colour while focused; errors in the error colour under the field.
+- Dialogs: one component for every confirmation (`ui/components/ConfirmDialog.kt`): Material's alert dialog on `surface` with 28dp corners and 24dp from the screen's edges; a title that asks the question, a sentence that says what happens, the action named by what it does and "Cancel" as 48dp text buttons; a destructive action ("Remove", "Delete library") in the error colour; while the action runs both buttons wait in `textMuted`.
+- Snackbars (`ui/components/TabSnackbarHost.kt`, one host for every tab): the inverse surface (Graphite 900 in light, Graphite 50 in dark) with 24dp corners. They sit above the bottom toolbar on a phone, or at the bottom beside the separate rail gutter on a tablet (`TabPage.snackbarPadding`), with 16dp edge spacing. Navigation never covers the snackbar. `PopcornSnackbar` is built on Material's content-slot snackbar: Material's `Snackbar(snackbarData)` adds 12dp of space of its own around the surface, which would put it 28dp from both edges and 12dp above the bar's bottom. On a wide window a snackbar keeps Material's 600dp maximum; it stays above a phone toolbar or beside a tablet rail. A line too long for the width wraps to two lines. While the bar has left for the photo viewer, the tab's snackbars wait (one on screen goes and comes back for its full time when the viewer closes) so they never sit on the viewer's plate; the viewer shows its own messages on top of its plate (Player and photo viewer). `shell-snackbar-light.png` and `-dark.png` show one; `AppShellTest` checks where the visible snackbar sits and that it waits for the viewer.
 
 ### Switches (`ui/components/SwitchRow.kt`)
 
-A setting that is on or off is a row: the label in `item`, one line in `metadata`, Material's switch at the end, and the whole row the target (one switch for TalkBack, with its label). On is the Action Blue track with a white knob (5.25:1), as on the web. Off reads on its own, without the blue to compare with: a `subtle` track inside a 2dp `fieldOutline` ring, the knob in the ring's colour in light and in `textMuted` (zinc-400, lighter than its track) in dark, so the ring and the knob keep 3:1 or more against the page and the track.
+A setting that is on or off is a row: the label in `item`, one line in `metadata`, Material's switch at the end, and the whole row the target (one switch for TalkBack, with its label). On is the Action Blue track with a on-action knob (7.28:1 in light, 9.82:1 in dark). Off reads on its own, without the blue to compare with: a `subtle` track inside a 2dp `fieldOutline` ring, the knob in the ring's colour in light and in `textMuted` in dark, so the ring and the knob keep 3:1 or more against the page and the track.
 
 ### Dates and capture times (`feature/library/MediaFormat.kt`)
 
@@ -389,7 +322,7 @@ public-tracker switch with the same behavior as the browser.
 
 ## Private app lock
 
-A flat zinc page precedes every production entry point. The plain popcorn glyph, Newsreader heading, one short explanation and one full-width primary action use the existing tokens. No account, server or media details appear while locked. The centered reading column is at most 400dp wide, uses safe insets and scrolls on short windows or large text. Android draws a strong-biometric prompt with Cancel and no device-credential fallback. Missing enrollment offers Android Settings; verification failure keeps Unlock available. Screenshots and Recents previews are protected, and leaving the player pauses video rather than entering picture-in-picture.
+An opaque graphite page precedes every production entry point. The plain popcorn glyph, Inter heading, one short explanation and one full-width primary action use the existing tokens. No account, server or media details appear while locked. The centered reading column is at most 400dp wide, uses safe insets and scrolls on short windows or large text. Android draws a strong-biometric prompt with Cancel and no device-credential fallback. Missing enrollment offers Android Settings; verification failure keeps Unlock available. Screenshots and Recents previews are protected, and leaving the player pauses video rather than entering picture-in-picture.
 
 Library removal keeps files by default. The optional whole-folder choice uses a 48dp checkbox row and an exact-name field. Confirm is disabled until the name matches; Cancel remains available. Folder removal is recoverable in owner web Trash. Clean files opens the owner web cleanup page.
 

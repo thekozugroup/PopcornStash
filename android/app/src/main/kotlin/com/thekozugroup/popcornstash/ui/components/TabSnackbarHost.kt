@@ -12,7 +12,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.thekozugroup.popcornstash.navigation.LocalToolbarRequests
@@ -36,14 +36,14 @@ import com.thekozugroup.popcornstash.ui.theme.PopcornPalette
 @Composable
 fun TabSnackbarHost(state: SnackbarHostState, page: TabPage, modifier: Modifier = Modifier) {
     if (LocalToolbarRequests.current.hidden) return
-    Box(modifier.fillMaxSize().padding(page.snackbarPadding), contentAlignment = AbsoluteAlignment.BottomRight) {
+    Box(modifier.fillMaxSize().padding(page.snackbarPadding), contentAlignment = Alignment.BottomEnd) {
         SnackbarHost(state, Modifier.testTag("snackbars")) { data -> PopcornSnackbar(data, Modifier.testTag("snackbar")) }
     }
 }
 
 /**
- * A snackbar in the inverse surface with 8dp corners. [light] is the zinc-50 one (the inverse of
- * a dark page, and of the photo viewer's black stage); otherwise zinc-900.
+ * A snackbar in the inverse surface with 24dp corners. [light] is the Graphite 50 one (the inverse of
+ * a dark page, and of the photo viewer's black stage); otherwise Graphite 900.
  *
  * Built on Material's content-slot snackbar, with the action and the dismiss button Material's
  * `Snackbar(snackbarData)` would add: that overload also puts 12dp of space of its own around the
@@ -51,9 +51,9 @@ fun TabSnackbarHost(state: SnackbarHostState, page: TabPage, modifier: Modifier 
  */
 @Composable
 fun PopcornSnackbar(data: SnackbarData, modifier: Modifier = Modifier, light: Boolean = Popcorn.colors.isDark) {
-    val content = if (light) PopcornPalette.Zinc900 else PopcornPalette.Zinc50
+    val content = if (light) PopcornPalette.Graphite900 else PopcornPalette.Graphite50
     // The link blue for that surface, as the theme's inversePrimary.
-    val actionColor = if (light) PopcornPalette.Blue600 else PopcornPalette.Blue400
+    val actionColor = if (light) PopcornPalette.Blue700 else PopcornPalette.Blue300
     val visuals = data.visuals
     val label = visuals.actionLabel
     Snackbar(
@@ -71,7 +71,7 @@ fun PopcornSnackbar(data: SnackbarData, modifier: Modifier = Modifier, light: Bo
             null
         },
         shape = Popcorn.shapes.control,
-        containerColor = if (light) PopcornPalette.Zinc50 else PopcornPalette.Zinc900,
+        containerColor = if (light) PopcornPalette.Graphite50 else PopcornPalette.Graphite900,
         contentColor = content,
         actionContentColor = actionColor,
         dismissActionContentColor = content,

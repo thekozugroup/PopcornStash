@@ -5,6 +5,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -21,7 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
@@ -30,7 +31,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
@@ -54,31 +56,20 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.thekozugroup.popcornstash.navigation.Tab
 import com.thekozugroup.popcornstash.ui.icons.LucideIcon
-import com.thekozugroup.popcornstash.ui.theme.OnAccentRipple
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import com.thekozugroup.popcornstash.ui.theme.PopcornMotion
 
 /**
- * Equal square targets in a bottom row or left rail, with an Action Blue square that follows
- * the selection. The outer radius is the square radius plus its padding. The physical order
- * stays Downloads, Home, Settings in either layout direction.
- *
- * The square carries a thin `surface` ring, so its edge keeps 3:1 against whatever the glass
- * shows. Each icon is white where the square is under it and `textMuted` elsewhere, drawn
- * from the square's own position, so the colours move with the square while it slides.
- *
- * The bar is frosted glass where the phone can blur ([glass], see FrostedGlass.kt): the pages
- * scroll under it softened and tinted with `surface`. [backdrop] is the recording the
- * [GlassTier.Captured] glass draws from; without it, or on [GlassTier.Opaque], the bar is
- * the opaque `surface`.
- *
- * [readyToImport] is the number of files waiting in the Inbox; it badges Downloads.
+ * The leading rail and bottom bar share a frosted surface, a tonal selection and a shape
+ * marker. The rail uses icons and tooltips to keep its width fixed as text size increases.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,13 +99,18 @@ fun FloatingNavToolbar(
     )
 
     BoxWithConstraints(modifier) {
-        // Shrink the squares when the available axis is short (a narrow split window), never below the 48dp touch minimum.
-        val room = (if (vertical) maxHeight else maxWidth) - tokens.padding * 2 - tokens.gap * (tabs.size - 1)
-        val square: Dp = (room / tabs.size).coerceIn(tokens.minSquare, tokens.square)
+        val available = if (vertical) maxHeight else maxWidth
+        val gap = ((available - tokens.padding * 2 - tokens.minSquare * tabs.size) /
+            (tabs.size - 1).coerceAtLeast(1)).coerceIn(0.dp, tokens.gap)
+        val room = available - tokens.padding * 2 - gap * (tabs.size - 1)
+        val along = (room / tabs.size).coerceIn(tokens.minSquare, if (vertical) tokens.square else tokens.compactTabWidth)
+        val width = if (vertical) tokens.square else along
+        val height = if (vertical) along else tokens.square
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val showLabels = !vertical && width >= 62.dp && LocalDensity.current.fontScale <= 1.15f
         val selectedIndex = tabs.indexOf(selected).coerceAtLeast(0)
-        // From the bar's top edge; read only while placing and drawing, so a slide recomposes nothing.
         val indicatorOffset = animateDpAsState(
-            targetValue = (square + tokens.gap) * selectedIndex,
+            targetValue = (along + gap) * selectedIndex,
             animationSpec = if (reduceMotion) snap() else PopcornMotion.indicatorSpring(),
             label = "toolbar indicator",
         )
@@ -131,12 +127,12 @@ fun FloatingNavToolbar(
         ) {
             Box(
                 Modifier
-                    .align(AbsoluteAlignment.TopLeft)
-                    .absoluteOffset { if (vertical) IntOffset(0, indicatorOffset.value.roundToPx()) else IntOffset(indicatorOffset.value.roundToPx(), 0) }
+                    .align(Alignment.TopStart)
+                    .offset { if (vertical) IntOffset(0, indicatorOffset.value.roundToPx()) else IntOffset(indicatorOffset.value.roundToPx(), 0) }
                     .testTag("toolbar indicator")
-                    .size(square)
+                    .size(width, height)
                     .drawBehind {
-                        // Outside the square, so the blue keeps its size and its neighbour is always `surface`.
+                        // The opaque edge separates the tint from the changing material.
                         val ring = tokens.indicatorRing.toPx()
                         val outline = ringShape.createOutline(
                             Size(size.width + ring * 2, size.height + ring * 2),
@@ -145,28 +141,38 @@ fun FloatingNavToolbar(
                         )
                         translate(-ring, -ring) { drawOutline(outline, colors.surface) }
                     }
-                    .background(colors.accent, squareShape),
-            )
+                    .background(colors.tint, squareShape),
+            ) {
+                Box(
+                    Modifier.align(if (vertical) Alignment.CenterStart else Alignment.BottomCenter)
+                        .padding(start = if (vertical) 5.dp else 0.dp, bottom = if (vertical) 0.dp else 3.dp)
+                        .size(if (vertical) 3.dp else 12.dp, if (vertical) 16.dp else 3.dp)
+                        .background(colors.accent, RoundedCornerShape(4.dp)),
+                )
+            }
             val squares: @Composable () -> Unit = {
                 tabs.forEachIndexed { index, tab ->
-                    if (index > 0) Spacer(if (vertical) Modifier.height(tokens.gap) else Modifier.width(tokens.gap))
+                    if (index > 0) Spacer(if (vertical) Modifier.height(gap) else Modifier.width(gap))
                     ToolbarSquare(
                         tab = tab,
                         index = index,
                         count = tabs.size,
                         selected = tab == selected,
                         vertical = vertical,
-                        size = square,
-                        indicatorTop = { indicatorOffset.value - (square + tokens.gap) * index },
+                        width = width,
+                        height = height,
+                        showLabel = showLabels,
+                        rtl = rtl,
+                        indicatorTop = {
+                            val relative = indicatorOffset.value - (along + gap) * index
+                            if (!vertical && rtl) -relative else relative
+                        },
                         badge = if (tab == Tab.Downloads) readyToImport else 0,
                         onClick = { onSelect(tab) },
                     )
                 }
             }
-            // Keep physical tab order and indicator coordinates together in both languages.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                if (vertical) Column(content = { squares() }) else Row(content = { squares() })
-            }
+            if (vertical) Column(content = { squares() }) else Row(content = { squares() })
         }
     }
 }
@@ -179,8 +185,11 @@ private fun ToolbarSquare(
     count: Int,
     selected: Boolean,
     vertical: Boolean,
-    size: Dp,
-    /** Where the selection square's top is, measured from this square's top edge. */
+    width: Dp,
+    height: Dp,
+    showLabel: Boolean,
+    rtl: Boolean,
+    /** Offset along the bar from the tab to the current selection. */
     indicatorTop: () -> Dp,
     badge: Int,
     onClick: () -> Unit,
@@ -191,51 +200,69 @@ private fun ToolbarSquare(
         tab == Tab.Downloads && badge > 0 -> "${tab.label}, $badge ready to import"
         else -> tab.label
     }
-    // A press on the blue square lightens it only as far as white keeps 4.5:1 (OnAccentRipple).
-    val ripples = if (selected) OnAccentRipple else LocalRippleConfiguration.current
-    // The name opens to the right, over the page (the bar is on the left edge; Right is the
-    // physical side in every layout direction), clear of the bar's edge: Material measures the
-    // space from the square, which sits the bar's padding inside that edge.
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(tokens.squareRadius)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-            if (vertical) TooltipAnchorPosition.Right else TooltipAnchorPosition.Above,
+            when {
+                !vertical -> TooltipAnchorPosition.Above
+                rtl -> TooltipAnchorPosition.Left
+                else -> TooltipAnchorPosition.Right
+            },
             spacingBetweenTooltipAndAnchor = tokens.padding + tokens.tooltipGap,
         ),
         tooltip = { PlainTooltip { Text(tab.label) } },
         state = rememberTooltipState(),
     ) {
-        Box(Modifier.size(size)) {
-            CompositionLocalProvider(LocalRippleConfiguration provides ripples) {
-                Box(
-                    Modifier
-                        .testTag("tab ${tab.name}")
-                        .size(size)
-                        .clip(RoundedCornerShape(tokens.squareRadius))
-                        .selectable(
-                            selected = selected,
-                            onClick = onClick,
-                            role = Role.Tab,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = if (selected) colors.onAccent else colors.text),
+        Box(Modifier.size(width, height)) {
+            Box(
+                Modifier
+                    .testTag("tab ${tab.name}")
+                    .size(width, height)
+                    .clip(shape)
+                    .then(
+                        if (focused) Modifier.border(2.dp, colors.focus, shape).border(4.dp, colors.surface, shape)
+                        else Modifier,
+                    )
+                    .selectable(
+                        selected = selected,
+                        onClick = onClick,
+                        role = Role.Tab,
+                        interactionSource = interactionSource,
+                        indication = ripple(color = colors.navigationInk),
+                    )
+                    .semantics {
+                        contentDescription = description
+                        collectionItemInfo = CollectionItemInfo(
+                            rowIndex = if (vertical) index else 0,
+                            rowSpan = 1,
+                            columnIndex = if (vertical) 0 else index,
+                            columnSpan = 1,
                         )
-                        .semantics {
-                            contentDescription = description
-                            collectionItemInfo = CollectionItemInfo(
-                                rowIndex = if (vertical) index else 0,
-                                rowSpan = 1,
-                                columnIndex = if (vertical) 0 else index,
-                                columnSpan = 1,
-                            )
-                        },
-                ) {
-                    // The icon twice: muted beside the square, white over it.
-                    IconPart(indicatorTop, overSquare = false, vertical = vertical) {
-                        LucideIcon(tab.glyph, contentDescription = null, tint = colors.textMuted, size = tokens.icon)
-                    }
-                    IconPart(indicatorTop, overSquare = true, vertical = vertical) {
-                        LucideIcon(tab.glyph, contentDescription = null, tint = colors.onAccent, size = tokens.icon)
+                    },
+            ) {
+                val iconOffset = if (showLabel) Modifier.offset(y = (-7).dp) else Modifier
+                IconPart(indicatorTop, overSquare = false, vertical = vertical) {
+                    Box(iconOffset) {
+                        LucideIcon(tab.glyph, contentDescription = null, tint = colors.navigationInk, size = tokens.icon)
                     }
                 }
+                IconPart(indicatorTop, overSquare = true, vertical = vertical) {
+                    Box(iconOffset) {
+                        LucideIcon(tab.glyph, contentDescription = null, tint = colors.accent, size = tokens.icon)
+                    }
+                }
+                if (showLabel) Text(
+                    text = tab.label,
+                    style = Popcorn.type.tag.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    color = colors.navigationInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(start = 2.dp, end = 2.dp, bottom = 7.dp)
+                        .clearAndSetSemantics { },
+                )
             }
             if (badge > 0) {
                 // On the top-left corner, the side away from the screen edge, in every layout direction.
@@ -250,12 +277,7 @@ private fun ToolbarSquare(
     }
 }
 
-/**
- * The part of a square's icon that is over the selection square ([overSquare]) or beside it.
- * The square is as wide as this one and only slides up and down the bar, so its horizontal edge
- * is the boundary; its rounded corners stay clear of the icon, which keeps the square's corner
- * radius of space on every side, even at the 48dp minimum.
- */
+/** Derive icon ink from the moving indicator instead of a separate animation. */
 @Composable
 private fun BoxScope.IconPart(indicatorTop: () -> Dp, overSquare: Boolean, vertical: Boolean, icon: @Composable () -> Unit) {
     Box(

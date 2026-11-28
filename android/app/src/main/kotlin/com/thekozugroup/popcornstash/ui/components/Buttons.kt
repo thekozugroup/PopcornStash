@@ -30,8 +30,8 @@ import com.thekozugroup.popcornstash.ui.theme.Popcorn
 private val ButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
 
 /**
- * The one primary action of a view: Action Blue with white words, 48dp tall, 8dp corners.
- * A press lightens it with an 8% white ripple ([OnAccentRipple]), so the words keep 4.5:1.
+ * The main action uses the action and on-action colours, with a 48dp target.
+ * Presses use an 8% ripple in the button’s foreground colour ([OnAccentRipple]).
  * While [busy] it shows a small indicator beside its label and does not take another tap.
  */
 @Composable
