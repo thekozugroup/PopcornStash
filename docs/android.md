@@ -33,7 +33,7 @@ Screenshots, screen recording, casting to insecure displays and Recents previews
 
 ## Download the current test APK
 
-[GitHub test build 187](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-2026-11-20-folder-menus) includes the signed debug APK and its SHA-256 checksum. To upgrade from GitHub test build 184, open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Keep the existing app installed so Android preserves its app data. Both builds use the same debug certificate.
+[GitHub test build 191](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-191) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. An Android emulator verified the in-place update from build 187 to 191 with the same signing certificate. This prerelease is distributed as a manual update.
 
 ## Build the app
 
