@@ -40,6 +40,7 @@ fun FileBrowserScreen(
     organize: Boolean = false,
     inbox: Boolean = false,
     onBack: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
 ) {
     val api = services.api
     val libraries by services.data.libraries.collectAsStateWithLifecycle()
@@ -133,11 +134,12 @@ fun FileBrowserScreen(
         }
     }
     val gutter = Modifier.padding(horizontal = Popcorn.spacing.gutter, vertical = Popcorn.spacing.s)
-    Column(Modifier.fillMaxSize().testTag("file browser")) {
-        PageTopBar(title = title, onBack = onBack, actions = {
+    PageWithTopBar(Modifier.testTag("file browser"), header = {
+        PageTopBar(title = title, onBack = onBack, onSettings = onSettings, actions = {
             TopBarAction(PopcornIcons.StartAgain, "Refresh files", { if (!busy) { error = null; revision++ } })
         })
-        LazyColumn(contentPadding = PaddingValues(bottom = bottomClearance)) {
+    }) { top ->
+        LazyColumn(contentPadding = PaddingValues(top = top, bottom = bottomClearance)) {
             item("search") {
                 OutlinedTextField(value = query, onValueChange = { query = it; selected = emptyList(); loading = true }, label = { Text(if (canOrganize) "Search this folder and subfolders" else "Search titles and filenames") },
                     singleLine = true, enabled = !busy, colors = popcornFieldColors(), shape = Popcorn.shapes.control,

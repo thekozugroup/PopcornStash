@@ -1,3 +1,11 @@
+## Navigation and Kozu frost correction, 2026-11-29
+
+The owner requested icon-only navigation, Settings in a circular top-bar button, the existing top-bar layout and visible backdrop blur. Verify the dock, leading rail and header actions against real scrolling detail in synthetic fixtures, including the opaque accessibility fallbacks. The web drawer and desktop library directory retain named library links. The work changes the clients only.
+
+The web dock and Android dock/rail identify the current destination through a filled selection. Each link keeps its accessible name. The compact web header keeps its 49px height and brand position. A separate glass layer behind the wordmark and the gap between the circular buttons keeps artwork from looking like an extra control. Settings opens from the brand row on desktop.
+
+An independent Chrome review rated the result A− across 320, 390, 799, 800 and 1440px. It confirmed touch and keyboard navigation, restored drawer focus, complete inset focus rings, scrolling clearance and zero horizontal overflow. Over a scrolling synthetic poster, switching only blur off changed 85% of the dock pixels in both themes. The header circles and the player volume panel also showed an independent blur contribution. The opaque accessibility setting produced zero blur-dependent change. Web checks passed with 128 tests and the production build. Extension checks passed with 78 tests and the ZIP build.
+
 ## Kozu Universal UI redesign, 2026-11-28
 
 - The owner's request defines the scope: polish the existing web and Android media and download workflows and have agents grade the result. The supplied Kozu Universal UI Kit provides the design rules. Its finance, task and telemetry examples are reference layouts. See `DESIGN.md` and `android/DESIGN.md` for the product mapping.

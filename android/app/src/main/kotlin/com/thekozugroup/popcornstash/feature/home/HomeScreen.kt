@@ -1,6 +1,7 @@
 package com.thekozugroup.popcornstash.feature.home
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +38,9 @@ import com.thekozugroup.popcornstash.feature.library.VideoShelf
 import com.thekozugroup.popcornstash.feature.library.displayTitle
 import com.thekozugroup.popcornstash.feature.library.libraryCountLine
 import com.thekozugroup.popcornstash.feature.library.tileShape
+import com.thekozugroup.popcornstash.navigation.LocalRailInset
 import com.thekozugroup.popcornstash.navigation.TabPage
+import com.thekozugroup.popcornstash.ui.components.LocalShelfInset
 import com.thekozugroup.popcornstash.ui.components.ConnectionLostRow
 import com.thekozugroup.popcornstash.ui.components.EmptyState
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
@@ -86,15 +89,16 @@ fun HomeScreen(
     format: MediaFormat = MediaFormat(),
 ) {
     val value = home.valueOrNull
+    val rail = LocalRailInset.current
     TabRootScaffold(page = page, title = "Home", modifier = modifier) {
-        if (connectionLost) item(key = "offline") { ConnectionLostRow() }
+        if (connectionLost) item(key = "offline") { Box(Modifier.padding(start = rail)) { ConnectionLostRow() } }
         when {
             value == null && home is Loadable.Failed -> item(key = "failed") {
-                LoadFailed(home.message, actions.retry, Modifier.fillParentMaxHeight(0.7f).wrapContentHeight())
+                LoadFailed(home.message, actions.retry, Modifier.fillParentMaxHeight(0.7f).padding(start = rail).wrapContentHeight())
             }
-            value == null -> item(key = "loading") { HomePlaceholder() }
+            value == null -> item(key = "loading") { Box(Modifier.padding(start = rail)) { HomePlaceholder() } }
             value.libraries.isEmpty() -> item(key = "empty") {
-                NoLibraries(isOwner, actions.makeLibrary, Modifier.fillParentMaxHeight(0.75f).wrapContentHeight())
+                NoLibraries(isOwner, actions.makeLibrary, Modifier.fillParentMaxHeight(0.75f).padding(start = rail).wrapContentHeight())
             }
             else -> {
                 item(key = "top") { Spacer(Modifier.height(Popcorn.spacing.xs)) }
@@ -107,7 +111,7 @@ fun HomeScreen(
                                 style = Popcorn.type.title,
                                 color = Popcorn.colors.text,
                                 modifier = Modifier
-                                    .padding(horizontal = Popcorn.spacing.gutter)
+                                    .padding(start = Popcorn.spacing.gutter + LocalShelfInset.current, end = Popcorn.spacing.gutter)
                                     .semantics { heading() },
                             )
                             Spacer(Modifier.height(Popcorn.spacing.s))
@@ -164,7 +168,7 @@ private fun LibrarySection(entry: HomeLibrary, format: MediaFormat, actions: Hom
                 "Nothing here yet",
                 style = Popcorn.type.metadata,
                 color = Popcorn.colors.textMuted,
-                modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter),
+                modifier = Modifier.padding(start = Popcorn.spacing.gutter + LocalShelfInset.current, end = Popcorn.spacing.gutter),
             )
             return@Column
         }
@@ -225,7 +229,7 @@ fun HeaderRow(glyph: LucideGlyph, name: String, count: String?, onClick: () -> U
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(onClickLabel = "Open", role = Role.Button, onClick = onClick)
-            .padding(horizontal = Popcorn.spacing.gutter)
+            .padding(start = Popcorn.spacing.gutter + LocalShelfInset.current, end = Popcorn.spacing.gutter)
             .semantics(mergeDescendants = true) { },
         verticalAlignment = Alignment.CenterVertically,
     ) {

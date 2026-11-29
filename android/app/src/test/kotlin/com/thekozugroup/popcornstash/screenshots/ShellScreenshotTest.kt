@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -111,16 +112,14 @@ class ShellScreenshotTest {
     }
 
     /**
-     * Three moments of Settings rising over Home after a tap on Settings (the square below Home):
-     * early, about half way and most of the way on the page spring, the selection square
-     * travelling down with it. The press ripple runs on the platform's clock, so 1% of the
+     * Three moments of the Settings transition after tapping the gear on Home. The press ripple runs on the platform's clock, so 1% of the
      * pixels may differ.
      */
     @Test
     fun tabTransitionLight() {
         shell(dark = false, tab = Tab.Home, readyToImport = DownloadsSamples.content().imports.size)
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("tab Settings").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
         val ripple = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))
         var frame = 0
         listOf(5, 7, 10).forEachIndexed { index, at ->
@@ -261,7 +260,7 @@ class ShellScreenshotTest {
         // Hold the clock so the press ripple has faded the same way on every run, and the
         // tooltip (which hides by itself after a while) is still up.
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("tab Settings").performTouchInput { longClick() }
+        compose.onNodeWithTag("tab Search").performTouchInput { longClick() }
         repeat(40) {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()

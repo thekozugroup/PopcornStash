@@ -1,25 +1,66 @@
 @media (max-width: 799px) {
   :root:has([data-kozu-dock]) {
-    scroll-padding-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-block-end: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }
 
-[data-kozu-dock] {
-  background: var(--color-background-surface);
+[data-kozu-dock],
+.popcorn-side-navigation .popcorn-settings-button,
+.astryx-app-shell-header button[aria-controls][aria-expanded] {
+  background-color: var(--kozu-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kozu-ink) 17%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 8px rgb(20 26 35 / 11%);
 }
 
-/* The dock crosses browsing content. Bolster the kit's tint so ink and its
-   selection mark stay legible over the lightest and darkest media crops. */
-@supports (backdrop-filter: blur(1px)) {
+.popcorn-side-navigation .popcorn-settings-button,
+.astryx-app-shell-header button[aria-controls][aria-expanded] {
+  width: var(--kozu-touch-target);
+  height: var(--kozu-touch-target);
+  min-width: var(--kozu-touch-target);
+  border-radius: 50%;
+  color: var(--kozu-ink);
+}
+
+/* Paint the header material on a sibling layer. The band softens detail in
+   the gaps between actions, with a stronger tint behind the wordmark. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
-    [data-kozu-dock] {
-      background: color-mix(in srgb, var(--color-background-surface) 88%, transparent);
+    .astryx-app-shell-header:has(.popcorn-settings-button) {
+      background: transparent;
+    }
+
+    .astryx-app-shell-header:has(.popcorn-settings-button)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      --tint-direction: to right;
+      background: linear-gradient(var(--tint-direction), var(--kozu-overlay-glass) 48%, transparent 86%);
+      -webkit-backdrop-filter: blur(var(--kozu-control-blur));
       backdrop-filter: blur(var(--kozu-control-blur));
     }
 
+    .astryx-app-shell-header:dir(rtl):has(.popcorn-settings-button)::before {
+      --tint-direction: to left;
+    }
+
+    [data-kozu-dock],
+    .popcorn-side-navigation .popcorn-settings-button,
+    .astryx-app-shell-header button[aria-controls][aria-expanded] {
+      background-color: var(--kozu-control-glass);
+      -webkit-backdrop-filter: blur(var(--kozu-control-blur)) saturate(1.15) contrast(.62);
+      backdrop-filter: blur(var(--kozu-control-blur)) saturate(1.15) contrast(.62);
+    }
+
+    [data-kozu-dock] {
+      background-color: var(--kozu-toolbar-glass);
+    }
+
     .astryx-popover:has([role='menu']) {
-      background: color-mix(in srgb, var(--color-background-popover) 90%, transparent);
-      backdrop-filter: blur(var(--kozu-overlay-blur));
+      background: var(--kozu-overlay-glass);
+      -webkit-backdrop-filter: blur(var(--kozu-overlay-blur)) contrast(.62);
+      backdrop-filter: blur(var(--kozu-overlay-blur)) contrast(.62);
     }
   }
 }
@@ -28,13 +69,42 @@
   background: var(--color-accent-muted);
 }
 
+[data-kozu-dock] a:focus-visible,
+.popcorn-side-navigation .popcorn-settings-button:focus-visible,
+.astryx-app-shell-header button[aria-controls][aria-expanded]:focus-visible {
+  outline: 2px solid var(--kozu-focus);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px var(--kozu-surface);
+}
+
 @media (forced-colors: active) {
-  [data-kozu-dock] {
+  .astryx-popover:has([role='menu']) {
     background: Canvas;
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  [data-kozu-dock] [aria-current='page'] {
+  [data-kozu-dock],
+  .popcorn-side-navigation .popcorn-settings-button,
+  .astryx-app-shell-header button[aria-controls][aria-expanded] {
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  .astryx-app-shell-header:has(.popcorn-settings-button) {
+    background: Canvas;
+  }
+
+  .astryx-app-shell-header:has(.popcorn-settings-button)::before {
+    content: none;
+  }
+
+  [data-kozu-dock] [aria-current='page'],
+  .popcorn-side-navigation .popcorn-settings-button[aria-current='page'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

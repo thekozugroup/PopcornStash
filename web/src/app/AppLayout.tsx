@@ -11,7 +11,8 @@ import {AppShell} from '@astryxdesign/core/AppShell';
 import {useAppShellMobile} from '@astryxdesign/core/AppShell';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
-import {SideNav, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
+import {IconButton} from '@astryxdesign/core/IconButton';
+import {SideNav, SideNavItem, SideNavSection, useSideNavRenderMode} from '@astryxdesign/core/SideNav';
 import {Text} from '@astryxdesign/core/Text';
 import type {LucideIcon} from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -24,7 +25,7 @@ import {useFileDrop} from '../hooks/useFileDrop';
 import {useInboxCount} from '../hooks/useInboxCount';
 import {LibrariesProvider, useLibraries} from './LibrariesProvider';
 import {NavPlaceContext, navPath, type NavPlace} from './navPlace';
-import {NAV_ICON_SIZE, NAV_ICON_STROKE, isActive, navGroups, quickDestinations} from './navigation';
+import {NAV_ICON_SIZE, NAV_ICON_STROKE, SETTINGS, isActive, navGroups, quickDestinations} from './navigation';
 import './AppLayout.css';
 
 const MAIN_ID = 'astryx-app-shell-main';
@@ -36,6 +37,9 @@ const styles = stylex.create({
   brandRow: {
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexGrow: 1,
     paddingInline: 6,
     paddingBlockStart: {default: 20, '@media (max-width: 799px)': 0},
     paddingBlockEnd: {default: 20, '@media (max-width: 799px)': 0},
@@ -78,39 +82,27 @@ const styles = stylex.create({
   quickNav: {
     position: 'fixed',
     zIndex: 9,
-    display: 'grid',
-    columnGap: 4,
-    width: 'min(560px, calc(100% - 24px))',
+    display: 'flex',
+    gap: 4,
+    width: 'max-content',
+    maxWidth: 'calc(100% - 24px)',
     insetInline: 0,
     marginInline: 'auto',
     bottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border-emphasized'],
-    borderRadius: 'var(--radius-container)',
+    borderRadius: 'var(--kozu-radius-sheet)',
     padding: 4,
   },
   quickLink: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    minWidth: 0,
-    minHeight: 52,
-    // No side padding: "Downloads" needs the whole cell on a 390px phone.
-    paddingInline: 0,
-    paddingBlock: 4,
-    borderRadius: 'var(--radius-element)',
+    display: 'grid',
+    placeItems: 'center',
+    width: 'var(--kozu-touch-target)',
+    height: 'var(--kozu-touch-target)',
+    borderRadius: '50%',
     color: colorVars['--color-text-primary'],
-    fontSize: 12,
-    fontWeight: 500,
-    lineHeight: '16px',
     textDecoration: 'none',
-    textAlign: 'center',
     backgroundColor: {
       default: 'transparent',
-      ':hover': colorVars['--color-neutral'],
+      ':hover': colorVars['--color-overlay-hover'],
     },
     outlineStyle: {default: 'none', ':focus-visible': 'solid'},
     outlineWidth: 2,
@@ -118,36 +110,18 @@ const styles = stylex.create({
     outlineOffset: -2,
   },
   quickLinkActive: {
-    color: colorVars['--color-text-primary'],
+    color: colorVars['--color-text-accent'],
     backgroundColor: colorVars['--color-accent-muted'],
-  },
-  marker: {
-    width: 4, height: 4, borderRadius: '50%', backgroundColor: 'transparent',
-  },
-  markerActive: {backgroundColor: colorVars['--color-text-accent']},
-  quickLabel: {
-    maxWidth: '100%',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
   },
   navIcon: {
     flexShrink: 0,
   },
 });
 
-const columnStyles = stylex.create({
-  // Give the fixed Downloads label its full width, including on 320px phones.
-  columns: (count: number) => ({
-    gridTemplateColumns: `repeat(${count - 1}, minmax(0, 1fr)) minmax(max-content, 1fr)`,
-  }),
-});
-
-/** A destination's line icon; it takes the colour of the label beside it. */
-function NavIcon({icon: Icon}: {icon: LucideIcon}) {
+function NavIcon({icon: Icon, size = NAV_ICON_SIZE}: {icon: LucideIcon; size?: number}) {
   return (
     <Icon
-      size={NAV_ICON_SIZE}
+      size={size}
       strokeWidth={NAV_ICON_STROKE}
       aria-hidden="true"
       {...stylex.props(styles.navIcon)}
@@ -162,19 +136,18 @@ function QuickNav({place}: {place: NavPlace | null}) {
   if (!isMobile) return null;
   const destinations = quickDestinations(libraries ?? []);
   return (
-    <nav aria-label="Quick links" data-kozu-dock {...stylex.props(styles.quickNav, columnStyles.columns(destinations.length))}>
+    <nav aria-label="Quick links" data-kozu-dock {...stylex.props(styles.quickNav)}>
       {destinations.map(destination => {
         const active = isActive(destination, pathname);
         return (
           <Link
             key={destination.path}
             to={destination.path}
-            title={destination.libraryId ? destination.label : undefined}
+            aria-label={destination.label}
+            title={destination.label}
             aria-current={active ? 'page' : undefined}
             {...stylex.props(styles.quickLink, active && styles.quickLinkActive)}>
-            <NavIcon icon={destination.icon} />
-            <span {...stylex.props(styles.quickLabel)}>{destination.label}</span>
-            <span aria-hidden="true" {...stylex.props(styles.marker, active && styles.markerActive)} />
+            <NavIcon icon={destination.icon} size={22} />
           </Link>
         );
       })}
@@ -185,6 +158,8 @@ function QuickNav({place}: {place: NavPlace | null}) {
 function PopcornSideNav({place}: {place: NavPlace | null}) {
   const pathname = navPath(useLocation().pathname, place);
   const {isMobile} = useAppShellMobile();
+  const renderMode = useSideNavRenderMode();
+  const inDrawer = renderMode === 'drawer' || renderMode === 'drawer-content';
   const {user, signOut} = useAuth();
   const inboxCount = useInboxCount();
   const {libraries} = useLibraries();
@@ -197,6 +172,17 @@ function PopcornSideNav({place}: {place: NavPlace | null}) {
       header={
         <div {...stylex.props(styles.brandRow)}>
           <Brand />
+          {!inDrawer && (
+            <IconButton
+              className="popcorn-settings-button"
+              href={SETTINGS.path}
+              label={SETTINGS.label}
+              tooltip={SETTINGS.label}
+              aria-current={isActive(SETTINGS, pathname) ? 'page' : undefined}
+              variant="ghost"
+              icon={<NavIcon icon={SETTINGS.icon} size={22} />}
+            />
+          )}
         </div>
       }
       footer={
@@ -210,7 +196,7 @@ function PopcornSideNav({place}: {place: NavPlace | null}) {
           </div>
         </div>
       }>
-      {navGroups(libraries ?? []).map(group => (
+      {navGroups(libraries ?? [], {includeSettings: inDrawer}).map(group => (
         <SideNavSection key={group.title} title={group.title} isHeaderHidden>
           {group.items.map(item => (
             <SideNavItem

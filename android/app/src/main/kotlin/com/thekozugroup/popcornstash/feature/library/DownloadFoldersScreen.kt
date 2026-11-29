@@ -141,10 +141,11 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
         add("Refresh folders" to { revision++ })
     }
     val gutter = Modifier.padding(vertical = Popcorn.spacing.s)
-    Column(Modifier.fillMaxSize()) {
+    PageWithTopBar(header = {
         PageTopBar(title = folder.substringAfterLast('/').ifEmpty { group?.name ?: name }, onBack = if (busy) null else ::up,
             actions = { if (!busy) VideoLibraryMenu(view, onView, folderActions) })
-        LazyVerticalGrid(columns = GridCells.Adaptive(180.dp), contentPadding = PaddingValues(start = Popcorn.spacing.gutter, end = Popcorn.spacing.gutter, bottom = bottomClearance), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    }) { top ->
+        LazyVerticalGrid(columns = GridCells.Adaptive(180.dp), contentPadding = PaddingValues(top = top, start = Popcorn.spacing.gutter, end = Popcorn.spacing.gutter, bottom = bottomClearance), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("view", span = { GridItemSpan(maxLineSpan) }) {
                 Column(gutter, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment = Alignment.CenterVertically) {

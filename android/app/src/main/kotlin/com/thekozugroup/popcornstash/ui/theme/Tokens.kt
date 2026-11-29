@@ -25,17 +25,15 @@ data class PopcornSpacing(
 @Immutable
 data class ToolbarTokens(
     val square: Dp = 56.dp,
-    val compactTabWidth: Dp = 72.dp,
     val minSquare: Dp = 48.dp,
     val squareRadius: Dp = 20.dp,
     val gap: Dp = 8.dp,
     val padding: Dp = 8.dp,
-    val indicatorRing: Dp = 2.dp,
     val icon: Dp = 24.dp,
     val elevation: Dp = 8.dp,
     val border: Dp = 1.dp,
     val glassBlur: Dp = 28.dp,
-    val glassSaturation: Float = 1f,
+    val glassSaturation: Float = 1.15f,
     val margin: Dp = 16.dp,
     val tooltipGap: Dp = 8.dp,
     val contentGap: Dp = 16.dp,

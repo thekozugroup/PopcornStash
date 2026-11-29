@@ -47,6 +47,8 @@ import com.thekozugroup.popcornstash.data.api.ShowSummary
 import com.thekozugroup.popcornstash.ui.components.EmptyState
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
 import com.thekozugroup.popcornstash.ui.components.MediaTile
+import com.thekozugroup.popcornstash.navigation.LocalRailInset
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PlaceholderTile
 import com.thekozugroup.popcornstash.ui.components.SecondaryButton
@@ -77,6 +79,9 @@ class LibraryActions(
     val downloads: (() -> Unit)? = null,
 )
 
+// Photos extend under the inner edge of the rail. Month headings retain the page gutter.
+private val PhotoRailOverlap = 64.dp
+
 /**
  * A library (android/DESIGN.md, A library): a grid in the library's own shape, newest first
  * (posters or frames, sortable), its shows for a series library, or the month timeline of a
@@ -99,7 +104,17 @@ fun LibraryScreen(
     val title = library?.name ?: name
     val glyph = LibraryIcons.glyph(library?.icon ?: icon)
     val content = ui.content
-    Column(modifier.fillMaxSize()) {
+    val scrollable = when (content) {
+        is LibraryViewModel.Content.Items -> content.page.items.isNotEmpty()
+        is LibraryViewModel.Content.Shows -> content.shows.isNotEmpty()
+        is LibraryViewModel.Content.Timeline -> content.page.items.isNotEmpty()
+        else -> false
+    }
+    val railInset = LocalRailInset.current
+    val gridInset = if (content is LibraryViewModel.Content.Timeline) {
+        (railInset - PhotoRailOverlap).coerceAtLeast(0.dp)
+    } else railInset
+    PageWithTopBar(modifier, leadingInset = gridInset, scrolling = scrollable, header = {
         PageTopBar(
             title = title,
             onBack = actions.back,
@@ -115,6 +130,7 @@ fun LibraryScreen(
                 if (isOwner) TopBarAction(PopcornIcons.EditLibrary, "Edit library", actions.edit)
             },
         )
+    }) { top ->
         Box(Modifier.fillMaxSize().testTag("library page")) {
             when (content) {
                 LibraryViewModel.Content.Loading -> PlaceholderGrid(library?.layout ?: Layout.Posters, bottomClearance)
@@ -122,17 +138,17 @@ fun LibraryScreen(
                 is LibraryViewModel.Content.Items -> if (content.page.items.isEmpty()) {
                     EmptyLibrary(title, glyph, library, isOwner, actions.edit)
                 } else {
-                    ItemGrid(content, library?.layout ?: Layout.Posters, glyph, gridState, bottomClearance, format, actions)
+                    ItemGrid(content, library?.layout ?: Layout.Posters, glyph, gridState, top, bottomClearance, format, actions)
                 }
                 is LibraryViewModel.Content.Shows -> if (content.shows.isEmpty()) {
                     EmptyLibrary(title, glyph, library, isOwner, actions.edit)
                 } else {
-                    ShowGrid(content.shows, glyph, gridState, bottomClearance, format, actions)
+                    ShowGrid(content.shows, glyph, gridState, top, bottomClearance, format, actions)
                 }
                 is LibraryViewModel.Content.Timeline -> if (content.page.items.isEmpty()) {
                     EmptyLibrary(title, glyph, library, isOwner, actions.edit)
                 } else {
-                    TimelineGrid(content.page, glyph, gridState, bottomClearance, format, actions)
+                    TimelineGrid(content.page, glyph, gridState, top, bottomClearance, format, actions)
                 }
             }
         }
@@ -210,6 +226,7 @@ private fun ItemGrid(
     layout: Layout,
     glyph: LucideGlyph,
     state: LazyGridState,
+    top: Dp,
     bottomClearance: Dp,
     format: MediaFormat,
     actions: LibraryActions,
@@ -220,7 +237,7 @@ private fun ItemGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (shape == TileShape.Frame) Popcorn.media.gridFrameMin else Popcorn.media.gridPosterMin),
         state = state,
-        contentPadding = gridPadding(bottomClearance),
+        contentPadding = gridPadding(bottomClearance, top),
         horizontalArrangement = Arrangement.spacedBy(Popcorn.media.gridGap),
         verticalArrangement = Arrangement.spacedBy(Popcorn.media.gridRowGap),
         modifier = Modifier.fillMaxSize().testTag("library grid"),
@@ -248,6 +265,7 @@ private fun ShowGrid(
     shows: List<ShowSummary>,
     glyph: LucideGlyph,
     state: LazyGridState,
+    top: Dp,
     bottomClearance: Dp,
     format: MediaFormat,
     actions: LibraryActions,
@@ -256,7 +274,7 @@ private fun ShowGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(Popcorn.media.gridPosterMin),
         state = state,
-        contentPadding = gridPadding(bottomClearance),
+        contentPadding = gridPadding(bottomClearance, top),
         horizontalArrangement = Arrangement.spacedBy(Popcorn.media.gridGap),
         verticalArrangement = Arrangement.spacedBy(Popcorn.media.gridRowGap),
         modifier = Modifier.fillMaxSize().testTag("library grid"),
@@ -287,6 +305,7 @@ private fun TimelineGrid(
     page: Paged<PhotoMonth>,
     glyph: LucideGlyph,
     state: LazyGridState,
+    top: Dp,
     bottomClearance: Dp,
     format: MediaFormat,
     actions: LibraryActions,
@@ -296,7 +315,7 @@ private fun TimelineGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(Popcorn.media.gridPhotoMin),
         state = state,
-        contentPadding = PaddingValues(bottom = bottomClearance),
+        contentPadding = PaddingValues(top = top, bottom = bottomClearance),
         horizontalArrangement = Arrangement.spacedBy(gap),
         verticalArrangement = Arrangement.spacedBy(gap),
         modifier = Modifier.fillMaxSize().testTag("timeline"),
@@ -331,7 +350,7 @@ private fun MonthHeading(month: PhotoMonth, first: Boolean, format: MediaFormat)
         Modifier
             .fillMaxWidth()
             .padding(
-                start = Popcorn.spacing.gutter,
+                start = Popcorn.spacing.gutter + minOf(LocalRailInset.current, PhotoRailOverlap),
                 end = Popcorn.spacing.gutter,
                 top = if (first) Popcorn.spacing.xs else Popcorn.spacing.l,
                 bottom = Popcorn.spacing.s - Popcorn.media.photoGap,
@@ -378,9 +397,9 @@ private fun PlaceholderGrid(layout: Layout, bottomClearance: Dp) {
 }
 
 @Composable
-private fun gridPadding(bottomClearance: Dp) = PaddingValues(
+private fun gridPadding(bottomClearance: Dp, top: Dp = 0.dp) = PaddingValues(
     start = Popcorn.spacing.gutter,
     end = Popcorn.spacing.gutter,
-    top = Popcorn.spacing.xs,
+    top = top + Popcorn.spacing.xs,
     bottom = bottomClearance,
 )

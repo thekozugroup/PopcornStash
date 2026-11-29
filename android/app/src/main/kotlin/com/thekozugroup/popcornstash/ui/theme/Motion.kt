@@ -22,10 +22,6 @@ object PopcornMotion {
     /** Stiffness of the page spring: about 300 ms to settle, no bounce. */
     const val PAGE_STIFFNESS = 500f
 
-    /** The toolbar's selection square: a slight settle, never a wobble. */
-    const val INDICATOR_DAMPING = 0.85f
-    const val INDICATOR_STIFFNESS = 500f
-
     /** Crossfades and short fades. */
     const val FAST_MS = 150
 
@@ -38,10 +34,6 @@ object PopcornMotion {
     /** Tab slides and pushes. */
     fun <T> pageSpring(): FiniteAnimationSpec<T> =
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = PAGE_STIFFNESS)
-
-    /** The selection square sliding along the toolbar. */
-    fun <T> indicatorSpring(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = INDICATOR_DAMPING, stiffness = INDICATOR_STIFFNESS)
 
     fun <T> fast(): FiniteAnimationSpec<T> = tween(FAST_MS)
 }

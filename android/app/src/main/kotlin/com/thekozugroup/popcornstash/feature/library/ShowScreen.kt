@@ -48,6 +48,7 @@ import com.thekozugroup.popcornstash.data.api.ShowDetail
 import com.thekozugroup.popcornstash.data.repo.Loadable
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
 import com.thekozugroup.popcornstash.ui.components.MediaPicture
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PlaceholderLine
 import com.thekozugroup.popcornstash.ui.components.PlaceholderTile
@@ -88,14 +89,15 @@ fun ShowScreen(
     val show = ui.show.valueOrNull
     // The bar's title waits until the page's own heading (under the picture) has scrolled away.
     val headingGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 1 } }
-    Column(modifier.fillMaxSize()) {
+    PageWithTopBar(modifier, scrolling = show != null, header = {
         PageTopBar(title = name, onBack = actions.back, scrolled = listState.canScrollBackward, titleVisible = show == null || headingGone)
+    }) { top ->
         when {
             show == null && ui.show is Loadable.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadFailed(ui.show.message, actions.retry)
             }
             show == null -> ShowPlaceholder()
-            else -> ShowContent(show, ui, glyph, listState, bottomClearance, format, actions)
+            else -> ShowContent(show, ui, glyph, listState, top, bottomClearance, format, actions)
         }
     }
 }
@@ -106,6 +108,7 @@ private fun ShowContent(
     ui: ShowViewModel.Ui,
     glyph: LucideGlyph,
     listState: LazyListState,
+    top: Dp,
     bottomClearance: Dp,
     format: MediaFormat,
     actions: ShowActions,
@@ -117,7 +120,7 @@ private fun ShowContent(
     val episodeCount = show.seasons.sumOf { it.episodes.size }.toLong()
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(top = Popcorn.spacing.xs, bottom = bottomClearance),
+        contentPadding = PaddingValues(top = top + Popcorn.spacing.xs, bottom = bottomClearance),
         modifier = Modifier.fillMaxSize().testTag("show page"),
     ) {
         item(key = "picture") {

@@ -21,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -54,6 +53,8 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
+import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.GlassTier
 import com.thekozugroup.popcornstash.ui.components.TabSnackbarHost
 import com.thekozugroup.popcornstash.ui.theme.DarkPopcornColors
@@ -120,12 +121,12 @@ class AppShellTest {
         showShell()
         tab(Tab.Home).assertIsSelected()
         tab(Tab.Downloads).assertIsNotSelected()
-        tab(Tab.Settings).assertIsNotSelected()
+        tab(Tab.Search).assertIsNotSelected()
         page(Tab.Home).assertExists()
-        // Downloads at the top, Home in the middle, Settings at the bottom, in one column.
+        // Downloads at the top, Home in the middle, Search at the bottom, in one column.
         val downloads = bounds("tab Downloads")
         val home = bounds("tab Home")
-        val settings = bounds("tab Settings")
+        val settings = bounds("tab Search")
         assertTrue(downloads.bottom <= home.top + 0.5f && home.bottom <= settings.top + 0.5f)
         assertEquals(downloads.left, home.left, 0.5f)
         assertEquals(home.left, settings.left, 0.5f)
@@ -135,26 +136,26 @@ class AppShellTest {
         assertEquals(screen.left + tokens.margin.value, bar.left, 0.5f)
         assertEquals(screen.center.y, bar.center.y, 0.5f)
         assertEquals(tokens.thickness.value, bar.width, 0.5f)
-        assertEquals(tokens.length(Tab.entries.size).value, bar.height, 0.5f)
+        assertEquals(tokens.length(Tab.dock.size).value, bar.height, 0.5f)
     }
 
     @Test
     fun everySquareIsATabWithItsNameAndPositionInOneColumn() {
         showShell()
-        Tab.entries.forEachIndexed { index, tab ->
+        Tab.dock.forEachIndexed { index, tab ->
             compose.onNodeWithContentDescription(tab.label)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
                 .assert(
-                    SemanticsMatcher("position ${index + 1} of 4, top to bottom") {
+                    SemanticsMatcher("position ${index + 1} of 3, top to bottom") {
                         val info = it.config.getOrNull(SemanticsProperties.CollectionItemInfo)
                         info?.rowIndex == index && info.columnIndex == 0 && info.rowSpan == 1 && info.columnSpan == 1
                     },
                 )
         }
         compose.onNodeWithTag("toolbar").assert(
-            SemanticsMatcher("a selectable group of 4 rows in 1 column") {
+            SemanticsMatcher("a selectable group of 3 rows in 1 column") {
                 val info = it.config.getOrNull(SemanticsProperties.CollectionInfo)
-                info?.rowCount == Tab.entries.size && info.columnCount == 1 && it.config.contains(SemanticsProperties.SelectableGroup)
+                info?.rowCount == Tab.dock.size && info.columnCount == 1 && it.config.contains(SemanticsProperties.SelectableGroup)
             },
         )
     }
@@ -162,7 +163,7 @@ class AppShellTest {
     @Test
     fun squaresAreAtLeastTheTouchMinimum() {
         showShell()
-        Tab.entries.forEach { tab ->
+        Tab.dock.forEach { tab ->
             val size = tab(tab).getBoundsInRoot()
             assertTrue("${tab.name} is ${size.right - size.left} wide", size.right - size.left >= 48.dp)
             assertTrue("${tab.name} is ${size.bottom - size.top} tall", size.bottom - size.top >= 48.dp)
@@ -197,21 +198,18 @@ class AppShellTest {
     @Test
     fun tappingATabShowsItsPageAndMovesTheSelection() {
         showShell()
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         compose.waitForIdle()
-        tab(Tab.Settings).assertIsSelected()
+        tab(Tab.Search).assertIsSelected()
         tab(Tab.Home).assertIsNotSelected()
-        page(Tab.Settings).assertExists()
+        page(Tab.Search).assertExists()
         page(Tab.Home).assertDoesNotExist()
-        // The tonal indicator has slid down under the tapped square.
-        assertEquals(bounds("tab Settings").top, bounds("toolbar indicator").top, 0.5f)
-        assertEquals(bounds("tab Settings").left, bounds("toolbar indicator").left, 0.5f)
 
         tab(Tab.Downloads).performClick()
         compose.waitForIdle()
         page(Tab.Downloads).assertExists()
-        page(Tab.Settings).assertDoesNotExist()
-        assertEquals(bounds("tab Downloads").top, bounds("toolbar indicator").top, 0.5f)
+        tab(Tab.Downloads).assertIsSelected()
+        page(Tab.Search).assertDoesNotExist()
     }
 
     @Test
@@ -219,16 +217,16 @@ class AppShellTest {
         showShell()
         val height = bounds("page Home").height
         compose.mainClock.autoAdvance = false
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         advanceFrames(6)
-        val incoming = bounds("page Settings")
+        val incoming = bounds("page Search")
         val outgoing = bounds("page Home")
-        assertTrue("Settings rises from below, at ${incoming.top}", incoming.top > 0f && incoming.top < height)
+        assertTrue("Search rises from below, at ${incoming.top}", incoming.top > 0f && incoming.top < height)
         assertTrue("Home leaves upwards, at ${outgoing.top}", outgoing.top < 0f)
-        assertEquals("No sideways move", tokens.besideClearance.value, incoming.left, 0.5f)
+        assertEquals("No sideways move", 0f, incoming.left, 0.5f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals(0f, bounds("page Settings").top, 0.5f)
+        assertEquals(0f, bounds("page Search").top, 0.5f)
     }
 
     @Test
@@ -241,7 +239,7 @@ class AppShellTest {
         val outgoing = bounds("page Home")
         assertTrue("Downloads comes down from above, at ${incoming.top}", incoming.top < 0f)
         assertTrue("Home leaves downwards, at ${outgoing.top}", outgoing.top > 0f)
-        assertEquals("No sideways move", tokens.besideClearance.value, incoming.left, 0.5f)
+        assertEquals("No sideways move", 0f, incoming.left, 0.5f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals(0f, bounds("page Downloads").top, 0.5f)
@@ -252,28 +250,28 @@ class AppShellTest {
         showShell()
         val height = bounds("page Home").height
         compose.mainClock.autoAdvance = false
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         // Two frames to take the tap and compose the new page, then about 300 ms of spring.
         advanceFrames(2 + 19)
-        val top = bounds("page Settings").top
-        assertTrue("Settings is still ${top}dp from its place", top < height * 0.03f)
+        val top = bounds("page Search").top
+        assertTrue("Search is still ${top}dp from its place", top < height * 0.03f)
         // The spring's invisible tail (under a pixel from its place) ends well within 0.8 s,
         // and the old page is let go.
         advanceFrames(28)
         page(Tab.Home).assertDoesNotExist()
-        assertEquals(0f, bounds("page Settings").top, 0.5f)
+        assertEquals(0f, bounds("page Search").top, 0.5f)
     }
 
     @Test
     fun removeAnimationsCrossfadesInPlace() {
         showShell(reduceMotion = true)
         compose.mainClock.autoAdvance = false
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         advanceFrames(6)
         // Both pages are on screen at once, neither moved: a crossfade.
-        assertEquals(0f, bounds("page Settings").top, 0.5f)
+        assertEquals(0f, bounds("page Search").top, 0.5f)
         assertEquals(0f, bounds("page Home").top, 0.5f)
-        assertEquals(tokens.besideClearance.value, bounds("page Settings").left, 0.5f)
+        assertEquals(0f, bounds("page Search").left, 0.5f)
         advanceFrames(14)
         page(Tab.Home).assertDoesNotExist()
     }
@@ -315,7 +313,7 @@ class AppShellTest {
         compose.onNodeWithTag("count Home").performClick()
         compose.onNodeWithText("Home taps: 1").assertExists()
         compose.onNodeWithTag("list Home").performScrollToIndex(40)
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         compose.waitForIdle()
         tab(Tab.Home).performClick()
         compose.waitForIdle()
@@ -338,7 +336,7 @@ class AppShellTest {
     @Test
     fun backReturnsToHomeThenLeaves() {
         showShell()
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         compose.waitForIdle()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
@@ -349,14 +347,14 @@ class AppShellTest {
     }
 
     @Test
-    fun backFromSettingsBringsHomeDownFromAbove() {
+    fun backFromSearchBringsHomeDownFromAbove() {
         showShell()
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         advanceFrames(6)
-        // Home is above Settings on the bar, so it comes down from the top.
+        // Home is above Search on the bar, so it comes down from the top.
         assertTrue("Home comes down from above, at ${bounds("page Home").top}", bounds("page Home").top < 0f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
@@ -490,81 +488,17 @@ class AppShellTest {
     }
 
     @Test
-    fun theSelectionSquareTravelsToTheTappedSquare() {
+    fun settingsOpensFromTheTrailingActionAndBackReturnsToItsSource() {
         showShell()
-        val from = bounds("tab Home").top
-        val to = bounds("tab Settings").top
-        compose.mainClock.autoAdvance = false
-        tab(Tab.Settings).performClick()
-        advanceFrames(3)
-        val moving = bounds("toolbar indicator")
-        assertTrue("The square is on its way down, at ${moving.top} between $from and $to", moving.top > from + 0.5f && moving.top < to - 0.5f)
-        assertEquals("It moves straight down", bounds("tab Home").left, moving.left, 0.5f)
-        compose.mainClock.autoAdvance = true
-        compose.waitForIdle()
-        assertEquals(to, bounds("toolbar indicator").top, 0.5f)
-    }
-
-    /** The moving boundary supplies action ink on the tint and navigation ink elsewhere. */
-    @Test
-    fun eachIconUsesActionInkWhereTheTintIsUnderIt() {
-        showShell(dark = true)
-        val home = bounds("tab Home")
-        compose.mainClock.autoAdvance = false
-        tab(Tab.Search).performClick()
-        var square = bounds("toolbar indicator")
-        var frames = 0
-        // Until the square's top edge is in the middle of Home’s 24dp icon.
-        while (square.top < home.top + 20f && frames++ < 60) {
-            advanceFrames(1)
-            square = bounds("toolbar indicator")
-        }
-        assertTrue("The square's edge is across the Home icon, at ${square.top - home.top}dp", square.top < home.top + 32f)
-
-        val bar = bounds("toolbar")
-        val pixels = compose.onNodeWithTag("toolbar").captureToImage().toPixelMap()
-        val density = compose.density.density
-        val colors = DarkPopcornColors
-        fun Color.matches(other: Color) =
-            abs(red - other.red) < 0.025f && abs(green - other.green) < 0.025f && abs(blue - other.blue) < 0.025f
-        var actionOnTint = 0
-        var neutralBeside = 0
-        for (name in listOf("tab Home", "tab Search")) {
-            val target = bounds(name)
-            var y = target.top + 12f
-            while (y <= target.bottom - 12f) {
-                var x = target.left + 12f
-                while (x <= target.right - 12f) {
-                    val pixel = pixels[((x - bar.left) * density).roundToInt(), ((y - bar.top) * density).roundToInt()]
-                    when {
-                        // The clip's own edge is anti-aliased: leave the 1dp either side of it out.
-                        y > square.top + 1f && y < square.bottom - 1f -> {
-                            assertTrue(!pixel.matches(colors.navigationInk))
-                            if (pixel.matches(colors.accent)) actionOnTint++
-                        }
-                        y < square.top - 1f || y > square.bottom + 1f -> {
-                            assertTrue(!pixel.matches(colors.accent))
-                            if (pixel.matches(colors.navigationInk)) neutralBeside++
-                        }
-                    }
-                    x += 0.5f
-                }
-                y += 0.5f
-            }
-        }
-        assertTrue("Action ink over selection ($actionOnTint samples)", actionOnTint > 10)
-        assertTrue("Navigation ink beside selection ($neutralBeside samples)", neutralBeside > 10)
-    }
-
-    @Test
-    fun underRemoveAnimationsTheSelectionSquareJumps() {
-        showShell(reduceMotion = true)
-        compose.mainClock.autoAdvance = false
-        tab(Tab.Settings).performClick()
-        advanceFrames(3)
-        // Already under the tapped square while the pages are still crossfading.
-        page(Tab.Home).assertExists()
-        assertEquals(bounds("tab Settings").top, bounds("toolbar indicator").top, 0.5f)
+        tab(Tab.Downloads).performClick()
+        val gear = compose.onNodeWithContentDescription("Settings")
+        val bounds = gear.getUnclippedBoundsInRoot()
+        assertTrue(bounds.left.value > screen().center.x && bounds.bottom.value < screen().center.y)
+        gear.performClick()
+        page(Tab.Settings).assertExists()
+        Tab.dock.forEach { tab(it).assertIsNotSelected() }
+        compose.onNodeWithContentDescription("Back").performClick()
+        tab(Tab.Downloads).assertIsSelected()
     }
 
     /** The rail moves to the right in RTL, keeping the vertical navigation order. */
@@ -575,27 +509,26 @@ class AppShellTest {
         assertEquals(screen().right - tokens.margin.value, bar.right, 0.5f)
         assertEquals(screen().center.y, bar.center.y, 0.5f)
         assertTrue(bounds("tab Downloads").bottom <= bounds("tab Home").top + 0.5f)
-        assertTrue(bounds("tab Home").bottom <= bounds("tab Settings").top + 0.5f)
+        assertTrue(bounds("tab Home").bottom <= bounds("tab Search").top + 0.5f)
         compose.mainClock.autoAdvance = false
-        tab(Tab.Settings).performClick()
+        tab(Tab.Search).performClick()
         advanceFrames(6)
-        val incoming = bounds("page Settings")
+        val incoming = bounds("page Search")
         val outgoing = bounds("page Home")
-        assertTrue("Settings rises from below, at ${incoming.top}", incoming.top > 0f)
+        assertTrue("Search rises from below, at ${incoming.top}", incoming.top > 0f)
         assertTrue("Home leaves upwards, at ${outgoing.top}", outgoing.top < 0f)
-        assertEquals(screen().right - tokens.besideClearance.value, incoming.right, 0.5f)
+        assertEquals(screen().right, incoming.right, 0.5f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals(0f, bounds("page Settings").top, 0.5f)
-        assertEquals(bounds("tab Settings").top, bounds("toolbar indicator").top, 0.5f)
+        assertEquals(0f, bounds("page Search").top, 0.5f)
     }
 
     @Test
     fun theSlideDirectionFollowsTheBarFromTopToBottom() {
-        // Settings is below Home: its page rises from the bottom. Downloads is above: it comes down.
-        assertEquals(1, slideDirection(Tab.Home, Tab.Settings))
+        // Search is below Home: its page rises from the bottom. Downloads is above: it comes down.
+        assertEquals(1, slideDirection(Tab.Home, Tab.Search))
         assertEquals(-1, slideDirection(Tab.Home, Tab.Downloads))
-        assertEquals(1, slideDirection(Tab.Downloads, Tab.Settings))
+        assertEquals(1, slideDirection(Tab.Downloads, Tab.Search))
         assertEquals(0, slideDirection(Tab.Home, Tab.Home))
     }
 
@@ -673,19 +606,23 @@ private fun TestPage(page: TabPage) {
     LaunchedEffect(page.reselections) {
         if (page.reselections > 0) state.animateScrollToItem(0)
     }
-    LazyColumn(
-        state = state,
-        contentPadding = PaddingValues(bottom = page.bottomClearance),
-        modifier = Modifier.fillMaxSize().testTag("list ${page.tab.name}"),
-    ) {
-        item {
-            Text(
-                "${page.tab.name} taps: $taps",
-                modifier = Modifier.testTag("count ${page.tab.name}").clickable { taps++ },
-            )
-        }
-        items(LAST_ROW + 1) { index ->
-            Text("${page.tab.name} row $index", Modifier.testTag("row ${page.tab.name} $index"))
+    PageWithTopBar(header = {
+        PageTopBar("${page.tab.label} page", onSettings = page.openSettings, onBack = page.closeSettings)
+    }) { top ->
+        LazyColumn(
+            state = state,
+            contentPadding = PaddingValues(top = top, bottom = page.bottomClearance),
+            modifier = Modifier.fillMaxSize().testTag("list ${page.tab.name}"),
+        ) {
+            item {
+                Text(
+                    "${page.tab.name} taps: $taps",
+                    modifier = Modifier.testTag("count ${page.tab.name}").clickable { taps++ },
+                )
+            }
+            items(LAST_ROW + 1) { index ->
+                Text("${page.tab.name} row $index", Modifier.testTag("row ${page.tab.name} $index"))
+            }
         }
     }
 }

@@ -4,7 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
+import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -40,6 +48,10 @@ class VisualQaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent.getBooleanExtra("nav_frost", false)) {
+            setContent { NavigationFrostPreview() }
+            return
+        }
         setContent {
             val context = LocalContext.current
             val player = remember { ExoPlayer.Builder(context,
@@ -120,6 +132,38 @@ class VisualQaActivity : ComponentActivity() {
                         Text("Phone, tablet and foldable navigation share the same controls.", style = Popcorn.type.body, color = Popcorn.colors.textMuted)
                         Spacer(Modifier.height(Popcorn.spacing.l))
                         PrimaryButton("Open playback preview", onClick = { showPlayer = true })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Offline pixel reference for real shell chrome. The center 10% shows the same stripes with tint alone. */
+@Composable
+private fun NavigationFrostPreview() {
+    PopcornTheme {
+        val toolbarTint = Popcorn.colors.glass
+        val controlTint = Popcorn.colors.controlGlass
+        AppShell { page ->
+            PageWithTopBar(leadingInset = 0.dp, header = {
+                PageTopBar(page.tab.label, onSettings = page.openSettings, onBack = page.closeSettings)
+            }) { _ ->
+                LazyColumn(contentPadding = PaddingValues(bottom = page.bottomClearance)) {
+                    items(32) { index ->
+                        Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                            val low = if (index % 2 == 0) Color(0xFF101010) else Color(0xFF909090)
+                            val high = if (index % 2 == 0) Color(0xFF707070) else Color(0xFFF0F0F0)
+                            drawRect(low)
+                            val stripe = 4.dp.toPx()
+                            var x = stripe
+                            while (x < size.width) {
+                                drawRect(high, Offset(x, 0f), Size(stripe, size.height))
+                                x += 2 * stripe
+                            }
+                            drawRect(toolbarTint, Offset(size.width * .45f, 0f), Size(size.width * .05f, size.height))
+                            drawRect(controlTint, Offset(size.width * .50f, 0f), Size(size.width * .05f, size.height))
+                        }
                     }
                 }
             }

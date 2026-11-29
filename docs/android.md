@@ -8,7 +8,7 @@ It is new. It has been tested on the build machine (unit tests, Compose UI tests
 
 ## What it does
 
-Four tabs sit in the floating navigation: Downloads, Home, Search and Settings. Home opens first. Phones and narrow split windows use a bottom bar. Tablets and unfolded windows at least 600dp wide and 480dp tall use a 72dp rail centered vertically on the leading edge, with a separate content gutter. A tint and shape marker identify the current tab. Hold an icon to see its name. Transitions follow the bar's axis and fade when Remove animations is on. Android 12 and later blurs the content underneath the bar. Android 9–11 and higher system contrast settings use an opaque surface.
+Home opens first. The floating navigation has three icons for Downloads, Home and Search. Tap the gear at the top right to open Settings. Phones and narrow split windows use a bottom bar. Tablets and unfolded windows at least 600dp wide and 480dp tall use a 72dp rail centered vertically on the leading edge, with a separate content gutter. A filled background identifies the current tab. Hold an icon to see its name. Transitions follow the bar's axis and fade when Remove animations is on. Android 12 and later blurs the content underneath the bar. Android 9–11 and higher system contrast settings use an opaque surface.
 
 The app uses the Kozu graphite palette and bundled Inter for headings, controls and body text. The blue popcorn launcher icon retains its flattened Apple Icon Composer gradient.
 

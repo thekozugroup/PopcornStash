@@ -17,7 +17,7 @@ import {libraryIcon} from '../lib/libraryIcons';
 export interface NavDestination {
   path: string;
   label: string;
-  /** Line icon drawn before the label (sidebar) or above it (quick links). */
+  /** Line icon drawn before the label (sidebar) or on its own (quick links). */
   icon: LucideIcon;
   /** Match only the exact path (Home). */
   exact?: boolean;
@@ -49,11 +49,11 @@ export function libraryDestination(library: Pick<Library, 'id' | 'name' | 'icon'
   return {path: libraryHref(library.id), label: library.name, icon: libraryIcon(library.icon), libraryId: library.id};
 }
 
-export function navGroups(libraries: Library[]): NavGroup[] {
+export function navGroups(libraries: Library[], {includeSettings = true} = {}): NavGroup[] {
   return [
     {title: 'Library', items: [HOME, SEARCH, ...libraries.map(libraryDestination), OTHER_FILES]},
     {title: 'Incoming', items: [INBOX, DOWNLOADS]},
-    {title: 'Manage', items: [SETTINGS]},
+    ...(includeSettings ? [{title: 'Manage', items: [SETTINGS]}] : []),
   ];
 }
 

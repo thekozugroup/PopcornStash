@@ -188,6 +188,7 @@ fun SignedInApp(
                     onOpened = requests::homeOpened,
                 )
                 Tab.Search -> com.thekozugroup.popcornstash.feature.library.FileBrowserScreen(
+                    onSettings = page.openSettings,
                     services = library, bottomClearance = page.bottomClearance,
                     isOwner = user.role == com.thekozugroup.popcornstash.data.api.Role.Owner,
                     onOpen = { requests.openHome(HomeRoute.Item(it.id, it.title)) },

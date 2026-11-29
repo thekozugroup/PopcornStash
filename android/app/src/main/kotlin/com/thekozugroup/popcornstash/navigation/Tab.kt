@@ -15,5 +15,6 @@ enum class Tab(val label: String, val glyph: LucideGlyph) {
 
     companion object {
         val Start = Home
+        val dock = listOf(Downloads, Home, Search)
     }
 }

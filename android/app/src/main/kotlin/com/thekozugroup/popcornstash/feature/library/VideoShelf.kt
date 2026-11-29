@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.data.api.Item
+import com.thekozugroup.popcornstash.ui.components.LocalShelfInset
 import com.thekozugroup.popcornstash.ui.components.MediaTile
 import com.thekozugroup.popcornstash.ui.components.Shelf
 import com.thekozugroup.popcornstash.ui.components.TileShape
@@ -46,7 +47,7 @@ fun VideoShelf(
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 .then(if (onSeeAll != null) Modifier.clickable(role = Role.Button, onClickLabel = "See all $title", onClick = onSeeAll) else Modifier)
-                .padding(horizontal = Popcorn.spacing.gutter)
+                .padding(start = Popcorn.spacing.gutter + LocalShelfInset.current, end = Popcorn.spacing.gutter)
                 .semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -61,7 +62,7 @@ fun VideoShelf(
         }
         Spacer(Modifier.height(Popcorn.spacing.s))
         if (items.isEmpty()) {
-            Text("No videos yet", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted, modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter))
+            Text("No videos yet", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted, modifier = Modifier.padding(start = Popcorn.spacing.gutter + LocalShelfInset.current, end = Popcorn.spacing.gutter))
         } else {
             Shelf(shape, Modifier.testTag("shelf $title")) { width, tileWidthPx ->
                 items(items, key = { it.id }) { item ->

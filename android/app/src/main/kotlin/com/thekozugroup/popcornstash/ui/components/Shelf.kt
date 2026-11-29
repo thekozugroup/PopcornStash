@@ -19,6 +19,8 @@ import com.thekozugroup.popcornstash.data.api.Item
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import kotlin.math.roundToInt
 
+internal val LocalShelfInset = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
+
 private const val SMALL_THUMB_LONG_EDGE_PX = 400.0
 
 /** How wide a shelf's tiles are for each picture shape (android/DESIGN.md, Tiles and shelves). */
@@ -58,12 +60,13 @@ fun Shelf(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val gutter = Popcorn.spacing.gutter
-        val available = (maxWidth - gutter * 2).coerceAtLeast(1.dp)
+        val start = gutter + LocalShelfInset.current
+        val available = (maxWidth - start - gutter).coerceAtLeast(1.dp)
         val width = (shelfTileWidth(shape) * density.fontScale.coerceAtLeast(1f)).coerceAtMost(available)
         val widthPx = with(density) { width.roundToPx() }
         LazyRow(
             state = state,
-            contentPadding = PaddingValues(horizontal = gutter),
+            contentPadding = PaddingValues(start = start, end = gutter),
             horizontalArrangement = Arrangement.spacedBy(Popcorn.media.shelfGap),
             flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
             userScrollEnabled = userScrollEnabled,

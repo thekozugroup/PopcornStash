@@ -70,6 +70,7 @@ data class PopcornColors(
     val toolbarShadow: Color,
     /** Tint keeps navigation labels readable over the darkest and brightest frames. */
     val glass: Color,
+    val controlGlass: Color,
     /** The 1dp edge of the glass toolbar. */
     val glassEdge: Color,
     val connected: Color,
@@ -106,7 +107,8 @@ val LightPopcornColors = PopcornColors(
     badge = PopcornPalette.Blue100,
     onBadge = PopcornPalette.Graphite950,
     toolbarShadow = PopcornPalette.Graphite950.copy(alpha = 0.18f),
-    glass = PopcornPalette.White.copy(alpha = 0.64f),
+    glass = PopcornPalette.White.copy(alpha = 0.52f),
+    controlGlass = PopcornPalette.White.copy(alpha = 0.42f),
     glassEdge = PopcornPalette.Graphite950.copy(alpha = 0.1f),
     connected = PopcornPalette.Emerald700,
     connectedDot = PopcornPalette.Emerald500,
@@ -142,7 +144,8 @@ val DarkPopcornColors = PopcornColors(
     badge = PopcornPalette.Blue900,
     onBadge = PopcornPalette.Graphite50,
     toolbarShadow = PopcornPalette.Black.copy(alpha = 0.6f),
-    glass = PopcornPalette.Graphite900.copy(alpha = 0.76f),
+    glass = PopcornPalette.Graphite950.copy(alpha = 0.44f),
+    controlGlass = PopcornPalette.Graphite950.copy(alpha = 0.34f),
     glassEdge = PopcornPalette.White.copy(alpha = 0.1f),
     connected = PopcornPalette.Emerald400,
     connectedDot = PopcornPalette.Emerald500,

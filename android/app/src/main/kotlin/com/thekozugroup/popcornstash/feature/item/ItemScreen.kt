@@ -56,6 +56,7 @@ import com.thekozugroup.popcornstash.feature.library.MediaFormat
 import com.thekozugroup.popcornstash.feature.library.displayTitle
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
 import com.thekozugroup.popcornstash.ui.components.MediaPicture
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PlaceholderLine
 import com.thekozugroup.popcornstash.ui.components.PlaceholderTile
@@ -99,19 +100,20 @@ fun ItemScreen(
 ) {
     val detail = ui.item.valueOrNull
     val headingGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 1 } }
-    Column(modifier.fillMaxSize()) {
+    PageWithTopBar(modifier, scrolling = detail != null, header = {
         PageTopBar(
             title = detail?.let { format.displayTitle(it.item) } ?: title,
             onBack = actions.back,
             scrolled = listState.canScrollBackward,
             titleVisible = detail == null || headingGone,
         )
+    }) { top ->
         when {
             detail == null && ui.item is Loadable.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadFailed(ui.item.message, actions.retry)
             }
             detail == null -> ItemPlaceholder()
-            else -> ItemContent(detail, ui, libraryIcon, listState, bottomClearance, format, actions)
+            else -> ItemContent(detail, ui, libraryIcon, listState, top, bottomClearance, format, actions)
         }
     }
 }
@@ -122,6 +124,7 @@ private fun ItemContent(
     ui: ItemViewModel.Ui,
     libraryIcon: String?,
     listState: LazyListState,
+    top: Dp,
     bottomClearance: Dp,
     format: MediaFormat,
     actions: ItemActions,
@@ -133,7 +136,7 @@ private fun ItemContent(
     val isPhoto = item.kind == MediaKind.Photo
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(top = Popcorn.spacing.xs, bottom = bottomClearance),
+        contentPadding = PaddingValues(top = top + Popcorn.spacing.xs, bottom = bottomClearance),
         modifier = Modifier.fillMaxSize().testTag("item page"),
     ) {
         item(key = "picture") {

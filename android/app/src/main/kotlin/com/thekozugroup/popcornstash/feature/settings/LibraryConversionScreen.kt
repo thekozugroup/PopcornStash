@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.thekozugroup.popcornstash.data.api.*
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.SecondaryButton
@@ -79,9 +80,10 @@ internal fun LibraryConversionRoute(api: ApiClient, id: String, onBack: () -> Un
 
 @Composable
 internal fun LibraryConversionPage(state: ConversionUi, onChange: (ConversionPolicy) -> Unit, onSave: () -> Unit, onRetry: () -> Unit, onBack: () -> Unit, bottomClearance: Dp = 24.dp, onClearActivity: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().background(Popcorn.colors.page)) {
+    PageWithTopBar(Modifier.fillMaxSize().background(Popcorn.colors.page), header = {
         PageTopBar("Video conversion", onBack = onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Popcorn.spacing.gutter).padding(bottom = bottomClearance)) {
+    }) { top ->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top).padding(horizontal = Popcorn.spacing.gutter).padding(bottom = bottomClearance)) {
             state.error?.let { Text(it, color = Popcorn.colors.error, modifier = Modifier.padding(vertical = 16.dp)) }
             val p = state.draft
             val view = state.view

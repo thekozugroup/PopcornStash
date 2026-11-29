@@ -86,6 +86,14 @@ class GlassScreenshotTest {
         compose.captureToolbarCloseUp("glass-toolbar-dark")
     }
 
+    @Test
+    @Config(qualifiers = "w840dp-h1100dp-xxhdpi")
+    fun scrolledTabletPhotosUnderRailAndHeader() {
+        photosUnderTheToolbar(dark = true)
+        compose.onRoot().captureRoboImage(screenshot("glass-photos-tablet-dark"))
+        compose.captureToolbarCloseUp("glass-rail-photos-dark")
+    }
+
     /** Android 11 has no RenderEffect: the same page with today's opaque bar. */
     @Test
     @Config(sdk = [30])
@@ -96,8 +104,8 @@ class GlassScreenshotTest {
     }
 
     /**
-     * Pure white under Downloads, pure black under Settings: the two cases the tint is chosen for.
-     * The edge between them runs across the middle of the bar, through the selected Home square.
+     * White above and black below expose the horizontal edge softened by the dock.
+     * The edge between them runs across the middle of the bar, behind the icon targets.
      */
     private fun whiteAndBlack(dark: Boolean) {
         compose.setContent {
@@ -105,7 +113,7 @@ class GlassScreenshotTest {
                 AppShell(initialTab = Tab.Home, readyToImport = 3) {
                     val toolbar = Popcorn.toolbar
                     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-                        val white = maxHeight - toolbar.margin - toolbar.length(Tab.entries.size) / 2
+                        val white = maxHeight - toolbar.margin - toolbar.thickness / 2
                         Box(Modifier.fillMaxWidth().height(white).background(Color.White))
                     }
                 }

@@ -60,10 +60,12 @@ test('Home has a shelf for each library, in order, each with its icon', async ({
   for (const [name, icon] of icons) {
     await expect(nav.getByRole('link', {name}).locator(`svg.lucide-${icon}`)).toBeVisible();
   }
-  // The brand (a link to Home) leads the sidebar; the places follow.
-  const order = await nav.getByRole('link').filter({hasNotText: 'Popcorn'}).allInnerTexts();
-  expect(order.map(text => text.trim().split('\n')[0])).toEqual([
-    'Home', 'Search', 'Movies', 'Shows', 'Home Videos', 'Photos', 'Other files', 'Inbox', 'Downloads', 'Settings',
+  const links = nav.getByRole('link');
+  await expect(links.nth(0)).toHaveAccessibleName('PopcornStash home');
+  await expect(links.nth(1)).toHaveAccessibleName('Settings');
+  const labels = (await links.allInnerTexts()).slice(2);
+  expect(labels.map(text => text.trim().split('\n')[0])).toEqual([
+    'Home', 'Search', 'Movies', 'Shows', 'Home Videos', 'Photos', 'Other files', 'Inbox', 'Downloads',
   ]);
 
   // One shelf per library in the same order, its icon before its name, its count beside it.
@@ -440,12 +442,14 @@ test.describe('on a phone', () => {
 
   test('every main page fits the screen without sideways scrolling', async ({page}) => {
     await page.goto('/');
-    // Home, the first three libraries and Downloads stay one tap away.
+    // Settings stays in the header. Frequent destinations have named, icon-only links.
+    await expect(page.getByRole('banner').getByRole('link', {name: 'Settings'})).toBeVisible();
     const quick = page.getByRole('navigation', {name: 'Quick links'});
     await expect(quick.getByRole('link')).toHaveCount(5);
-    for (const [label, icon] of [['Home', 'house'], ['Movies', 'film'], ['Shows', 'tv'], ['Home Videos', 'clapperboard'], ['Downloads', 'arrow-down-to-line']]) {
-      // The same icon as in the sidebar, above the label.
-      await expect(quick.getByRole('link', {name: label, exact: true}).locator(`svg.lucide-${icon}`)).toBeVisible();
+    for (const [label, icon] of [['Home', 'house'], ['Search', 'search'], ['Movies', 'film'], ['Shows', 'tv'], ['Downloads', 'arrow-down-to-line']]) {
+      const tab = quick.getByRole('link', {name: label, exact: true});
+      await expect(tab).toHaveText('');
+      await expect(tab.locator(`svg.lucide-${icon}`)).toBeVisible();
     }
     for (const path of [
       '/',

@@ -1,12 +1,12 @@
 package com.thekozugroup.popcornstash.ui.components
 
 import android.app.UiModeManager
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
+import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -175,8 +177,7 @@ data class GlassStyle(
     /** The bar's fill where there is no blur (Android 9 to 11, or nothing recorded yet). */
     val opaque: Color,
     val blur: Dp,
-    /** 1 keeps the colours behind as they are; above 1 makes them read through the tint. */
-    val saturation: Float,
+    val backdropFilter: ColorFilter,
     val elevation: Dp,
     val shadow: Color,
 )
@@ -188,6 +189,28 @@ data class GlassStyle(
  */
 fun Modifier.frostedGlass(tier: GlassTier, backdrop: GlassBackdrop?, shape: Shape, style: GlassStyle): Modifier =
     this then FrostedGlassElement(tier, backdrop, shape, style)
+
+@Composable
+internal fun Modifier.navigationGlass(tier: GlassTier, source: GlassBackdrop?, shape: Shape, elevation: Dp, tint: Color): Modifier {
+    val colors = Popcorn.colors
+    val tokens = Popcorn.toolbar
+    val filter = remember(colors.isDark, tokens.glassSaturation) {
+        // Keep white-backed dark glass and black-backed light glass readable with the kit fills.
+        val gain = if (colors.isDark) 0.62f else 0.80f
+        val lift = if (colors.isDark) 0f else 51f
+        val matrix = ColorMatrix().apply {
+            setToSaturation(tokens.glassSaturation)
+            for (row in 0..2) {
+                for (col in 0..2) this[row, col] *= gain
+                this[row, 4] = lift
+            }
+        }
+        ColorFilter.colorMatrix(matrix)
+    }
+    val style = GlassStyle(tint, colors.surface, tokens.glassBlur, filter, elevation, colors.toolbarShadow)
+    return frostedGlass(tier, source, shape, style)
+        .border(tokens.border, if (tier == GlassTier.Opaque) colors.divider else colors.glassEdge, shape)
+}
 
 private data class FrostedGlassElement(
     val tier: GlassTier,
@@ -280,6 +303,7 @@ private class FrostedGlassNode(
      * screen. False when there is nothing recorded to draw from yet.
      */
     private fun DrawScope.drawCaptured(path: Path): Boolean {
+        if (!drawContext.canvas.nativeCanvas.isHardwareAccelerated) return false
         val backdrop = backdrop ?: return false
         val source = backdrop.coordinates ?: return false
         val bar = requireLayoutCoordinates()
@@ -298,7 +322,7 @@ private class FrostedGlassNode(
 
         val layer = blurLayer ?: requireGraphicsContext().createGraphicsLayer().also { blurLayer = it }
         layer.renderEffect = BlurEffect(blur, blur, TileMode.Clamp)
-        layer.colorFilter = saturation(style.saturation)
+        layer.colorFilter = style.backdropFilter
         layer.record(IntSize((right - left).toInt(), (bottom - top).toInt())) {
             translate(-left, -top) { drawLayer(backdrop.layer) }
         }
@@ -321,30 +345,26 @@ private class FrostedGlassNode(
         val glass = platform ?: PlatformGlass().also { platform = it }
         val blur = style.blur.toPx()
         clipPath(path) {
-            glass.draw(drawContext.canvas.nativeCanvas, size.toIntSize(), path, blur, style.saturation, style.tint)
+            glass.draw(drawContext.canvas.nativeCanvas, size.toIntSize(), path, blur, style.backdropFilter, style.tint)
         }
         return true
     }
 }
 
-private fun saturation(amount: Float): ColorFilter? =
-    if (amount == 1f) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(amount) })
-
 /** The render node the platform backdrop blur is drawn through (Android 17 QPR2 and later). */
 @RequiresApi(Build.VERSION_CODES.S)
 private class PlatformGlass {
     private val node = RenderNode("Toolbar glass")
-    private var effectFor: Pair<Float, Float>? = null
+    private var effectFor: Pair<Float, ColorFilter>? = null
 
-    fun draw(canvas: android.graphics.Canvas, size: IntSize, path: Path, blur: Float, saturation: Float, tint: Color) {
+    fun draw(canvas: android.graphics.Canvas, size: IntSize, path: Path, blur: Float, filter: ColorFilter, tint: Color) {
         node.setPosition(0, 0, size.width, size.height)
         node.setOutline(android.graphics.Outline().apply { setPath(path.asAndroidPath()) })
         node.clipToOutline = true
-        if (effectFor != blur to saturation) {
-            effectFor = blur to saturation
+        if (effectFor != blur to filter) {
+            effectFor = blur to filter
             val blurred = RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP)
-            val matrix = android.graphics.ColorMatrix().apply { setSaturation(saturation) }
-            node.setBackdropBlur(RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(matrix), blurred))
+            node.setBackdropBlur(RenderEffect.createColorFilterEffect(filter.asAndroidColorFilter(), blurred))
         }
         // The node needs something to draw for the platform to draw it at all; the tint is it.
         val recording = node.beginRecording(size.width, size.height)

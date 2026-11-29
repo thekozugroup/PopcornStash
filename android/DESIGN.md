@@ -47,19 +47,18 @@ Controls use 24dp corners, panels 28dp, and sheets 32dp. Compact metadata tags a
 
 ### Elevation
 
-Flat. Pages, panels and tiles have no shadow; tiles get the 1dp `mediaHairline` instead. Only layers that float above the page cast one: the toolbar and Material's own sheet scrim and tooltip. The toolbar casts the platform's 8dp elevation shadow (`toolbarShadow`), drawn outside the bar's shape only, so it never darkens the glass, and has a 1dp edge (`glassEdge` on glass, `divider` on the opaque bar) so it holds its edge on a bright photo and on black.
+Flat. Pages, panels and tiles have no shadow; tiles get the 1dp `mediaHairline` instead. The header circles cast a 2dp shadow. The toolbar, sheets and tooltips also float above the page. The toolbar casts the platform's 8dp elevation shadow (`toolbarShadow`), drawn outside the bar's shape only, so it never darkens the glass, and has a 1dp edge (`glassEdge` on glass, `divider` on the opaque bar) so it holds its edge on a bright photo and on black.
 
 ### Motion (`Motion.kt`)
 
 | Token | Value | Used for |
 | --- | --- | --- |
 | `pageSpring` | spring, no bounce, stiffness 500 (about 300 ms) | page slides: tabs up and down, pushes sideways |
-| `indicatorSpring` | spring, damping 0.85, stiffness 500 | the toolbar’s tonal selection sliding up or down the bar |
 | `fast` | 150 ms | crossfades |
 | `toolbarShowHide` | 200 ms | the toolbar leaving (30dp towards the navigation edge, with a fade) for the photo viewer and the keyboard, and coming back |
 | `push` | 30dp horizontal shift with a fade, `pageSpring` | opening and closing a page inside a tab (a library, a show, an item, the library editor) |
 
-When the system's "Remove animations" setting is on (`LocalReduceMotion`), tabs and pushed pages crossfade instead of sliding, the carousel snaps without gliding, and the selection square moves without travelling. Nothing loops.
+When the system's "Remove animations" setting is on (`LocalReduceMotion`), tabs and pushed pages crossfade instead of sliding, and the carousel snaps without gliding. Nothing loops.
 
 ### Touch and icons
 
@@ -95,34 +94,30 @@ Every target is at least 48dp. Icons are Lucide (the web's set, from the same Lu
 
 ### Floating toolbar (`ui/components/FloatingNavToolbar.kt`)
 
-Navigation adapts to window size, including split screen. Phones use a bottom bar in both orientations. A window at least 600dp wide and 480dp tall uses a vertically centered 72dp rail, 16dp from the leading safe edge. The rail uses 56dp targets, 8dp padding and 8dp gaps, with a 48dp target minimum when space is tight. Compact tabs show labels when the available width and text scale fit. Public accessibility names and selected state remain available at all sizes, and a long press shows the label.
+Phones have a bottom dock in both orientations. Windows at least 600dp wide and 480dp tall have a vertically centered 72dp rail, 16dp from the leading safe edge. Downloads, Home and Search use 56dp icon targets with 8dp gaps and padding. The minimum target is 48dp. Home opens first. The selected icon uses accent ink on its filled tonal tile. Keyboard focus has a separate outline. TalkBack announces each name, tab position, selected state and the Downloads import count. Long press shows the name.
 
-The order is Downloads, Home, Search and Settings. Home is the start tab. Right-to-left layouts mirror the rail and the compact row. Rail tooltips open over the content. Each page reserves room for the appropriate bar, and snackbars sit above or beside it. The bar hides while the keyboard or photo viewer is open, and the dedicated player has its own controls.
+The order mirrors horizontally in RTL. Lists keep their last item above the phone dock. On wide screens, forms and headings clear the rail. Home shelves scroll behind it and the photo timeline extends under its inner edge. Snackbars clear both placements. The keyboard and immersive viewer hide the toolbar.
 
 ### Frosted glass (`ui/components/FrostedGlass.kt`)
 
-The bar blurs the actual content beneath it at 28dp. Android 17 QPR2 and later use the window backdrop effect. Android 12 through 17.1 record the signed-in page once per frame into a graphics layer and sample only the chrome’s region. Android 9–11 and devices using medium or high system contrast use an opaque surface with the same order and controls. The system contrast listener switches tiers while the app is open.
+The dock, rail and circular header actions sample the content at their screen coordinates. A 28dp blur removes fine detail while broad color changes follow scrolling. The toolbar tint is 52% white in light mode and 44% Graphite 950 in dark mode. Circles use 42% and 34% respectively. Before tinting, apply 1.15× saturation. For legibility on black and white imagery, light mode mixes the backdrop 20% toward white and dark mode scales it to 62% brightness. The selection tile stays solid.
 
-The bar uses a 64% white tint in light and a 76% Graphite 900 tint in dark. These fills are stronger than the kit’s toolbar specimens so labels remain readable across saturated or high-contrast photos. Across black-to-white composite bounds, navigation ink has at least 6.66:1 contrast at rest. Dense surfaces and modal content remain opaque. The shadow is drawn outside the bar, and the hairline separates it from imagery.
-
-### Selection indicator
-
-A tonal shape and a short blue line mark the selected destination. The shape slides along the same axis as the tabs, and glyph ink follows its moving bounds. The marker measures 6.33:1 in light and 7.76:1 in dark against the tint. Reduced motion snaps the marker to its destination. Keyboard focus uses the separate focus-color outline, and TalkBack reads the current tab’s selected state.
+On Android 12 and later, the page body can be recorded once and replayed through each circle, clipped to its own shape. The body and its header are siblings so the source excludes the controls. The shell samples its rendered pages for the dock or rail. Android 17 QPR2 and later use the platform window backdrop for the dock and rail. Android 9–11, software rendering and elevated system contrast use the opaque surface.
 
 ### Tab transitions (`navigation/PageTransitions.kt`)
 
-- On the leading rail, tapping a tab slides the pages vertically, the way the selection moves on the bar: a square below the current one brings its page up from the bottom while the old page leaves through the top; a square above brings its page down from the top while the old one leaves through the bottom. Full height, `pageSpring` (about 300 ms). The rail's order is the same in every layout direction, and so are these slides. On phones the pages slide horizontally toward the selected square on the bottom bar; in right-to-left layouts both the bar and these slides mirror. Pages pushed inside a tab still move sideways (`push`); slide offsets are in screen pixels, so in a right-to-left layout a pushed page comes in from the end side (the left). `transition-1-light.png` to `transition-3-light.png` show Settings rising over Home early, half way and most of the way.
+- Tab pages slide vertically alongside the rail and horizontally above the phone dock. The horizontal direction mirrors in RTL. Pushed pages enter from the end side. The three transition screenshots show Home opening Settings on a phone.
 - Each tab keeps its own back stack, state and scroll position (a saveable state holder per tab, data in a view model per destination). Tapping the current tab again scrolls its first page to the top, or pops its stack to the first page. The stack is `navigation/PageStack.kt`: routes saved with the tab (they survive another tab, a rotation and a recreated process), one saveable state and one view model store per page; a page's view models live until it closes or the person's session ends.
 - Inside a tab, pages open and close with `push`. The toolbar stays while browsing.
-- System Back pops the current tab's stack first; at a tab's first page it returns to Home (following the toolbar's axis and the side of its Home square), and from Home it leaves the app. Back closes the viewer or player before anything else.
+- System Back pops pushed pages first. Back from the Settings root returns to its opening destination. Back from a main tab returns to Home, and from Home it leaves the app. Back closes the viewer or player before anything else.
 - Reduce motion: a 150 ms crossfade for tabs and pushes.
 - No swiping between tabs: Home's shelves and carousel scroll sideways and a tab swipe would fight them.
 
 ### Top app bar (`ui/components/PageTopBar.kt`)
 
 - Part of each page, so it slides with it. 64dp tall below the status bar inset, on `page`.
-- A tab's first page: the page title in `headline` ("Home", "Downloads", "Settings"). A pushed page: a 48dp back button (`arrow-left`, "Back") before the title in `title` type (the library's name, the show, the item, "New library").
-- Trailing actions, at most two 48dp icon buttons with tooltips: Downloads has "Add a link" (`plus`); an owner's library page has "Edit library" (`settings`).
+- Downloads, Home and Search retain their headline and original actions. The trailing circular gear opens Settings. Settings has a Back button, as do pushed pages. Titles stay between Back and the action row.
+- Actions keep a 48dp touch target, a 40dp frosted circle and a named tooltip. The library's “Edit library” gear still edits that library. The Downloads actions keep their original order.
 - When the page scrolls under it, a 1dp `divider` rule appears at its bottom edge; no colour change, no shadow.
 - A pushed page that starts with its own large heading under its picture (a show, an item) leaves the bar's title empty until that heading has scrolled away, so the name is never shown twice.
 
@@ -291,7 +286,7 @@ Loading pages show placeholder tiles and rows in `subtle` at their final sizes (
 
 ## Owner's knobs
 
-The values most likely to change as the design is iterated, all in `ui/theme`: `ToolbarTokens` (square size, radius, padding, gap, the margin from the screen edge, the gap between a page's end and the bar, elevation, the glass's blur and saturation, badge), the `glass` and `glassEdge` colours, `PopcornMotion.pageSpring`, `indicatorSpring` and `push`, `IconStroke`, the type table, the tile widths in `MediaTokens` (also the episode frame and the row glyph square), `CarouselTokens` (card peek, gap, frame ratio), and `PlayerTokens` (disc and plate size, play disc, seek bar, how soon the chrome hides).
+The values most likely to change as the design is iterated, all in `ui/theme`: `ToolbarTokens` (square size, radius, padding, gap, the margin from the screen edge, the gap between a page's end and the bar, elevation, the glass's blur and saturation, badge), the `glass`, `controlGlass` and `glassEdge` colours, `PopcornMotion.pageSpring` and `push`, `IconStroke`, the type table, the tile widths in `MediaTokens` (also the episode frame and the row glyph square), `CarouselTokens` (card peek, gap, frame ratio), and `PlayerTokens` (disc and plate size, play disc, seek bar, how soon the chrome hides).
 
 ### Download destination
 
@@ -310,7 +305,7 @@ References: [Apple layout](https://developer.apple.com/design/human-interface-gu
 Use outer radius = inner radius + inset for closely nested surfaces. Menus use the 16dp
 panel shape and Material's 8dp vertical inset; `PopcornMenuItem` adds the same 8dp horizontal
 inset and clips feedback to an 8dp corner derived in `PopcornCorners`. Keep the existing
-12 + 4 = 16 toolbar geometry on both axes. Discs, selection rings and seek-thumb rings
+20 + 8 = 28 toolbar geometry on both axes. Discs and seek-thumb rings
 share their center; full-bleed media layers inherit the same clip. Form fields separated
 from the outer edge retain the normal 8dp control shape.
 
@@ -329,7 +324,7 @@ Library removal keeps files by default. The optional whole-folder choice uses a 
 
 ### Search and explicit organization
 
-Search is always one tap away. Use one labeled scope selector and the existing search/list patterns. Library folder browsing shows the current path, Up one folder and immediate child folders. Owners select files with named checkboxes and an explicit selected count. Destination browsing and confirmation state where the files will move; partial failures stay visible and selected. Inbox deletion uses the same selection pattern and a recoverable Trash confirmation. The Android toolbar has four evenly spaced targets: Downloads, Home, Search, Settings; compact windows keep the bottom row and large windows keep the centered left rail. Player double-tap feedback is brief, on the chosen side, with no decorative motion; physical left means back and right means forward in every language.
+Search is always one tap away. Use one labeled scope selector and the existing search/list patterns. Library folder browsing shows the current path, Up one folder and immediate child folders. Owners select files with named checkboxes and an explicit selected count. Destination browsing and confirmation state where the files will move; partial failures stay visible and selected. Inbox deletion uses the same selection pattern and a recoverable Trash confirmation. The three toolbar destinations share the bottom dock on compact windows and the centered leading rail on larger windows. Settings opens from the top bar. Player double-tap feedback is brief, on the chosen side, with no decorative motion; physical left means back and right means forward in every language.
 
 ### Torrent review
 

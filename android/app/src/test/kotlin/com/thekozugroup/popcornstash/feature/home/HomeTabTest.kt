@@ -235,7 +235,7 @@ class HomeTabTest {
     fun aTabKeepsItsPagesWhileAnotherTabShows() {
         show()
         openMovies()
-        compose.onNodeWithTag("tab Settings").performClick()
+        compose.onNodeWithTag("tab Search").performClick()
         gone(hasTestTag("library grid"))
         compose.onNodeWithTag("tab Home").performClick()
         waitFor(hasTestTag("library grid"))

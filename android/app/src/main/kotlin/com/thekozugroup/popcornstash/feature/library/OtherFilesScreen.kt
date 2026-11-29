@@ -39,6 +39,7 @@ import com.thekozugroup.popcornstash.data.repo.Loadable
 import com.thekozugroup.popcornstash.ui.components.EmptyState
 import com.thekozugroup.popcornstash.ui.components.ListRow
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PlaceholderLine
 import com.thekozugroup.popcornstash.ui.icons.LucideGlyph
@@ -72,13 +73,14 @@ fun OtherFilesScreen(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val files = ui.files
-    Column(modifier.fillMaxSize()) {
+    PageWithTopBar(modifier, scrolling = files.valueOrNull?.items?.isNotEmpty() == true, header = {
         PageTopBar(
             title = "Other files",
             onBack = actions.back,
             scrolled = listState.canScrollBackward,
             actions = { SortAction(ui.sort, ItemSort.otherFiles, actions.sort) },
         )
+    }) { top ->
         val page = files.valueOrNull
         when {
             page == null && files is Loadable.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -101,7 +103,7 @@ fun OtherFilesScreen(
                 }
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(bottom = bottomClearance),
+                    contentPadding = PaddingValues(top = top, bottom = bottomClearance),
                     modifier = Modifier.fillMaxSize().testTag("other files"),
                 ) {
                     item(key = "who") {

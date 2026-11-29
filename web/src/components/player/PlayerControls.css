@@ -62,20 +62,46 @@
   [data-player-tools] [data-player-volume] { position: static; }
 }
 
+/* Use a sibling paint layer so the volume popup can sample the picture too.
+   A blur directly on its parent would clip the popup's backdrop to the bar. */
 [data-player-controls] {
-  background-color: #141a23;
+  z-index: 1;
 }
 
-@supports (backdrop-filter: blur(28px)) {
+[data-player-controls]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: var(--popcorn-stage);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
-    [data-player-controls] {
-      background-color: rgb(20 26 35 / 82%);
-      backdrop-filter: blur(var(--kozu-control-blur));
+    [data-player-controls]::before,
+    [data-player-controls] [data-kozu-player-overlay] {
+      /* Media controls always use light ink. Prepare bright frames before
+         compositing the kit's dark toolbar and overlay tints. */
+      --picture-frost: blur(var(--kozu-control-blur)) brightness(.62);
+      background-color: rgb(20 26 35 / 44%);
+      -webkit-backdrop-filter: var(--picture-frost);
+      backdrop-filter: var(--picture-frost);
     }
 
     [data-player-controls] [data-kozu-player-overlay] {
-      background-color: rgb(20 26 35 / 90%);
-      backdrop-filter: blur(var(--kozu-overlay-blur));
+      --picture-frost: blur(var(--kozu-overlay-blur)) brightness(.62);
+      background-color: rgb(20 26 35 / 60%);
     }
+  }
+}
+
+@media (forced-colors: active) {
+  [data-player-controls]::before,
+  [data-player-controls] [data-kozu-player-overlay] {
+    background-color: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

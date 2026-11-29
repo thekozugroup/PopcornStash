@@ -36,6 +36,7 @@ import com.thekozugroup.popcornstash.feature.home.ResumeCarousel
 import com.thekozugroup.popcornstash.ui.components.ConnectionLostRow
 import com.thekozugroup.popcornstash.ui.components.EmptyState
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PlaceholderShelf
 import com.thekozugroup.popcornstash.ui.components.PopcornMenuItem
@@ -113,14 +114,15 @@ fun LibraryFeedScreen(
             info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: -1) >= info.totalItemsCount - 3
         }.distinctUntilChanged().filter { it }.collect { loadMore() }
     }
-    Column(Modifier.fillMaxSize()) {
+    PageWithTopBar(header = {
         PageTopBar(library.name, onBack = actions.back, scrolled = listState.canScrollBackward, actions = {
             TopBarAction(PopcornIcons.Search, "Search library", actions.search)
             if (isOwner) TopBarAction(PopcornIcons.EditLibrary, "Edit library", actions.edit)
             VideoLibraryMenu(VideoLibraryView.Feed, actions.view)
         })
+    }) { top ->
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("library feed"),
-            contentPadding = PaddingValues(bottom = bottomClearance)) {
+            contentPadding = PaddingValues(top = top, bottom = bottomClearance)) {
             if (connectionLost) item("offline") { ConnectionLostRow() }
             when {
                 feed == null && ui.error != null -> item("failed") { LoadFailed(ui.error, actions.retry, Modifier.fillParentMaxHeight(0.7f)) }

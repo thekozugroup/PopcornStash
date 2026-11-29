@@ -17,6 +17,7 @@ import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.DropdownMenu
+import com.thekozugroup.popcornstash.ui.components.LocalShelfInset
 import com.thekozugroup.popcornstash.ui.components.PopcornMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -84,7 +85,7 @@ fun ResumeCarousel(
     }
     HorizontalPager(
         state = state,
-        contentPadding = PaddingValues(start = gutter, end = if (items.size > 1) gutter + carousel.peek else gutter),
+        contentPadding = PaddingValues(start = gutter + LocalShelfInset.current, end = if (items.size > 1) gutter + carousel.peek else gutter),
         pageSpacing = carousel.gap,
         pageSize = ResumePageSize,
         flingBehavior = fling,

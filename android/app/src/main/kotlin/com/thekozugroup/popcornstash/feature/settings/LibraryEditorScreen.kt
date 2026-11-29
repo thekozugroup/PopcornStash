@@ -59,6 +59,7 @@ import com.thekozugroup.popcornstash.data.api.FolderState
 import com.thekozugroup.popcornstash.data.api.Structure
 import com.thekozugroup.popcornstash.data.api.Visibility
 import com.thekozugroup.popcornstash.ui.components.IconPicker
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.SecondaryButton
@@ -105,13 +106,14 @@ fun LibraryEditorPage(
     // Read the scroll position only when it crosses the top, not on every scrolled pixel.
     val scrolled by remember { derivedStateOf { scroll.value > 0 } }
     val title = if (state.isNew) "New library" else state.library?.name ?: state.knownName ?: "Library"
-    Column(Modifier.fillMaxSize().background(Popcorn.colors.page).testTag("library editor")) {
+    PageWithTopBar(Modifier.fillMaxSize().background(Popcorn.colors.page).testTag("library editor"), scrolling = state.load == EditorLoad.Ready, header = {
         PageTopBar(title = title, onBack = onBack, scrolled = scrolled)
+    }) { top ->
         when (val load = state.load) {
             EditorLoad.Loading -> EditorPlaceholder()
             is EditorLoad.Failed -> EditorFailed(load, onRetry = actions::load, onBack = onBack)
             EditorLoad.Ready -> {
-                val draft = state.draft ?: return@Column
+                val draft = state.draft ?: return@PageWithTopBar
                 val requesters = remember { EditorField.entries.associateWith { BringIntoViewRequester() } }
                 // A save the server refused: bring the field it names into view.
                 LaunchedEffect(state.errors) {
@@ -123,6 +125,7 @@ fun LibraryEditorPage(
                         .fillMaxSize()
                         .imePadding()
                         .verticalScroll(scroll)
+                        .padding(top = top)
                         .padding(horizontal = Popcorn.spacing.gutter)
                         .padding(bottom = bottomClearance),
                 ) {

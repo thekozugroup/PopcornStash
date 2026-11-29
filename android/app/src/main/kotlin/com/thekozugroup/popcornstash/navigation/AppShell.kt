@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,9 @@ import com.thekozugroup.popcornstash.ui.components.rememberGlassTier
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import com.thekozugroup.popcornstash.ui.theme.PopcornMotion
 
+internal val LocalRailInset = staticCompositionLocalOf { 0.dp }
+internal val LocalShellGlassTier = staticCompositionLocalOf<GlassTier?> { null }
+
 /** What a tab's page needs from the shell. */
 data class TabPage(
     val tab: Tab,
@@ -76,10 +80,12 @@ data class TabPage(
      * padding inside the page that keeps them above the phone toolbar or beside the rail.
      */
     val snackbarPadding: PaddingValues = PaddingValues(0.dp),
+    val openSettings: (() -> Unit)? = null,
+    val closeSettings: (() -> Unit)? = null,
 )
 
 /**
- * The signed-in app: three tab pages and the floating toolbar over them
+ * The signed-in app: three main tabs, Settings, and the floating toolbar over them
  * (android/DESIGN.md, Navigation).
  *
  * - Phones use a horizontal toolbar at the bottom, including landscape. Windows at least
@@ -87,7 +93,7 @@ data class TabPage(
  * - Page transitions follow the toolbar axis; reduced motion uses crossfades.
  * - Each tab keeps its state and scroll position while another tab shows (one saveable
  *   state holder entry per tab).
- * - System Back on another tab returns to Home; on Home it leaves the app.
+ * - Back from Settings returns to the opening tab. Elsewhere Back returns to Home or leaves the app.
  * - The toolbar floats over the pages and leaves (towards the edge it lives on) while a page
  *   asks it to ([HideToolbarWhileShown]: the photo viewer) and while the keyboard is open. The
  *   player is its own activity, so the shell is not on screen while it plays.
@@ -110,9 +116,14 @@ fun AppShell(
     page: @Composable (TabPage) -> Unit,
 ) {
     var current by rememberSaveable { mutableStateOf(initialTab) }
+    var settingsReturn by rememberSaveable { mutableStateOf(Tab.Start) }
+    fun select(tab: Tab) {
+        if (tab == Tab.Settings && current != tab) settingsReturn = current
+        current = tab
+    }
     LaunchedEffect(openTab) {
         if (openTab != null) {
-            current = openTab
+            select(openTab)
             onOpenedTab()
         }
     }
@@ -134,16 +145,20 @@ fun AppShell(
         val vertical = navigationPlacement(maxWidth, maxHeight) == NavigationPlacement.Leading
         val clearance = (if (vertical) toolbar.contentGap else toolbar.thickness + toolbar.margin + toolbar.contentGap) + bottomInset
         val snackbarPadding = PaddingValues(
-            start = if (vertical) 0.dp else startInset + toolbar.margin,
+            start = startInset + if (vertical) toolbar.besideClearance else toolbar.margin,
             end = endInset + toolbar.margin,
             bottom = bottomInset + if (vertical) toolbar.margin else toolbar.thickness + toolbar.margin + toolbar.contentGap,
         )
         val backdrop = rememberGlassBackdrop(glassTier)
 
-        BackHandler(enabled = current != Tab.Start) { current = Tab.Start }
+        BackHandler(enabled = current != Tab.Start) { current = if (current == Tab.Settings) settingsReturn else Tab.Start }
 
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalToolbarRequests provides toolbarRequests) {
+            CompositionLocalProvider(
+                LocalToolbarRequests provides toolbarRequests,
+                LocalRailInset provides if (vertical && !toolbarRequests.hidden) startInset + toolbar.besideClearance else 0.dp,
+                LocalShellGlassTier provides glassTier,
+            ) {
                 AnimatedContent(
                     targetState = current,
                     transitionSpec = { tabTransition(initialState, targetState, reduceMotion, vertical, layoutDirection) },
@@ -154,11 +169,13 @@ fun AppShell(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(PaddingValues(start = if (vertical && !toolbarRequests.hidden) startInset + toolbar.besideClearance else 0.dp))
                                 .background(Popcorn.colors.page)
                                 .testTag("page ${tab.name}"),
                         ) {
-                            page(TabPage(tab, clearance, reselections.getValue(tab).intValue, snackbarPadding))
+                            page(TabPage(tab, clearance, reselections.getValue(tab).intValue, snackbarPadding,
+                                openSettings = if (tab != Tab.Settings) ({ select(Tab.Settings) }) else null,
+                                closeSettings = if (tab == Tab.Settings) ({ current = settingsReturn }) else null,
+                            ))
                         }
                     }
                 }

@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -57,46 +59,45 @@ class AdaptiveNavigationTest {
         val bar = compose.onNodeWithTag("toolbar").getUnclippedBoundsInRoot().rect()
         val root = compose.onRoot().getUnclippedBoundsInRoot().rect()
         assertEquals(tokens.thickness.value, bar.height, .5f)
-        val expectedWidth = tokens.compactTabWidth * Tab.entries.size + tokens.gap * (Tab.entries.size - 1) + tokens.padding * 2
+        val expectedWidth = tokens.length(Tab.dock.size)
         assertEquals(expectedWidth.value, bar.width, .5f)
         assertEquals(root.center.x, bar.center.x, .5f)
-        val items = Tab.entries.map { compose.onNodeWithTag("tab ${it.name}").getUnclippedBoundsInRoot().rect() }
+        val items = Tab.dock.map { compose.onNodeWithTag("tab ${it.name}").getUnclippedBoundsInRoot().rect() }
         assertEquals(items[0].top, items[1].top, .5f)
         assertEquals(items[1].top, items[2].top, .5f)
         assertEquals(items[1].left - items[0].left, items[2].left - items[1].left, .5f)
         assertTrue(if (rtl) items.first().left > items.last().left else items.first().left < items.last().left)
         items.forEach { assertTrue(it.width >= 48f && it.height >= 48f) }
-        compose.onNodeWithTag("toolbar").assert(SemanticsMatcher("one row of four tabs") {
+        compose.onNodeWithTag("toolbar").assert(SemanticsMatcher("one row of three tabs") {
             val info = it.config[SemanticsProperties.CollectionInfo]
-            info.rowCount == 1 && info.columnCount == Tab.entries.size
+            info.rowCount == 1 && info.columnCount == Tab.dock.size
         })
     }
 
     @Test fun phoneUsesEvenlySpacedBottomNavigation() { show(); assertBottom() }
 
-    @Test fun bottomNavigationKeepsIndicatorAlignedInRtl() {
+    @Test fun bottomNavigationSelectsTheTappedIconInRtl() {
         show(LayoutDirection.Rtl)
         assertBottom(rtl = true)
-        compose.onNodeWithTag("tab Settings").performClick().assertIsSelected()
-        val item = compose.onNodeWithTag("tab Settings").getUnclippedBoundsInRoot().rect()
-        val indicator = compose.onNodeWithTag("toolbar indicator", useUnmergedTree = true).getUnclippedBoundsInRoot().rect()
-        assertEquals(item.left, indicator.left, .5f)
+        compose.onNodeWithTag("tab Search").performClick().assertIsSelected()
+        compose.onAllNodesWithText("Downloads").assertCountEquals(0)
+        compose.onNodeWithTag("toolbar indicator").assertDoesNotExist()
     }
 
     @Test fun bottomPagesFollowTheTappedSideInRtl() {
         show(LayoutDirection.Rtl, reduceMotion = false)
         val origin = compose.onNodeWithTag("content Home").getUnclippedBoundsInRoot().rect()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("tab Settings").performClick()
+        compose.onNodeWithTag("tab Search").performClick()
         repeat(6) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
-        val entering = compose.onNodeWithTag("content Settings").getUnclippedBoundsInRoot().rect()
+        val entering = compose.onNodeWithTag("content Search").getUnclippedBoundsInRoot().rect()
         val leaving = compose.onNodeWithTag("content Home").getUnclippedBoundsInRoot().rect()
-        assertTrue("Settings enters from its square on the left", entering.left < origin.left - 1f)
+        assertTrue("Search enters from its square on the left", entering.left < origin.left - 1f)
         assertTrue("Home leaves to the right", leaving.left > origin.left + 1f)
         assertEquals(origin.top, entering.top, .5f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals(origin.left, compose.onNodeWithTag("content Settings").getUnclippedBoundsInRoot().rect().left, .5f)
+        assertEquals(origin.left, compose.onNodeWithTag("content Search").getUnclippedBoundsInRoot().rect().left, .5f)
     }
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
@@ -106,15 +107,15 @@ class AdaptiveNavigationTest {
     fun tabletSplitScreenUsesBottomNavigation() { show(); assertBottom() }
 
     @Test @Config(qualifiers = "w673dp-h841dp-xxhdpi")
-    fun unfoldedDisplayUsesCenteredLeftRailAndReservesContentSpace() {
+    fun unfoldedDisplayFloatsCenteredRailOverThePage() {
         show()
         val bar = compose.onNodeWithTag("toolbar").getUnclippedBoundsInRoot().rect()
         val content = compose.onNodeWithTag("content Home").getUnclippedBoundsInRoot().rect()
         assertEquals(tokens.thickness.value, bar.width, .5f)
-        assertEquals(tokens.length(Tab.entries.size).value, bar.height, .5f)
+        assertEquals(tokens.length(Tab.dock.size).value, bar.height, .5f)
         assertEquals(tokens.margin.value, bar.left, .5f)
         assertEquals(compose.onRoot().getUnclippedBoundsInRoot().rect().center.y, bar.center.y, .5f)
-        assertTrue(content.left >= bar.right + tokens.margin.value)
+        assertTrue(content.left < bar.left && content.right > bar.right)
     }
 
     @Test @Config(qualifiers = "w1000dp-h1200dp-xxhdpi")
@@ -130,11 +131,11 @@ class AdaptiveNavigationTest {
                 }
             }
         }
-        compose.onNodeWithTag("tab Settings").performClick()
-        compose.onNodeWithText("Settings: 0").performClick()
+        compose.onNodeWithTag("tab Search").performClick()
+        compose.onNodeWithText("Search: 0").performClick()
         compose.runOnIdle { compact.value = true }
-        compose.onNodeWithTag("tab Settings").assertIsSelected()
-        compose.onNodeWithText("Settings: 1").assertExists()
+        compose.onNodeWithTag("tab Search").assertIsSelected()
+        compose.onNodeWithText("Search: 1").assertExists()
         assertEquals(tokens.thickness.value, compose.onNodeWithTag("toolbar").getUnclippedBoundsInRoot().rect().height, .5f)
     }
 

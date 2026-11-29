@@ -39,6 +39,7 @@ import com.thekozugroup.popcornstash.share.UploadBatchProgress
 import com.thekozugroup.popcornstash.ui.components.ConnectionLostRow
 import com.thekozugroup.popcornstash.ui.components.EmptyState
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
+import com.thekozugroup.popcornstash.ui.components.PageWithTopBar
 import com.thekozugroup.popcornstash.ui.components.PageTopBar
 import com.thekozugroup.popcornstash.ui.components.PopcornMenuItem
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
@@ -191,8 +192,8 @@ fun DownloadsPage(
     val locked = state.acceptAll?.running == true || state.imports.any { it.busy != null } || state.ignored.any { it.busy != null }
 
     Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            PageTopBar(title = "Downloads", scrolled = listState.canScrollBackward) {
+        PageWithTopBar(header = {
+            PageTopBar(title = "Downloads", scrolled = listState.canScrollBackward, onSettings = page.openSettings) {
                 if (state.isOwner) actions.onManageInbox?.let { TopBarAction(PopcornIcons.ReadyToImport, "Manage Inbox", it) }
                 if (state.inProgress.isNotEmpty() || state.finished.isNotEmpty() || state.uploads.isNotEmpty()) {
                     Box {
@@ -208,6 +209,7 @@ fun DownloadsPage(
                 }
                 TopBarAction(PopcornIcons.Add, "Add a link", actions.onOpenAdd)
             }
+        }) { top ->
             val pullState = rememberPullToRefreshState()
             PullToRefreshBox(
                 isRefreshing = pulling,
@@ -235,7 +237,7 @@ fun DownloadsPage(
             ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(bottom = page.bottomClearance),
+                    contentPadding = PaddingValues(top = top, bottom = page.bottomClearance),
                     modifier = Modifier.fillMaxSize().testTag("list ${page.tab.name}"),
                 ) {
                     items(list, key = { it.key }, contentType = { it::class }) { entry ->
