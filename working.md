@@ -1,3 +1,7 @@
+## Paper and charcoal UI refinement
+
+The owner narrowed the overhaul to a subtle reskin. The web app keeps its original navigation geometry and folds in Truffle's quieter paper/charcoal contrast and Covalent's open groups. Android uses the same neutral and lavender tones. Drop decorative frames on media and around Settings, Downloads and Home updates. Preserve field and focus outlines, labels, the floating navigation and Kozu backdrop materials. A short confirmation check appears after the server acknowledges an add or settings save. Reduced motion keeps the check static.
+
 ## Navigation and Kozu frost correction, 2026-11-29
 
 The owner requested icon-only navigation, Settings in a circular top-bar button, the existing top-bar layout and visible backdrop blur. Verify the dock, leading rail and header actions against real scrolling detail in synthetic fixtures, including the opaque accessibility fallbacks. The web drawer and desktop library directory retain named library links. The work changes the clients only.

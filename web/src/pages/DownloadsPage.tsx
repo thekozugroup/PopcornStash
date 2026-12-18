@@ -8,6 +8,7 @@
  * download's files went). Files dropped anywhere in the app arrive here as
  * `location.state.droppedFiles` and start uploading straight away.
  */
+import {SuccessMessage} from '../components/SuccessMessage';
 import * as stylex from '@stylexjs/stylex';
 import {colorVars} from '@astryxdesign/core/theme/tokens.stylex';
 import {AlertDialog} from '@astryxdesign/core/AlertDialog';
@@ -80,11 +81,7 @@ const styles = stylex.create({
   },
   groupHeading: {paddingBlock: 8, paddingInline: 16, overflowWrap: 'anywhere'},
   panel: {
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
     overflow: 'clip',
   },
   quiet: {
@@ -329,7 +326,7 @@ export default function DownloadsPage() {
         onSaved={(message, updated) => {
           if (updated) upsert(updated);
           else data.reload();
-          showToast({body: message});
+          showToast({body: <SuccessMessage>{message}</SuccessMessage>});
         }}
       />}
       <AddPanel
@@ -343,7 +340,7 @@ export default function DownloadsPage() {
         onAdded={download => {
           upsert(download);
           if (download.kind === 'torrent') setFilesTargetId(download.id);
-          showToast({body: `Added ${download.name}.`});
+          showToast({body: <SuccessMessage>Added {download.name}.</SuccessMessage>});
         }}
         onPickFiles={handleFiles}
         onPickTorrents={files => void addTorrents(files)}

@@ -169,7 +169,7 @@ private fun ToolbarSquare(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                LucideIcon(tab.glyph, contentDescription = null, tint = if (selected) colors.accent else colors.navigationInk, size = tokens.icon)
+                LucideIcon(tab.glyph, contentDescription = null, tint = if (selected) colors.link else colors.navigationInk, size = tokens.icon)
             }
             if (badge > 0) {
                 // On the top-left corner, the side away from the screen edge, in every layout direction.

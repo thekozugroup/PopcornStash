@@ -85,14 +85,14 @@
       /* Media controls always use light ink. Prepare bright frames before
          compositing the kit's dark toolbar and overlay tints. */
       --picture-frost: blur(var(--kozu-control-blur)) brightness(.62);
-      background-color: rgb(20 26 35 / 44%);
+      background-color: rgb(22 21 23 / 44%);
       -webkit-backdrop-filter: var(--picture-frost);
       backdrop-filter: var(--picture-frost);
     }
 
     [data-player-controls] [data-kozu-player-overlay] {
       --picture-frost: blur(var(--kozu-overlay-blur)) brightness(.62);
-      background-color: rgb(20 26 35 / 60%);
+      background-color: rgb(22 21 23 / 60%);
     }
   }
 }

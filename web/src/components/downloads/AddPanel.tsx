@@ -29,11 +29,8 @@ const styles = stylex.create({
     gap: 20,
     paddingBlock: {default: 24, '@media (max-width: 559px)': 18},
     paddingInline: {default: 28, '@media (max-width: 559px)': 16},
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
+    backgroundColor: 'var(--kozu-subtle)',
     marginBottom: 40,
   },
   form: {
@@ -163,12 +160,9 @@ export function AddPanel({
   } else {
     // Never promise magnets on a server where torrents are off.
     feedback = {
-      // Without a VPN the line below already says where torrents go.
       text: torrentsOff(vpnStatus)
         ? 'Web links download right away. Magnet links cannot start while torrents are off.'
-        : noVpn
-          ? 'Web links and magnet links both work.'
-          : 'Web links and magnet links both work. Torrents only ever run through the VPN.',
+        : '',
       icon: Link2,
       isError: false,
     };
@@ -242,7 +236,7 @@ export function AddPanel({
           <Button type="submit" variant="primary" label={check.status === 'ok' && isTorrentLink(check.link) ? 'Review torrent' : 'Add'} isLoading={isBusy} width="100%" />
         </div>
         {/* Only problems are announced; the description changes on every keystroke. */}
-        <p
+        {feedback.text ? <p
           key={showError ? 'error' : 'hint'}
           role={showError ? 'alert' : undefined}
           {...stylex.props(styles.feedback, showError && styles.feedbackError)}>
@@ -250,7 +244,7 @@ export function AddPanel({
             <FeedbackIcon size={15} strokeWidth={2} />
           </span>
           <span>{feedback.text}</span>
-        </p>
+        </p> : null}
       </form>
 
       <div {...stylex.props(styles.others)}>

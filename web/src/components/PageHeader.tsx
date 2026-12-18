@@ -17,9 +17,16 @@ const styles = stylex.create({
     justifyContent: 'space-between',
     columnGap: 24,
     rowGap: 16,
-    marginBottom: 32,
+    marginBottom: {default: 34, '@media (max-width: 799px)': 28},
   },
-  title: {minHeight: 48, display: 'flex', alignItems: 'center'},
+  title: {
+    minHeight: 48,
+    display: 'flex',
+    alignItems: 'center',
+    fontSize: {default: 'clamp(2rem, 3vw, 2.375rem)', '@media (max-width: 799px)': '2rem'},
+    letterSpacing: '-0.038em',
+    overflowWrap: 'anywhere',
+  },
   copy: {
     display: 'flex',
     flexDirection: 'column',
@@ -75,7 +82,7 @@ export function PageHeader({title, subtitle, actions, documentTitle, children, i
   return (
     <div {...stylex.props(styles.header)}>
       <div {...stylex.props(styles.copy, keepActionsInline && styles.compactCopy)}>
-        <Heading level={1} textWrap="balance" xstyle={styles.title}>
+        <Heading level={1} textWrap="pretty" xstyle={styles.title}>
           {title}
         </Heading>
         {subtitle ? (

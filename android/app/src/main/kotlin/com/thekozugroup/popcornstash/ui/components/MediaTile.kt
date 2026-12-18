@@ -1,7 +1,6 @@
 package com.thekozugroup.popcornstash.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -65,8 +64,7 @@ fun MediaPicture(
         modifier
             .aspectRatio(shape.ratio)
             .clip(corners)
-            .background(colors.subtle)
-            .border(1.dp, colors.mediaHairline, corners),
+            .background(colors.subtle),
     ) {
         StashImage(
             url = url,

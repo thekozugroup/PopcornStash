@@ -8,13 +8,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 object PopcornCorners {
-    val panel = 28.dp
+    val panel = 20.dp
     val menuInset = 8.dp
     val menuItem get() = panel - menuInset
 }
 
 /**
- * Kozu controls, panels and sheets use 24, 28 and 32dp. Compact media and tags
+ * Kozu controls, panels and sheets use 24, 20 and 32dp. Compact media and tags
  * use smaller radii so thumbnails and metadata keep their shape.
  */
 @Immutable
@@ -35,6 +35,6 @@ fun popcornMaterialShapes(): Shapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(24.dp),
     medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(28.dp),
+    large = RoundedCornerShape(PopcornCorners.panel),
     extraLarge = RoundedCornerShape(32.dp),
 )

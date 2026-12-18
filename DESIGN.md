@@ -2,24 +2,24 @@
 name: PopcornStash
 description: A quiet, private family library where the media itself provides the colour.
 colors:
-  accent: "#3A50A7"
-  accent-dark: "#ABC1FF"
+  accent: "#2B282D"
+  accent-dark: "#FAF9F8"
   on-accent: "#FFFFFF"
-  on-accent-dark: "#141A23"
-  canvas: "#FCFCFC"
-  canvas-dark: "#141A23"
+  on-accent-dark: "#161517"
+  canvas: "#FAF9F8"
+  canvas-dark: "#161517"
   surface: "#FFFFFF"
-  surface-dark: "#202732"
-  subtle: "#F0F2F5"
-  subtle-dark: "#303946"
-  ink: "#141A23"
-  ink-dark: "#FCFCFC"
-  secondary: "#5E6879"
-  secondary-dark: "#C3CAD4"
-  tint: "#E9EFFF"
-  tint-dark: "#1D2A57"
-  focus: "#8E51C4"
-  focus-dark: "#EFBF37"
+  surface-dark: "#201E22"
+  subtle: "#F1EFED"
+  subtle-dark: "#2B282D"
+  ink: "#161517"
+  ink-dark: "#FAF9F8"
+  secondary: "#59555A"
+  secondary-dark: "#C7C3C2"
+  tint: "#EEE8F5"
+  tint-dark: "#362941"
+  focus: "#614682"
+  focus-dark: "#D7BFF1"
 typography:
   headline:
     fontFamily: 'Helvetica Neue, Inter, sans-serif'
@@ -28,7 +28,7 @@ typography:
     lineHeight: 1.1875
   body:
     fontFamily: 'Inter, sans-serif'
-    fontSize: "17px"
+    fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.4118
   action:
@@ -43,9 +43,9 @@ typography:
     lineHeight: 1.3333
 rounded:
   control: "24px"
-  panel: "28px"
+  panel: "20px"
   dialog: "32px"
-  media: "10px"
+  media: "12px"
   tag: "24px"
   progress: "4px"
 spacing:
@@ -108,27 +108,27 @@ components:
 
 A private shelf for a family's videos and photos. Neutral surfaces step back so posters, frames and photos carry the colour. Every incoming file has a visible, honest path: in progress, completed, sorted. The interface earns trust by saying exactly where things are and whether torrent traffic is protected, once and in plain words.
 
-PopcornStash applies the Kozu Universal UI Kit to a private media library. The web theme maps Kozu tokens onto Astryx (`web/src/themes/popcorn`, rebuilt with `npm --prefix web run theme:build`). Android uses native components and an adaptive shell (`android/DESIGN.md`). Keep library content and bulk workflows familiar.
+PopcornStash takes its tonal grouping from the local Covalent console and the quiet paper, charcoal controls and large artwork of Truffle. Kozu supplies the glass material. The web theme maps Kozu tokens onto Astryx (`web/src/themes/popcorn`, rebuilt with `npm --prefix web run theme:build`). Android uses native components and an adaptive shell (`android/DESIGN.md`). Keep library content and bulk workflows familiar.
 
 ## Colors
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Canvas | `#FCFCFC` | `#141A23` |
-| Surface | `#FFFFFF` | `#202732` |
-| Subtle fill | `#F0F2F5` | `#303946` |
-| Main ink | `#141A23` | `#FCFCFC` |
-| Secondary ink | `#5E6879` | `#C3CAD4` |
-| Primary action | `#3A50A7` | `#ABC1FF` |
-| On action | `#FFFFFF` | `#141A23` |
-| Selection tint | `#E9EFFF` | `#1D2A57` |
-| Focus ring | `#8E51C4` | `#EFBF37` |
+| Canvas | `#FAF9F8` | `#161517` |
+| Surface | `#FFFFFF` | `#201E22` |
+| Subtle fill | `#F1EFED` | `#2B282D` |
+| Main ink | `#161517` | `#FAF9F8` |
+| Secondary ink | `#59555A` | `#C7C3C2` |
+| Primary action | `#2B282D` | `#FAF9F8` |
+| On action | `#FFFFFF` | `#161517` |
+| Selection tint | `#EEE8F5` | `#362941` |
+| Focus ring | `#614682` | `#D7BFF1` |
 
-The action hue marks primary actions and progress. Selection also has an independent marker, icon or selected state. Give every VPN or download status a word label. Keep the stage black in both themes. The source of truth for state contrast is `web/src/themes/popcorn/contrast.test.ts`. The companion Chrome extension retains its own tokens.
+Primary buttons use charcoal on light surfaces and paper on dark surfaces. Lavender identifies selected destinations, focus and watched progress. Give every VPN or download status a word label. Keep the stage black in both themes. The source of truth for state contrast is `web/src/themes/popcorn/contrast.test.ts`. The companion Chrome extension retains its own tokens.
 
 ## Typography
 
-Use Inter for body copy, controls and metadata, with a local font file and system fallback. On the web, the page heading uses Helvetica Neue where available with Inter as fallback. Use 32px/38px for headline, 17px/24px for body, 14px/20px for labels and controls, and 12px for compact captions. Keep tabular figures for status and file sizes. Use a UI monospace face only for literal codes and commands.
+Use Inter for body copy, controls and metadata, with a local font file and system fallback. On the web, the page heading uses Helvetica Neue where available with Inter as fallback. Use a 32–38px page title, 16px/25px for body, 14px/20px for labels and controls, and 12px for compact captions. Keep tabular figures for status and file sizes. Use a UI monospace face only for literal codes and commands.
 
 **File names** ("Saltwater.Choir.2022.1080p.WEB.webm") in Downloads and the Inbox wrap after their dots, underscores and hyphens, never mid-word; only a long run without separators breaks where it must. **Web addresses and paths** wrap after their slashes, dots, hyphens and other separators, never inside "https://" and never with a line that starts with a separator ("…/live-at-" then "the-pier", not "…live-at-the" then "-pier"); one inside a sentence ("enter this address: http://stash.local:8788") moves to the next line whole and breaks only when it is longer than a line. **Short facts stay whole:** a date ("Oct 14, 2026") never splits inside a sentence, and a folder's name in a list ("Grandma's Slides/") is shown whole: a short one keeps its line, and one too long for the row wraps at its spaces and separators instead of ending in an ellipsis, because a phone shows no tooltip. On phones a folder row's icon sits at the top, beside the name and its counts, with "Make a library" under them.
 
@@ -142,7 +142,7 @@ Use Inter for body copy, controls and metadata, with a local font file and syste
 
 **Shell.** Desktop uses a sticky 228px sidebar with the brand, Home, Search, libraries in the owner's order, Other files, Inbox and Downloads. The circular Settings button sits beside the brand in the navigation header. The foot holds VPN and account status. Only the middle scrolls when the libraries need more space. The main column is at most 1320px with a `clamp(24px, 5vw, 64px)` gutter. Under 800px use a compact top bar with the full navigation drawer and a floating bottom dock for Home, Search, up to two visible libraries and Downloads. The dock uses icon-only links. Settings and the menu remain circular controls at the trailing edge of the top bar. Reserve space under the last page element for the dock and safe area.
 
-**Page header.** One h1, at most one sentence under it, then 32px to the content. Trailing actions are rare (Inbox's "Accept all suggestions"); when the action is the page's only way forward ("Go to Home" on a not-found page) it sits under the sentence.
+**Page header.** One h1, at most one sentence under it, then 28–34px to the content. Trailing actions are rare (Inbox's "Accept all suggestions"); when the action is the page's only way forward ("Go to Home" on a not-found page) it sits under the sentence.
 
 **Settings.** The Settings h1, then a tab strip (one tab per section), then the section's one-sentence lead. Under 640px an owner's six tabs would scroll sideways and hide Libraries and System, so they become one full-width section picker (Astryx Selector) that lists every section; a member's two tabs fit and stay tabs. Every section keeps its own address (`/settings/vpn`). Each section keeps its h2 for the document outline but hides it, because the selected tab already shows the name. Sections are groups: on screens 1100px and wider, a 200-260px intro column (h3, one or two sentences, and the group's action, such as "Invite someone", "Add a passkey" or "Create a token") beside the controls, with 48px between the columns. Groups are separated by a thin top rule and 32px of padding; wide tables (the audit log) stack the intro above.
 
@@ -154,11 +154,13 @@ Use Inter for body copy, controls and metadata, with a local font file and syste
 
 ## Elevation & Depth
 
-Keep workspace panels, media browsing and long lists opaque. Use a fine divider or whitespace between groups. Floating web navigation and player chrome sample the scrolling content or picture behind them with 28px backdrop blur. Use the Kozu control fill for the header circles (42% light, 34% dark) and toolbar fill for the dock (52% light, 44% dark). Compact menus use 40px blur with the overlay fill (70% light, 60% dark). Compress backdrop contrast before compositing the tint to keep foreground icons legible. Give floating controls a fine edge over flat backgrounds. Fall back to opaque surfaces when backdrop blur is unsupported or reduced transparency is requested. Native behavior and fallbacks are documented in `android/DESIGN.md`.
+Keep reading surfaces opaque. Group rows with spacing, flat fills and the occasional divider. Keep outlines on input fields and keyboard focus. Use a fine divider or whitespace between groups. Floating web navigation and player chrome sample the scrolling content or picture behind them with 28px backdrop blur. Use the Kozu control fill for the header circles (42% light, 34% dark) and toolbar fill for the dock (52% light, 44% dark). Compact menus use 40px blur with the overlay fill (70% light, 60% dark). Compress backdrop contrast before compositing the tint to keep foreground icons legible. Give floating controls a fine edge over flat backgrounds. Fall back to opaque surfaces when backdrop blur is unsupported or reduced transparency is requested. Native behavior and fallbacks are documented in `android/DESIGN.md`.
+
+Use immediate pressed or loading feedback during an action. A short check draw and pulse confirms selected actions after the server accepts them. Reduced motion shows the completed check immediately. Shelf scrolling retains native input behavior.
 
 ## Shapes
 
-Use the Kozu 4px spacing grid, with 8px between related controls. Use 24px control, 28px container and 32px dialog radii as the default. Small status marks and thin progress tracks use tighter geometry. Maintain a quiet radius on media so the imagery still defines the tile. Keep touch targets at least 48px, even when a checkbox or icon is drawn smaller.
+Use the Kozu 4px spacing grid, with 8px between related controls. Use 24px control, 20px container and 32px dialog radii as the default. Small status marks and thin progress tracks use tighter geometry. Maintain a quiet radius on media so the imagery still defines the tile. Keep touch targets at least 48px, even when a checkbox or icon is drawn smaller.
 
 ## Components
 
@@ -170,7 +172,7 @@ Use one primary action per task. Put a field label above its control, supporting
 - **Sidebar rows:** 48px tall with 24px corners; an 18px Lucide line icon at stroke 1.5, then 8px, then the 14px medium label, the icon centred on the label's line. Icon and label share the secondary ink at rest and primary ink on the selection tint. The current destination is the place the page belongs to: its address or anything under it (a show's page is inside its library), and on an item's page (`/item/:id`) the item's library, Other files, or Inbox for a file waiting there; an item outside all of them (a folder that is not a library, the trash) marks nothing. Use each destination’s existing icon in all states. The Inbox count stays a neutral badge at the trailing edge.
 - **One icon per destination, everywhere:** fixed places keep fixed glyphs: Home `house`, Other files `file-text`, Inbox `inbox`, Downloads `arrow-down-to-line` (as on Home's downloads notice), Settings `settings`. Each library shows the icon its owner chose from the curated list (docs/architecture.md, Libraries; the four starting libraries use Movies `film`, Shows `tv`, Home Videos `clapperboard`, Photos `image`), and that same glyph is its empty-state icon and the placeholder on its picture-less tiles. The fixed glyphs are not in the list, so no library can look like Home or Inbox, and neither is `folder`, which belongs to folders that are not a library. Fixed places are defined once (`web/src/app/navigation.ts`) and library icons map through one table of names to lucide-react components, so the sidebar, the phone menu, the quick links, Home and the Android app never disagree. A name the web does not know draws `folder`.
 - **Library names in navigation:** one line; a long name ends in an ellipsis and keeps its full text in a tooltip and as the link's name. Names are the owner's words, shown as typed (no case change).
-- **Phone:** the drawer lists the named destinations. The floating dock centers a 22px glyph in each 48px circular target. The active glyph uses the action color over a filled selection. Keep accessible names, hover titles and an inset keyboard focus ring.
+- **Phone:** the drawer lists the named destinations. The floating dock centers a 22px glyph in each 48px circular target. The active glyph uses lavender over a filled selection. Keep accessible names, hover titles and an inset keyboard focus ring.
 - **Settings:** the gear in the navigation header opens Settings. In the compact header it sits beside the menu button. The opened menu also lists Settings by name.
 
 ### Disclosure rows
@@ -184,8 +186,8 @@ A Collapsible trigger ("Use a WireGuard or OpenVPN file instead") is a 48px row 
 The VPN page opens with a panel: a status dot and a title in words ("Protected · NordVPN · Netherlands", "Torrents are off on this server"; a list of names wraps between its parts, each dot staying with the part it introduces and dropping away at the start of a line), one detail sentence only when it adds a reason or says what still works, an explanation of what the tunnel covers, Reconnect and Remove, and the connection facts (public address, server, protocol for NordVPN, connected since, kill switch, and the provider only while the status line does not already name it). With STASH_ALLOW_NO_VPN the title is "No VPN: torrents use this network" with the reason (naming an unused saved VPN), without the tunnel explanation or Reconnect; facts are only the public address and the kill switch; the setup group says "Not used while torrents skip the VPN." and how to turn the VPN back on (recreate the container, never "restart": a restart keeps the old environment), and the Web downloads choice is greyed out under "There is no VPN on this server, so they use this network." The page names the variable twice: once as the reason, once in the way back. On Downloads and the share page the tag "No VPN: torrents use this network" is followed only by the reason ("STASH_ALLOW_NO_VPN is on. Your router must protect the traffic."; for members "The server is set up this way.").
 
 ### Media tile
-- **Character:** the picture is the tile. Thumbnail at its shape's ratio with a 10px radius and the inner hairline, then the title (two lines, then truncated) and one metadata line ("2014 · 1 min", "Jun 13, 2024 · 12 s", "PDF · 592 B").
-- **States:** a 4px action-colour hairline on an opaque Stage Black track along the image's bottom edge shows partial watch progress; hover tints the image; keyboard focus rings the whole tile. Files without a picture show a 22px icon on Zinc Subtle: the library's icon in a library, the file type's (music, document) in Other files.
+- **Character:** the picture is the tile. Thumbnail at its shape's ratio with a 12px radius, then the title (two lines, then truncated) and one metadata line ("2014 · 1 min", "Jun 13, 2024 · 12 s", "PDF · 592 B").
+- **States:** a 4px lavender bar on an opaque Stage Black track along the image's bottom edge shows partial watch progress; hover tints the image; keyboard focus rings the whole tile. Files without a picture show a 22px icon on Zinc Subtle: the library's icon in a library, the file type's (music, document) in Other files.
 
 ### Episode rows
 A 176px 16:9 frame, then the episode's name, then its state ("Watched", "Up next · 5 min left", or its runtime). Inside its show an untitled episode is "Episode 3"; the code ("S01E03") appears only above a real episode title. The show's Resume or Play button names the code, and the line under it names the episode.
@@ -229,7 +231,7 @@ Settings, Libraries (`/settings/libraries`) replaces the old Library tab. Its gr
 6. **Delete library** (editing only), last and apart: "Takes Kids out of the app. Its files stay in Kids/ and only owners will see them." and a destructive secondary "Delete library", confirmed in an AlertDialog titled "Delete Kids?" with the same sentence, "Delete library" and "Cancel".
 
 ### Icon picker
-An Astryx ToggleButtonGroup (`type="single"`) of icon-only ToggleButtons, one per name in the curated list, in the server's order (screen, photos, people and home, places, pastimes, general). Each button is a 44px square with the 20px Lucide glyph at stroke 1.5, 8px corners and 4px between buttons, wrapping in rows (8 per row in the 400px form column on desktop, as many as fit on phones). At rest the glyph is Zinc Muted; hover takes the quiet fill; the chosen icon sits on the selected navigation fill with a Zinc Ink glyph and a 1px Zinc Ink inner ring, so it reads as chosen without blue (The One Accent Rule); focus keeps the 2px Action Blue ring. Every button's label is the icon's plain name in sentence case ("Party popper", "Paw print"), the same name on the web and Android (docs/architecture.md, Icons), shown as its tooltip and read by screen readers; arrow keys move between buttons, and Space or Enter chooses. A new library starts on `film` for videos and `image` for photos until the owner picks.
+An Astryx ToggleButtonGroup (`type="single"`) of icon-only ToggleButtons, one per name in the curated list, in the server's order (screen, photos, people and home, places, pastimes, general). Each button is a 44px square with the 20px Lucide glyph at stroke 1.5, 8px corners and 4px between buttons, wrapping in rows (8 per row in the 400px form column on desktop, as many as fit on phones). At rest the glyph is Zinc Muted; hover takes the quiet fill; the chosen icon sits on the selected navigation fill with a Zinc Ink glyph and a 1px Zinc Ink inner ring, so it reads as chosen without blue (The One Accent Rule); focus keeps the 2px lavender ring. Every button's label is the icon's plain name in sentence case ("Party popper", "Paw print"), the same name on the web and Android (docs/architecture.md, Icons), shown as its tooltip and read by screen readers; arrow keys move between buttons, and Space or Enter chooses. A new library starts on `film` for videos and `image` for photos until the owner picks.
 
 ### Choosing a library in Inbox
 Each Inbox row's destination is a Selector labelled "Library" (the label read by screen readers; the row's file name and reason already frame it) that lists, with their icons, only the libraries the person can see that fit the file, then Other files after a divider; the suggestion is preselected, and the Selector is the row's one statement of where the file goes. It leads the row's action line, 280px wide (the full width on phones), followed by Accept, Edit and Ignore. With one place to go (a document can only go to Other files) the Selector is read-only. When the chosen library is a series and the file has no show or episode number yet, Accept reads "Add details" and opens the Edit form instead of failing. When someone else added the file and the person sees it only because a library they see takes that kind, the Selector lists that one library and nothing else: sending it anywhere else is for the person who added it and the owners. The API does not say who added a file, so for members any row whose suggestion names a library is treated this way (docs/architecture.md section 10). The Edit form (title, year, show, season, episode) keeps the same Selector and its live preview is the one place that says it in words ("Will move to Kids"). Accept sends the library the row shows, never a later guess.

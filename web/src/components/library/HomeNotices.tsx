@@ -14,12 +14,8 @@ const styles = stylex.create({
     listStyle: 'none',
     margin: 0,
     padding: 0,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
-    borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
     overflow: 'hidden',
+    borderRadius: 'var(--radius-container)',
   },
   item: {
     borderTopWidth: {default: 1, ':first-child': 0},
@@ -31,15 +27,15 @@ const styles = stylex.create({
     gridTemplateColumns: '20px minmax(0, 1fr) auto',
     alignItems: 'center',
     columnGap: 14,
-    minHeight: 56,
+    minHeight: 48,
     paddingBlock: 10,
-    paddingInline: 18,
+    paddingInline: 8,
     color: colorVars['--color-text-primary'],
     textDecoration: 'none',
     backgroundColor: {default: 'transparent', ':hover': colorVars['--color-overlay-hover']},
     outlineStyle: {default: 'none', ':focus-visible': 'solid'},
     outlineWidth: 2,
-    outlineColor: colorVars['--color-accent'],
+    outlineColor: 'var(--kozu-focus)',
     outlineOffset: -2,
     borderRadius: 'inherit',
   },
@@ -80,7 +76,7 @@ interface Notice {
   href: string;
   icon: LucideIcon;
   lead: string;
-  rest: string;
+  rest?: string;
   action: string;
 }
 
@@ -102,7 +98,6 @@ export function HomeNotices({needsReview, downloadsInProgress}: {needsReview: nu
       href: '/downloads',
       icon: ArrowDownToLine,
       lead: `${formatCount(downloadsInProgress, 'download')} in progress.`,
-      rest: 'New files appear here when they finish.',
       action: 'Open Downloads',
     });
   }
@@ -120,7 +115,7 @@ export function HomeNotices({needsReview, downloadsInProgress}: {needsReview: nu
               </span>
               <span {...stylex.props(styles.text)}>
                 <span {...stylex.props(styles.strong)}>{notice.lead}</span>
-                <span {...stylex.props(styles.muted)}>{notice.rest}</span>
+                {notice.rest ? <span {...stylex.props(styles.muted)}>{notice.rest}</span> : null}
               </span>
               <span {...stylex.props(styles.action)}>
                 <span {...stylex.props(styles.actionLabel)}>{notice.action}</span>

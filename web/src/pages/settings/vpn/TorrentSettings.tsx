@@ -4,6 +4,7 @@
  * Saved together with one partial settings update; invalid values are
  * explained next to the field.
  */
+import {SuccessMessage} from '../../../components/SuccessMessage';
 import * as stylex from '@stylexjs/stylex';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
@@ -151,7 +152,7 @@ export function TorrentSettings({isPrimary, isNoVpn = false}: TorrentSettingsPro
           up_limit_kbps: draft.up_limit_kbps ?? undefined,
         },
       });
-      showToast({body: 'Torrent settings saved.'});
+      showToast({body: <SuccessMessage>Torrent settings saved.</SuccessMessage>});
     } catch (cause) {
       showToast({type: 'error', body: errorMessage(cause, 'The settings were not saved. Try again.')});
     } finally {

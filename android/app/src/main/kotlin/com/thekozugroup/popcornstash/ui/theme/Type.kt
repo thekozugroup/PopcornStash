@@ -36,9 +36,9 @@ private val Inter = FontFamily(
 val DefaultPopcornType = PopcornType(
     headline = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
         letterSpacing = (-0.025).em,
     ),
     title = TextStyle(
@@ -51,7 +51,7 @@ val DefaultPopcornType = PopcornType(
     section = TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
+        fontSize = 18.sp,
         lineHeight = 24.sp,
     ),
     body = TextStyle(

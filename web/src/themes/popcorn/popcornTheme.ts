@@ -1,5 +1,5 @@
 /**
- * Kozu Universal UI Kit roles mapped onto Astryx. The neutral theme supplies
+ * Popcorn’s neutral surfaces and Kozu glass mapped onto Astryx. The neutral theme supplies
  * component behavior and the tokens Popcorn does not override.
  *
  * Regenerate the artifacts with npm --prefix web run theme:build after editing.
@@ -10,32 +10,22 @@ import {popcornIconRegistry} from './icons';
 
 const white = '#FFFFFF';
 const graphite = {
-  50: '#FCFCFC',
-  100: '#F0F2F5',
-  200: '#DFE3E9',
-  300: '#C3CAD4',
-  400: '#A0A9B7',
-  500: '#7D8899',
-  600: '#5E6879',
-  700: '#45505F',
-  800: '#303946',
-  900: '#202732',
-  950: '#141A23',
+  50: '#FAF9F8',
+  100: '#F1EFED',
+  200: '#E6E2DF',
+  300: '#C7C3C2',
+  400: '#A5A0A2',
+  500: '#777278',
+  600: '#59555A',
+  700: '#49454A',
+  800: '#2B282D',
+  900: '#201E22',
+  950: '#161517',
 } as const;
-const blue = {
-  100: '#E9EFFF',
-  300: '#ABC1FF',
-  400: '#93AEFE',
-  500: '#6889FE',
-  700: '#3A50A7',
-  800: '#2A3B7C',
-  900: '#1D2A57',
-} as const;
+const lavender = {100: '#EEE8F5', 300: '#D7BFF1', 700: '#614682', 900: '#362941'} as const;
 const orange = {100: '#FFEBE2', 300: '#FFB08C', 700: '#8C3F15', 950: '#2B160B'} as const;
 const green = {100: '#E0F7DF', 300: '#A7D5A4', 700: '#31672F', 950: '#10210F'} as const;
 const rose = {100: '#FFE9EB', 300: '#FEABB5', 700: '#933145', 950: '#301016'} as const;
-const violet = {600: '#8E51C4'} as const;
-const gold = {300: '#EFBF37'} as const;
 
 /** CSS hex colors use a trailing byte for alpha. */
 const alpha = (hex: string, opacity: number) =>
@@ -55,25 +45,26 @@ const localTokens: Record<string, TokenValue> = {
   '--kozu-subtle': [graphite[100], graphite[800]],
   '--kozu-ink': [graphite[950], graphite[50]],
   '--kozu-secondary': [graphite[600], graphite[300]],
-  '--kozu-action': [blue[700], blue[300]],
+  '--kozu-action': [graphite[800], graphite[50]],
   '--kozu-on-action': [white, graphite[950]],
-  '--kozu-tint': [blue[100], blue[900]],
-  '--kozu-focus': [violet[600], gold[300]],
+  '--kozu-tint': [lavender[100], lavender[900]],
+  '--kozu-focus': [lavender[700], lavender[300]],
+  '--popcorn-selection-ink': [lavender[700], lavender[300]],
   '--kozu-field-edge': graphite[500],
   '--kozu-attention': [orange[700], orange[300]],
   '--kozu-recovery': [green[700], green[300]],
-  '--kozu-information': 'var(--kozu-action)',
+  '--kozu-information': 'var(--popcorn-selection-ink)',
   '--kozu-error': [rose[700], rose[300]],
 
   // Material fills only. Each surface supplies its blur and enables glass
   // when the background has been checked or prepared for text contrast.
-  '--kozu-control-glass': ['rgb(255 255 255 / 42%)', 'rgb(20 26 35 / 34%)'],
-  '--kozu-toolbar-glass': ['rgb(255 255 255 / 52%)', 'rgb(20 26 35 / 44%)'],
-  '--kozu-overlay-glass': ['rgb(255 255 255 / 70%)', 'rgb(20 26 35 / 60%)'],
+  '--kozu-control-glass': ['rgb(255 255 255 / 42%)', 'rgb(22 21 23 / 34%)'],
+  '--kozu-toolbar-glass': ['rgb(255 255 255 / 52%)', 'rgb(22 21 23 / 44%)'],
+  '--kozu-overlay-glass': ['rgb(255 255 255 / 70%)', 'rgb(22 21 23 / 60%)'],
   '--kozu-control-blur': '28px',
   '--kozu-overlay-blur': '40px',
   '--kozu-radius-control': '24px',
-  '--kozu-radius-panel': '28px',
+  '--kozu-radius-panel': '20px',
   '--kozu-radius-sheet': '32px',
   '--kozu-touch-target': '48px',
 
@@ -84,21 +75,21 @@ const localTokens: Record<string, TokenValue> = {
   '--astryx-theme-neutral-color-status-fill-error': 'var(--kozu-error)',
   '--astryx-theme-neutral-color-status-muted-accent': 'var(--kozu-tint)',
 
-  '--popcorn-accent-hover': [blue[800], blue[400]],
-  '--popcorn-accent-pressed': [blue[900], blue[500]],
-  '--popcorn-accent-hover-tint': [graphite[950], blue[500]],
+  '--popcorn-accent-hover': [graphite[900], graphite[200]],
+  '--popcorn-accent-pressed': [graphite[950], graphite[300]],
+  '--popcorn-accent-hover-tint': [graphite[950], graphite[300]],
   '--popcorn-progress-track': [graphite[300], graphite[950]],
   '--popcorn-control-well': 'var(--kozu-subtle)',
-  '--popcorn-radius-media': '20px',
+  '--popcorn-radius-media': '12px',
   '--popcorn-radius-glyph': '12px',
   '--popcorn-media-row-inset': '8px',
   '--popcorn-radius-media-row': 'calc(var(--popcorn-radius-media) + var(--popcorn-media-row-inset))',
   '--popcorn-radius-tag': 'var(--kozu-radius-control)',
   '--popcorn-radius-progress': '4px',
-  '--popcorn-media-hairline': [alpha(graphite[950], 0.08), alpha(white, 0.08)],
+  '--popcorn-media-hairline': 'transparent',
   '--popcorn-media-placeholder': 'var(--kozu-subtle)',
   '--popcorn-stage': '#000000',
-  '--popcorn-media-progress': blue[300],
+  '--popcorn-media-progress': lavender[300],
   '--popcorn-media-control': alpha(graphite[950], 0.74),
   '--popcorn-media-control-hover': alpha(graphite[950], 0.85),
   '--popcorn-status-connected': 'var(--kozu-recovery)',
@@ -195,19 +186,19 @@ export const popcornTheme = defineTheme({
     '--text-display-3-weight': '600',
     '--text-display-3-leading': '1.1875',
     '--text-heading-1-size': '2rem',
-    '--text-heading-1-weight': '600',
+    '--text-heading-1-weight': '500',
     '--text-heading-1-leading': '1.1875',
     '--text-heading-2-size': '1.5rem',
-    '--text-heading-2-weight': '600',
+    '--text-heading-2-weight': '500',
     '--text-heading-2-leading': '1.16',
-    '--text-heading-3-size': '1.0625rem',
-    '--text-heading-3-weight': '600',
+    '--text-heading-3-size': '1.1875rem',
+    '--text-heading-3-weight': '550',
     '--text-heading-3-leading': '1.4118',
     '--text-heading-4-size': '0.875rem',
     '--text-heading-4-weight': '600',
     '--text-heading-4-leading': '1.4286',
-    '--text-body-size': '1.0625rem',
-    '--text-body-leading': '1.4118',
+    '--text-body-size': '1rem',
+    '--text-body-leading': '1.5625',
     '--text-large-size': '1.5rem',
     '--text-large-leading': '1.16',
     '--text-label-size': '0.875rem',
@@ -218,7 +209,7 @@ export const popcornTheme = defineTheme({
     '--text-code-size': '0.75rem',
     '--text-code-leading': '1.5',
 
-    '--shadow-low': '0 1px 2px light-dark(#141a230f, #00000066)',
+    '--shadow-low': '0 1px 2px light-dark(#1615170f, #00000066)',
   },
 
   components: {
@@ -233,7 +224,7 @@ export const popcornTheme = defineTheme({
         '--color-overlay-pressed': 'var(--popcorn-accent-pressed)',
       },
       'variant:secondary': {
-        backgroundColor: 'var(--color-accent-muted)',
+        backgroundColor: 'var(--kozu-subtle)',
         color: 'var(--color-text-primary)',
       },
       'variant:ghost': {color: 'var(--color-text-primary)'},
@@ -247,13 +238,13 @@ export const popcornTheme = defineTheme({
     selector: {'variant:input': fieldTokens},
     'side-nav-item': {
       base: {color: 'var(--color-text-secondary)', fontWeight: '500'},
-      selected: {color: 'var(--color-text-primary)', fontWeight: '500'},
+      selected: {color: 'var(--popcorn-selection-ink)', fontWeight: '600'},
     },
-    'app-shell': {
-      'variant:section': {backgroundColor: 'var(--color-background-body)'},
+    tab: {
+      selected: {backgroundColor: 'var(--kozu-subtle)', borderRadius: 'var(--kozu-radius-control)'},
     },
     'tab-indicator': {
-      selected: {backgroundColor: 'var(--color-text-primary)'},
+      selected: {backgroundColor: 'transparent'},
     },
     card: {
       base: {borderRadius: 'var(--radius-container)', boxShadow: 'none'},

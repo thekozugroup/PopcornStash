@@ -15,11 +15,7 @@ import {errorMessage} from '../../lib/errors';
 
 const styles = stylex.create({
   panel: {
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
     minWidth: 0,
     overflow: 'hidden',
   },
@@ -41,7 +37,6 @@ const styles = stylex.create({
     minWidth: 0,
   },
   list: {
-    paddingInline: 8,
     paddingBlock: 2,
   },
   wrap: {
@@ -57,7 +52,7 @@ const styles = stylex.create({
   },
 });
 
-/** Flat surface with a thin border that holds rows. */
+/** Flat group with room for controls. */
 export function RowsPanel({children, label}: {children: ReactNode; label?: string}) {
   return (
     <div {...stylex.props(styles.panel)} aria-label={label} role={label ? 'region' : undefined}>

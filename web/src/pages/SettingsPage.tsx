@@ -67,7 +67,7 @@ export default function SettingsPage() {
   const hasPicker = sections.length > TABS_FIT_ON_PHONE;
 
   const tabs = (
-    <TabList value={current} onChange={() => undefined} hasDivider>
+    <TabList value={current} onChange={() => undefined}>
       {sections.map(section => (
         <Tab key={section.path} value={section.path} label={section.label} href={`/settings/${section.path}`} />
       ))}

@@ -52,9 +52,6 @@ const styles = stylex.create({
     paddingInline: 6,
     paddingBlockStart: 16,
     paddingBlockEnd: 12,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   account: {
     display: 'flex',
@@ -110,7 +107,7 @@ const styles = stylex.create({
     outlineOffset: -2,
   },
   quickLinkActive: {
-    color: colorVars['--color-text-accent'],
+    color: 'var(--popcorn-selection-ink)',
     backgroundColor: colorVars['--color-accent-muted'],
   },
   navIcon: {
@@ -246,7 +243,7 @@ export function AppLayout() {
   return (
     <LibrariesProvider>
       <NavPlaceContext.Provider value={setPlace}>
-        <AppShell height="auto" variant="section" sideNav={<PopcornSideNav place={place} />}>
+        <AppShell height="auto" variant="wash" sideNav={<PopcornSideNav place={place} />}>
           <div {...stylex.props(styles.main)}>
             <QuickNav place={place} />
             <Outlet />

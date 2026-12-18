@@ -2,6 +2,7 @@
  * Settings, System (owner): version and health, disk space, background
  * work, hardware acceleration and streaming (transcode) settings.
  */
+import {SuccessMessage} from '../../components/SuccessMessage';
 import * as stylex from '@stylexjs/stylex';
 import {typographyVars} from '@astryxdesign/core/theme/tokens.stylex';
 import {Button} from '@astryxdesign/core/Button';
@@ -341,7 +342,7 @@ function PlaybackGroup({info}: {info: SystemInfo | undefined}) {
       // While STASH_HWACCEL decides, the server refuses any other value: leave it out.
       const {hwaccel, ...rest} = draft;
       await form.save({transcode: {...rest, ...(isSetByEnv ? {} : {hwaccel}), max_sessions: sessions}});
-      showToast({body: 'Streaming settings saved. New streams use them.'});
+      showToast({body: <SuccessMessage>Streaming settings saved. New streams use them.</SuccessMessage>});
     } catch (cause) {
       showToast({type: 'error', body: errorMessage(cause, 'The settings were not saved. Try again.')});
     } finally {

@@ -158,13 +158,13 @@
     --font-size-4xl: 2.1875rem;
     --font-size-5xl: 2.625rem;
     --text-heading-1-size: 2rem;
-    --text-heading-1-weight: 600;
+    --text-heading-1-weight: 500;
     --text-heading-1-leading: 1.1875;
     --text-heading-2-size: 1.5rem;
-    --text-heading-2-weight: 600;
+    --text-heading-2-weight: 500;
     --text-heading-2-leading: 1.16;
-    --text-heading-3-size: 1.0625rem;
-    --text-heading-3-weight: 600;
+    --text-heading-3-size: 1.1875rem;
+    --text-heading-3-weight: 550;
     --text-heading-3-leading: 1.4118;
     --text-heading-4-size: 0.875rem;
     --text-heading-4-weight: 600;
@@ -175,9 +175,9 @@
     --text-heading-6-size: var(--font-size-xs);
     --text-heading-6-weight: var(--font-weight-semibold);
     --text-heading-6-leading: 1.6;
-    --text-body-size: 1.0625rem;
+    --text-body-size: 1rem;
     --text-body-weight: var(--font-weight-normal);
-    --text-body-leading: 1.4118;
+    --text-body-leading: 1.5625;
     --text-large-size: 1.5rem;
     --text-large-weight: var(--font-weight-semibold);
     --text-large-leading: 1.16;
@@ -232,16 +232,16 @@
     --color-background-muted: var(--kozu-subtle);
     --color-accent: var(--kozu-action);
     --color-accent-muted: var(--kozu-tint);
-    --color-neutral: light-dark(#141A230f, #FFFFFF1a);
-    --color-overlay: light-dark(#141A2373, #141A23b8);
-    --color-overlay-hover: light-dark(#141A230a, #FFFFFF0f);
-    --color-overlay-pressed: light-dark(#141A230d, #FFFFFF1f);
+    --color-neutral: light-dark(#1615170f, #FFFFFF1a);
+    --color-overlay: light-dark(#16151773, #161517b8);
+    --color-overlay-hover: light-dark(#1615170a, #FFFFFF0f);
+    --color-overlay-pressed: light-dark(#1615170d, #FFFFFF1f);
     --color-text-primary: var(--kozu-ink);
     --color-text-secondary: var(--kozu-secondary);
-    --color-text-disabled: light-dark(#A0A9B7, #5E6879);
+    --color-text-disabled: light-dark(#A5A0A2, #59555A);
     --color-text-accent: var(--kozu-action);
-    --color-on-dark: #FCFCFC;
-    --color-on-light: #141A23;
+    --color-on-dark: #FAF9F8;
+    --color-on-light: #161517;
     --color-on-accent: var(--kozu-on-action);
     --color-on-success: var(--kozu-on-action);
     --color-on-error: var(--kozu-on-action);
@@ -249,17 +249,17 @@
     --color-icon-accent: var(--kozu-action);
     --color-icon-primary: var(--kozu-ink);
     --color-icon-secondary: var(--kozu-secondary);
-    --color-icon-disabled: light-dark(#A0A9B7, #5E6879);
+    --color-icon-disabled: light-dark(#A5A0A2, #59555A);
     --color-success: var(--kozu-recovery);
     --color-error: var(--kozu-error);
     --color-warning: var(--kozu-attention);
     --color-success-muted: light-dark(#E0F7DF, #10210F);
     --color-error-muted: light-dark(#FFE9EB, #301016);
     --color-warning-muted: light-dark(#FFEBE2, #2B160B);
-    --color-border: light-dark(#DFE3E9, #303946);
-    --color-border-emphasized: light-dark(#C3CAD4, #5E6879);
-    --color-skeleton: light-dark(#DFE3E9, #303946);
-    --color-shadow: light-dark(#141A231a, #141A2380);
+    --color-border: light-dark(#E6E2DF, #2B282D);
+    --color-border-emphasized: light-dark(#C7C3C2, #59555A);
+    --color-skeleton: light-dark(#E6E2DF, #2B282D);
+    --color-shadow: light-dark(#1615171a, #16151780);
     --color-tint-hover: light-dark(black, white);
     --color-background-red: light-dark(#ffc4be, #5b2b28);
     --color-border-red: light-dark(#ffaea7, #fa6762);
@@ -298,7 +298,7 @@
     --color-icon-pink: light-dark(#70003f, #fd92bd);
     --color-text-pink: light-dark(#70003f, #ffa9ca);
     --color-background-gray: var(--kozu-subtle);
-    --color-border-gray: light-dark(#DFE3E9, #45505F);
+    --color-border-gray: light-dark(#E6E2DF, #49454A);
     --color-icon-gray: var(--kozu-secondary);
     --color-text-gray: var(--kozu-ink);
     --radius-none: 0px;
@@ -307,7 +307,7 @@
     --radius-container: var(--kozu-radius-panel);
     --radius-page: var(--kozu-radius-sheet);
     --radius-full: 9999px;
-    --shadow-low: 0 1px 2px light-dark(#141a230f, #00000066);
+    --shadow-low: 0 1px 2px light-dark(#1615170f, #00000066);
     --shadow-med: 0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 35%)), 0 4px 12px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 50%)), inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 12%));
     --shadow-high: 0 4px 6px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 50%)), 0 12px 24px light-dark(oklch(0 0 0 / 15%), oklch(0 0 0 / 70%)), inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 15%));
     --shadow-inset-hover: inset 0px 0px 0px 2px #0074e24D;
@@ -315,7 +315,7 @@
     --shadow-inset-success: inset 0px 0px 0px 2px #2f7d334D;
     --shadow-inset-warning: inset 0px 0px 0px 2px #f8d36a4D;
     --shadow-inset-error: inset 0px 0px 0px 2px #de47454D;
-    --color-background-inverted: light-dark(#141A23, #FCFCFC);
+    --color-background-inverted: light-dark(#161517, #FAF9F8);
     --color-track: var(--kozu-subtle);
     --size-element-sm: 36px;
     --size-element-md: var(--kozu-touch-target);
@@ -334,51 +334,52 @@
     --astryx-theme-neutral-color-on-tint-overlay-pressed: light-dark(#fafafa33, #0a0a0a33);
     --astryx-theme-neutral-color-destructive-overlay-hover: light-dark(#ff7f770D, #ee736c0D);
     --astryx-theme-neutral-color-destructive-overlay-pressed: light-dark(#ff7f771A, #ee736c1A);
-    --kozu-canvas: light-dark(#FCFCFC, #141A23);
-    --kozu-surface: light-dark(#FFFFFF, #202732);
-    --kozu-subtle: light-dark(#F0F2F5, #303946);
-    --kozu-ink: light-dark(#141A23, #FCFCFC);
-    --kozu-secondary: light-dark(#5E6879, #C3CAD4);
-    --kozu-action: light-dark(#3A50A7, #ABC1FF);
-    --kozu-on-action: light-dark(#FFFFFF, #141A23);
-    --kozu-tint: light-dark(#E9EFFF, #1D2A57);
-    --kozu-focus: light-dark(#8E51C4, #EFBF37);
-    --kozu-field-edge: #7D8899;
+    --kozu-canvas: light-dark(#FAF9F8, #161517);
+    --kozu-surface: light-dark(#FFFFFF, #201E22);
+    --kozu-subtle: light-dark(#F1EFED, #2B282D);
+    --kozu-ink: light-dark(#161517, #FAF9F8);
+    --kozu-secondary: light-dark(#59555A, #C7C3C2);
+    --kozu-action: light-dark(#2B282D, #FAF9F8);
+    --kozu-on-action: light-dark(#FFFFFF, #161517);
+    --kozu-tint: light-dark(#EEE8F5, #362941);
+    --kozu-focus: light-dark(#614682, #D7BFF1);
+    --popcorn-selection-ink: light-dark(#614682, #D7BFF1);
+    --kozu-field-edge: #777278;
     --kozu-attention: light-dark(#8C3F15, #FFB08C);
     --kozu-recovery: light-dark(#31672F, #A7D5A4);
-    --kozu-information: var(--kozu-action);
+    --kozu-information: var(--popcorn-selection-ink);
     --kozu-error: light-dark(#933145, #FEABB5);
-    --kozu-control-glass: light-dark(rgb(255 255 255 / 42%), rgb(20 26 35 / 34%));
-    --kozu-toolbar-glass: light-dark(rgb(255 255 255 / 52%), rgb(20 26 35 / 44%));
-    --kozu-overlay-glass: light-dark(rgb(255 255 255 / 70%), rgb(20 26 35 / 60%));
+    --kozu-control-glass: light-dark(rgb(255 255 255 / 42%), rgb(22 21 23 / 34%));
+    --kozu-toolbar-glass: light-dark(rgb(255 255 255 / 52%), rgb(22 21 23 / 44%));
+    --kozu-overlay-glass: light-dark(rgb(255 255 255 / 70%), rgb(22 21 23 / 60%));
     --kozu-control-blur: 28px;
     --kozu-overlay-blur: 40px;
     --kozu-radius-control: 24px;
-    --kozu-radius-panel: 28px;
+    --kozu-radius-panel: 20px;
     --kozu-radius-sheet: 32px;
     --kozu-touch-target: 48px;
-    --popcorn-accent-hover: light-dark(#2A3B7C, #93AEFE);
-    --popcorn-accent-pressed: light-dark(#1D2A57, #6889FE);
-    --popcorn-accent-hover-tint: light-dark(#141A23, #6889FE);
-    --popcorn-progress-track: light-dark(#C3CAD4, #141A23);
+    --popcorn-accent-hover: light-dark(#201E22, #E6E2DF);
+    --popcorn-accent-pressed: light-dark(#161517, #C7C3C2);
+    --popcorn-accent-hover-tint: light-dark(#161517, #C7C3C2);
+    --popcorn-progress-track: light-dark(#C7C3C2, #161517);
     --popcorn-control-well: var(--kozu-subtle);
-    --popcorn-radius-media: 20px;
+    --popcorn-radius-media: 12px;
     --popcorn-radius-glyph: 12px;
     --popcorn-media-row-inset: 8px;
     --popcorn-radius-media-row: calc(var(--popcorn-radius-media) + var(--popcorn-media-row-inset));
     --popcorn-radius-tag: var(--kozu-radius-control);
     --popcorn-radius-progress: 4px;
-    --popcorn-media-hairline: light-dark(#141A2314, #FFFFFF14);
+    --popcorn-media-hairline: transparent;
     --popcorn-media-placeholder: var(--kozu-subtle);
     --popcorn-stage: #000000;
-    --popcorn-media-progress: #ABC1FF;
-    --popcorn-media-control: #141A23bd;
-    --popcorn-media-control-hover: #141A23d9;
+    --popcorn-media-progress: #D7BFF1;
+    --popcorn-media-control: #161517bd;
+    --popcorn-media-control-hover: #161517d9;
     --popcorn-status-connected: var(--kozu-recovery);
     --popcorn-status-warning: var(--kozu-attention);
     --popcorn-status-error: var(--kozu-error);
-    --popcorn-status-neutral: light-dark(#5E6879, #A0A9B7);
-    --popcorn-switch-off: light-dark(#5E6879, #A0A9B7);
+    --popcorn-status-neutral: light-dark(#59555A, #A5A0A2);
+    --popcorn-switch-off: light-dark(#59555A, #A5A0A2);
   }
 
   :scope {
@@ -512,7 +513,7 @@
   }
 
   .astryx-button[data-variant="secondary"] {
-    background-color: var(--color-accent-muted);
+    background-color: var(--kozu-subtle);
     color: var(--color-text-primary);
   }
 
@@ -758,16 +759,17 @@
   }
 
   .astryx-side-nav-item[data-selected="selected"] {
-    color: var(--color-text-primary);
-    font-weight: 500;
+    color: var(--popcorn-selection-ink);
+    font-weight: 600;
   }
 
-  .astryx-app-shell[data-variant="section"] {
-    background-color: var(--color-background-body);
+  .astryx-tab[data-selected="selected"] {
+    background-color: var(--kozu-subtle);
+    border-radius: var(--kozu-radius-control);
   }
 
   .astryx-tab-indicator[data-selected="selected"] {
-    background-color: var(--color-text-primary);
+    background-color: transparent;
   }
 
   .astryx-dialog[data-variant="standard"] {
@@ -884,9 +886,9 @@
     --color-icon-primary: var(--color-on-dark);
     --color-accent: var(--color-on-dark);
     --color-on-accent: var(--color-on-light);
-    --popcorn-accent-hover: #DFE3E9;
-    --popcorn-accent-pressed: #C3CAD4;
-    --popcorn-accent-hover-tint: #141A23;
+    --popcorn-accent-hover: #E6E2DF;
+    --popcorn-accent-pressed: #C7C3C2;
+    --popcorn-accent-hover-tint: #161517;
   }
 
   [data-astryx-media="light"] {
@@ -895,8 +897,8 @@
     --color-icon-primary: var(--color-on-light);
     --color-accent: var(--color-on-light);
     --color-on-accent: var(--color-on-dark);
-    --popcorn-accent-hover: #303946;
-    --popcorn-accent-pressed: #45505F;
+    --popcorn-accent-hover: #2B282D;
+    --popcorn-accent-pressed: #49454A;
     --popcorn-accent-hover-tint: #FFFFFF;
   }
 }

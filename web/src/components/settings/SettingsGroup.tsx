@@ -1,10 +1,9 @@
 /**
  * One group of related settings: a short heading and description beside (on
  * wide screens) or above (on narrow screens) the controls. Groups are
- * separated by a thin divider, never by cards stacked on cards.
+ * separated by breathing room and their own headings.
  */
 import * as stylex from '@stylexjs/stylex';
-import {colorVars} from '@astryxdesign/core/theme/tokens.stylex';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
 import {useId, type ReactNode} from 'react';
@@ -17,10 +16,7 @@ const styles = stylex.create({
     gridTemplateColumns: {default: 'minmax(0, 1fr)', [WIDE]: 'minmax(200px, 260px) minmax(0, 1fr)'},
     columnGap: 48,
     rowGap: 20,
-    paddingBlock: {default: 32, '@media (max-width: 520px)': 28},
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
+    paddingBlock: {default: 36, '@media (max-width: 520px)': 26},
     paddingBlockStart: {default: 32, ':first-child': 8},
     minWidth: 0,
   },

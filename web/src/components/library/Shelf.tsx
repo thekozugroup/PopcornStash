@@ -29,7 +29,7 @@ const styles = stylex.create({
   section: {
     display: 'flex',
     flexDirection: 'column',
-    gap: spacingVars['--spacing-3'],
+    gap: spacingVars['--spacing-4'],
     minWidth: 0,
   },
   header: {
@@ -118,7 +118,7 @@ const styles = stylex.create({
     gridAutoColumns: 'min(100%, clamp(232px, 24vw, 308px))',
   },
   resume: {
-    gridAutoColumns: 'min(100%, clamp(270px, 39vw, 440px))',
+    gridAutoColumns: 'min(100%, clamp(270px, 40vw, 460px))',
   },
   square: {
     gridAutoColumns: {default: 148, '@media (max-width: 520px)': 112},

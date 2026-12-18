@@ -10,7 +10,7 @@ It is new. It has been tested on the build machine (unit tests, Compose UI tests
 
 Home opens first. The floating navigation has three icons for Downloads, Home and Search. Tap the gear at the top right to open Settings. Phones and narrow split windows use a bottom bar. Tablets and unfolded windows at least 600dp wide and 480dp tall use a 72dp rail centered vertically on the leading edge, with a separate content gutter. A filled background identifies the current tab. Hold an icon to see its name. Transitions follow the bar's axis and fade when Remove animations is on. Android 12 and later blurs the content underneath the bar. Android 9–11 and higher system contrast settings use an opaque surface.
 
-The app uses the Kozu graphite palette and bundled Inter for headings, controls and body text. The blue popcorn launcher icon retains its flattened Apple Icon Composer gradient.
+The app uses paper and charcoal surfaces with lavender selection and bundled Inter for headings, controls and body text. The blue popcorn launcher icon retains its flattened Apple Icon Composer gradient.
 
 On a foldable in tabletop mode (a horizontal, half-open hinge), playback shows the picture above the hinge and persistent media controls below. Both panes avoid the hinge bounds. Opening flat returns to the normal player. The device must report its fold through Android's WindowManager API.
 

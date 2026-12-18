@@ -30,11 +30,8 @@ const styles = stylex.create({
     outlineStyle: 'none',
     paddingBlock: {default: 28, '@media (max-width: 520px)': 20},
     paddingInline: {default: 28, '@media (max-width: 520px)': 20},
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
+    backgroundColor: 'var(--kozu-subtle)',
     minWidth: 0,
   },
   head: {

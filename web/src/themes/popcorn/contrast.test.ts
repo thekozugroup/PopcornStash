@@ -137,22 +137,22 @@ function contrast(a: Rgba, b: Rgba): number {
 
 const token = (name: string, scheme: Scheme, scopes?: Declarations[]) => color(`var(${name})`, scheme, scopes);
 
-const kitRoles = {
-  canvas: ['#FCFCFC', '#141A23'],
-  surface: ['#FFFFFF', '#202732'],
-  subtle: ['#F0F2F5', '#303946'],
-  ink: ['#141A23', '#FCFCFC'],
-  secondary: ['#5E6879', '#C3CAD4'],
-  action: ['#3A50A7', '#ABC1FF'],
-  'on-action': ['#FFFFFF', '#141A23'],
-  tint: ['#E9EFFF', '#1D2A57'],
-  focus: ['#8E51C4', '#EFBF37'],
+const popcornRoles = {
+  canvas: ['#FAF9F8', '#161517'],
+  surface: ['#FFFFFF', '#201E22'],
+  subtle: ['#F1EFED', '#2B282D'],
+  ink: ['#161517', '#FAF9F8'],
+  secondary: ['#59555A', '#C7C3C2'],
+  action: ['#2B282D', '#FAF9F8'],
+  'on-action': ['#FFFFFF', '#161517'],
+  tint: ['#EEE8F5', '#362941'],
+  focus: ['#614682', '#D7BFF1'],
   attention: ['#8C3F15', '#FFB08C'],
   recovery: ['#31672F', '#A7D5A4'],
-  information: ['#3A50A7', '#ABC1FF'],
+  information: ['#614682', '#D7BFF1'],
 } as const;
 
-describe.each(['light', 'dark'] as const)('Kozu roles in %s', scheme => {
+describe.each(['light', 'dark'] as const)('Popcorn roles in %s', scheme => {
   const accent = token('--color-accent', scheme);
   const onAccent = token('--color-on-accent', scheme);
   const focus = token('--focus-outline-color', scheme);
@@ -160,8 +160,8 @@ describe.each(['light', 'dark'] as const)('Kozu roles in %s', scheme => {
   const panel = token('--color-background-surface', scheme);
   const subtle = token('--color-background-muted', scheme);
 
-  it('preserves the kit colors and maps the Astryx surface, action and focus roles', () => {
-    for (const [role, [light, dark]] of Object.entries(kitRoles)) {
+  it('preserves the palette and maps the Astryx surface, action and focus roles', () => {
+    for (const [role, [light, dark]] of Object.entries(popcornRoles)) {
       expect(token(`--kozu-${role}`, scheme), role).toEqual(color(scheme === 'light' ? light : dark, scheme));
     }
     const astryxRoles = {
@@ -289,7 +289,7 @@ describe.each(['light', 'dark'] as const)('Kozu roles in %s', scheme => {
   });
 
   it('keeps the three material fill opacities exact', () => {
-    const ink = color(scheme === 'light' ? '#FFFFFF' : '#141A23', scheme).slice(0, 3);
+    const ink = color(scheme === 'light' ? '#FFFFFF' : '#161517', scheme).slice(0, 3);
     const fills = {control: [0.42, 0.34], toolbar: [0.52, 0.44], overlay: [0.70, 0.60]};
     for (const [material, [light, dark]] of Object.entries(fills)) {
       expect(token(`--kozu-${material}-glass`, scheme)).toEqual([...ink, scheme === 'light' ? light : dark]);

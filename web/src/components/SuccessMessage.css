@@ -1,0 +1,32 @@
+.popcorn-success-message {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
+.popcorn-success-message > svg {
+  flex-shrink: 0;
+  margin-block-start: 1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .popcorn-success-message > svg {
+    animation: popcorn-confirm-pulse 280ms ease-out both;
+  }
+
+  .popcorn-success-message > svg > path {
+    stroke-dasharray: 22;
+    animation: popcorn-confirm-draw 140ms ease-out both;
+  }
+}
+
+@keyframes popcorn-confirm-pulse {
+  0% { scale: .88; }
+  56% { scale: 1.12; }
+  100% { scale: 1; }
+}
+
+@keyframes popcorn-confirm-draw {
+  from { stroke-dashoffset: 22; }
+  to { stroke-dashoffset: 0; }
+}

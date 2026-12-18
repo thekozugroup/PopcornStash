@@ -60,7 +60,7 @@ class LibraryFeedScreenshotTest {
         compose.runOnUiThread { compose.activity.window.decorView.invalidate() }
         compose.waitForIdle()
         val home = compose.onNodeWithTag("tab Home").captureToImage().toPixelMap()
-        val ink = if (dark) DarkPopcornColors.accent else LightPopcornColors.accent
+        val ink = if (dark) DarkPopcornColors.link else LightPopcornColors.link
         val inkPixels = (home.width / 4 until home.width * 3 / 4).sumOf { x ->
             (home.height / 4 until home.height * 3 / 4).count { y ->
                 val pixel = home[x, y]

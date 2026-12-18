@@ -54,7 +54,7 @@ const styles = stylex.create({
   focusRing: {
     outlineStyle: {default: 'none', ':focus-visible': 'solid'},
     outlineWidth: 2,
-    outlineColor: colorVars['--color-accent'],
+    outlineColor: 'var(--kozu-focus)',
     outlineOffset: 3,
   },
   frame: {
@@ -80,13 +80,10 @@ const styles = stylex.create({
     placeItems: 'center',
     color: colorVars['--color-icon-secondary'],
   },
-  // A 1px inner hairline in place of a shadow, so light photos keep an edge
-  // on a light page. It also carries the hover tint.
-  hairline: {
+  hoverWash: {
     position: 'absolute',
     inset: 0,
     borderRadius: 'inherit',
-    boxShadow: 'inset 0 0 0 1px var(--popcorn-media-hairline)',
     backgroundColor: {
       default: 'transparent',
       [stylex.when.ancestor(':hover')]: colorVars['--color-overlay-hover'],
@@ -112,14 +109,13 @@ const styles = stylex.create({
     insetInline: 0,
     bottom: 0,
     height: 4,
-    // The black stage colour, opaque: the Action Blue fill keeps 4:1 against it on any
-    // frame (a translucent track let a bright or mid-grey frame show through at 1.0-3.0:1).
+    // A solid black track preserves contrast over bright frames.
     backgroundColor: 'var(--popcorn-stage)',
   },
   progressFill: {
     display: 'block',
     height: '100%',
-    backgroundColor: colorVars['--color-accent'],
+    backgroundColor: 'var(--popcorn-media-progress)',
   },
   text: {
     display: 'flex',
@@ -239,7 +235,7 @@ export function MediaTile({
             key={imageSrc ?? undefined}
             src={imageSrc ?? undefined}
             srcSet={imageSrcSet ?? undefined}
-            sizes={imageSrcSet ? (resume ? '(max-width: 690px) 270px, (max-width: 1128px) 39vw, 440px' : SIZES[shape]) : undefined}
+            sizes={imageSrcSet ? (resume ? '(max-width: 675px) 270px, (max-width: 1150px) 40vw, 460px' : SIZES[shape]) : undefined}
             alt=""
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}
@@ -252,7 +248,7 @@ export function MediaTile({
             <Placeholder size={shape === 'square' ? 22 : 28} strokeWidth={1.5} />
           </span>
         )}
-        <span {...stylex.props(styles.hairline)} aria-hidden="true" />
+        <span {...stylex.props(styles.hoverWash)} aria-hidden="true" />
         {resume ? <span aria-hidden="true" {...stylex.props(styles.resumePlay)}><Play size={16} fill="currentColor" /></span> : null}
         {watched !== null ? (
           <span aria-hidden="true" {...stylex.props(styles.progressTrack)}>

@@ -78,13 +78,13 @@ const styles = stylex.create({
     insetInline: 0,
     bottom: 0,
     height: 4,
-    // Opaque Stage Black, as on a media tile: the Action Blue fill keeps 4:1 on any frame.
+    // Keep the progress legible over every frame.
     backgroundColor: 'var(--popcorn-stage)',
   },
   fill: {
     display: 'block',
     height: '100%',
-    backgroundColor: colorVars['--color-accent'],
+    backgroundColor: 'var(--popcorn-media-progress)',
   },
   text: {
     display: 'flex',

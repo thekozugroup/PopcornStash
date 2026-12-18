@@ -6,29 +6,27 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-/** Kozu Helm 33 shared ramps in sRGB. Media stays on a black stage. */
+/** Popcorn’s neutral surfaces and restrained selection colors. Media stays on a black stage. */
 object PopcornPalette {
     val White = Color(0xFFFFFFFF)
     val Black = Color(0xFF000000)
 
-    val Graphite50 = Color(0xFFFCFCFC)
-    val Graphite100 = Color(0xFFF0F2F5)
-    val Graphite200 = Color(0xFFDFE3E9)
-    val Graphite300 = Color(0xFFC3CAD4)
-    val Graphite400 = Color(0xFFA0A9B7)
-    val Graphite500 = Color(0xFF7D8899)
-    val Graphite600 = Color(0xFF5E6879)
-    val Graphite700 = Color(0xFF45505F)
-    val Graphite800 = Color(0xFF303946)
-    val Graphite900 = Color(0xFF202732)
-    val Graphite950 = Color(0xFF141A23)
+    val Graphite50 = Color(0xFFFAF9F8)
+    val Graphite100 = Color(0xFFF1EFED)
+    val Graphite200 = Color(0xFFE6E2DF)
+    val Graphite300 = Color(0xFFC7C3C2)
+    val Graphite400 = Color(0xFFA5A0A2)
+    val Graphite500 = Color(0xFF777278)
+    val Graphite600 = Color(0xFF59555A)
+    val Graphite700 = Color(0xFF49454A)
+    val Graphite800 = Color(0xFF2B282D)
+    val Graphite900 = Color(0xFF201E22)
+    val Graphite950 = Color(0xFF161517)
 
-    val Blue100 = Color(0xFFE9EFFF)
-    val Blue300 = Color(0xFFABC1FF)
-    val Blue700 = Color(0xFF3A50A7)
-    val Blue900 = Color(0xFF1D2A57)
-    val Violet600 = Color(0xFF8E51C4)
-    val Gold300 = Color(0xFFEFBF37)
+    val Blue100 = Color(0xFFEEE8F5)
+    val Blue300 = Color(0xFFD7BFF1)
+    val Blue700 = Color(0xFF614682)
+    val Blue900 = Color(0xFF362941)
 
     val Emerald400 = Color(0xFFA7D5A4)
     val Emerald500 = Color(0xFF00BC7D)
@@ -60,7 +58,6 @@ data class PopcornColors(
     val navigationInk: Color,
     val mediaProgress: Color,
     val progressTrack: Color,
-    val mediaHairline: Color,
     val mediaProgressTrack: Color,
     val stage: Color,
     val mediaControl: Color,
@@ -91,15 +88,14 @@ val LightPopcornColors = PopcornColors(
     fieldOutline = PopcornPalette.Graphite500,
     text = PopcornPalette.Graphite950,
     textMuted = PopcornPalette.Graphite600,
-    accent = PopcornPalette.Blue700,
+    accent = PopcornPalette.Graphite800,
     onAccent = PopcornPalette.White,
     link = PopcornPalette.Blue700,
     tint = PopcornPalette.Blue100,
-    focus = PopcornPalette.Violet600,
+    focus = PopcornPalette.Blue700,
     navigationInk = PopcornPalette.Graphite950,
     mediaProgress = PopcornPalette.Blue300,
     progressTrack = PopcornPalette.Graphite100,
-    mediaHairline = PopcornPalette.Graphite950.copy(alpha = 0.08f),
     mediaProgressTrack = PopcornPalette.Graphite950.copy(alpha = 0.9f),
     stage = PopcornPalette.Black,
     mediaControl = PopcornPalette.Graphite950.copy(alpha = 0.62f),
@@ -128,15 +124,14 @@ val DarkPopcornColors = PopcornColors(
     fieldOutline = PopcornPalette.Graphite500,
     text = PopcornPalette.Graphite50,
     textMuted = PopcornPalette.Graphite300,
-    accent = PopcornPalette.Blue300,
+    accent = PopcornPalette.Graphite50,
     onAccent = PopcornPalette.Graphite950,
     link = PopcornPalette.Blue300,
     tint = PopcornPalette.Blue900,
-    focus = PopcornPalette.Gold300,
+    focus = PopcornPalette.Blue300,
     navigationInk = PopcornPalette.Graphite50,
     mediaProgress = PopcornPalette.Blue300,
     progressTrack = PopcornPalette.Graphite900,
-    mediaHairline = PopcornPalette.White.copy(alpha = 0.08f),
     mediaProgressTrack = PopcornPalette.Graphite950.copy(alpha = 0.9f),
     stage = PopcornPalette.Black,
     mediaControl = PopcornPalette.Graphite950.copy(alpha = 0.62f),
