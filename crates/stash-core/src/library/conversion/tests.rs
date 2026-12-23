@@ -10,7 +10,7 @@ use crate::{
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
-async fn harness() -> (tempfile::TempDir, Arc<Library>) {
+pub(super) async fn harness() -> (tempfile::TempDir, Arc<Library>) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("stash");
     std::fs::create_dir_all(&root).unwrap();
@@ -317,6 +317,267 @@ async fn mp4_roundtrip(compute: &str) {
 #[tokio::test]
 async fn mp4_undetermined_language_passes_complete_conversion_checks() {
     mp4_roundtrip("cpu").await;
+}
+
+#[tokio::test]
+async fn remux_only_for_supported_matching_non_mkv_sources() {
+    use serde_json::json;
+    for codec in ["av1", "hevc"] {
+        let video = json!({"codec_type":"video","codec_name":codec,"pix_fmt":"yuv420p"});
+        let mut facts = process::Facts {
+            streams: vec![video.clone()],
+            chapters: vec![],
+            format: json!({"duration":"1","format_name":"mov,mp4"}),
+        };
+        let policy = Policy {
+            enabled: true,
+            codec: codec.into(),
+            compute: "hardware".into(),
+            ..Policy::default()
+        };
+        assert!(process::skip_reason(&facts, codec, "Movie.mp4").is_none());
+        assert!(matches!(
+            process::Operation::select(&policy, &facts).await.unwrap(),
+            process::Operation::Remux { .. }
+        ));
+        assert!(process::skip_reason(&facts, codec, "Movie.MKV").is_some());
+        facts.format["format_name"] = json!("matroska,webm");
+        for path in ["Movie.mkv", "Movie.mp4"] {
+            assert_eq!(
+                process::skip_reason(&facts, codec, path).as_deref(),
+                Some("Already in the selected format.")
+            );
+        }
+        assert!(process::skip_reason(&facts, codec, "Movie.webm").is_none());
+        facts.format["format_name"] = json!("mov,mp4");
+        for (key, value) in [
+            ("color_transfer", json!("smpte2084")),
+            ("color_transfer", json!("arib-std-b67")),
+            (
+                "side_data_list",
+                json!([{"side_data_type":"DOVI configuration record"}]),
+            ),
+            ("tags", json!({"rotate":"90"})),
+            ("disposition", json!({"attached_pic":1})),
+            ("pix_fmt", json!("yuv444p")),
+        ] {
+            facts.streams[0][key] = value;
+            assert!(process::skip_reason(&facts, codec, "Movie.mp4").is_some());
+            facts.streams[0] = video.clone();
+        }
+        for extra in [
+            video,
+            json!({"codec_type":"data","codec_name":"bin_data"}),
+            json!({"codec_type":"attachment","codec_name":"ttf"}),
+            json!({"codec_type":"subtitle","codec_name":"mov_text"}),
+            json!({"codec_type":"audio","codec_name":"cook"}),
+            json!({"codec_type":"audio","codec_name":"sipr"}),
+            json!({"codec_type":"audio","codec_name":"ra_288"}),
+        ] {
+            facts.streams.push(extra);
+            assert!(process::skip_reason(&facts, codec, "Movie.mp4").is_some());
+            facts.streams.pop();
+        }
+    }
+}
+
+fn remux_policy(codec: &str) -> Policy {
+    Policy {
+        enabled: true,
+        codec: codec.into(),
+        compute: "cpu".into(),
+        ..Policy::default()
+    }
+}
+
+// Reserve unused MP4 header space so the copy is reliably smaller. Generate
+// two distinct audio tracks and a variant with only the picture changed.
+async fn remux_mp4(path: &Path, policy: &Policy, flip: bool) {
+    let encoder = process::choose_encoder(policy).await.unwrap();
+    let mut cmd = tools::command(tools::FFMPEG);
+    cmd.args([
+        "-v",
+        "error",
+        "-nostdin",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=128x96:rate=12",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:sample_rate=48000",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=880:sample_rate=48000",
+        "-t",
+        "1",
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-map",
+        "2:a",
+        "-c:v",
+        &encoder.name,
+        "-threads",
+        "2",
+        "-c:a",
+        "aac",
+        "-metadata:s:a:1",
+        "language=eng",
+        "-moov_size",
+        "32768",
+    ]);
+    match encoder.name.as_str() {
+        "libx265" => cmd.args([
+            "-preset",
+            "ultrafast",
+            "-x265-params",
+            "pools=2:frame-threads=1",
+        ]),
+        "libsvtav1" => cmd.args(["-preset", "10", "-svtav1-params", "lp=2"]),
+        _ => cmd.args(["-cpu-used", "8"]),
+    };
+    if flip {
+        cmd.args(["-vf", "hflip"]);
+    }
+    cmd.arg(path);
+    tools::run_ok(cmd, tools::FFMPEG, Duration::from_secs(30))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn remux_smaller_mp4_keeps_all_streams_and_is_evaluated_once() {
+    for codec in ["hevc", "av1"] {
+        let (_dir, lib) = harness().await;
+        let rel = "Movies/Copy.mp4";
+        let source = lib.layout.root().join(rel);
+        let policy = remux_policy(codec);
+        remux_mp4(&source, &policy, false).await;
+        let item = lib.index_path(rel).await.unwrap().unwrap();
+        let cancel = CancellationToken::new();
+        assert!(!run_one(&lib, &cancel).await.unwrap());
+        save(&lib, defs::STARTING_MOVIES, policy).await.unwrap();
+        assert!(run_one(&lib, &cancel).await.unwrap());
+        let result = view(&lib, defs::STARTING_MOVIES).await.unwrap();
+        let job = &result.jobs[0];
+        assert_eq!(job.state, "complete", "{result:?}");
+        assert_eq!(job.encoder.as_deref(), Some("MKV · Stream copy"));
+        let row = repo::get(&lib.db, &item.id).await.unwrap().unwrap();
+        assert_eq!(row.rel_path, "Movies/Copy.mkv");
+        assert!(row.size < item.size);
+        assert_eq!(job.saved_bytes, item.size - row.size);
+        assert!(!source.exists());
+        let after = process::probe(&source.with_extension("mkv")).await.unwrap();
+        assert_eq!(after.streams.len(), 3);
+        assert_eq!(after.streams[0]["codec_name"], codec);
+        assert_eq!(after.streams[1]["codec_name"], "aac");
+        assert_eq!(after.streams[2]["tags"]["language"], "eng");
+        assert_eq!(result.pending, 0);
+        assert!(!run_one(&lib, &cancel).await.unwrap());
+    }
+}
+
+#[tokio::test]
+async fn remux_rejects_changed_picture_with_equal_headers_and_frame_count() {
+    let (dir, lib) = harness().await;
+    let rel = "Movies/Original.mp4";
+    let source = lib.layout.root().join(rel);
+    let other = dir.path().join("flipped.mp4");
+    let output = dir.path().join("flipped.mkv");
+    let policy = remux_policy("hevc");
+    remux_mp4(&source, &policy, false).await;
+    remux_mp4(&other, &policy, true).await;
+    lib.index_path(rel).await.unwrap().unwrap();
+    save(&lib, defs::STARTING_MOVIES, policy).await.unwrap();
+    let (_, policy, job) = reserve(&lib, false).await.unwrap().unwrap();
+    let facts = process::probe(&source).await.unwrap();
+    let operation = process::Operation::select(&policy, &facts).await.unwrap();
+    let cancel = CancellationToken::new();
+    process::remux(&lib, &job, &other, &output, &facts, &cancel)
+        .await
+        .unwrap();
+    let error = process::verify(&lib, &job, &source, &output, &facts, &operation, &cancel)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("Video, audio or subtitle data changed"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn remux_larger_mkv_keeps_original_and_cleans_staging() {
+    let (_dir, lib) = harness().await;
+    let rel = "Movies/Dense.mp4";
+    let source = lib.layout.root().join(rel);
+    // Many tiny, constant-rate packets cost more per frame in Matroska.
+    let mut cmd = tools::command(tools::FFMPEG);
+    cmd.args([
+        "-v",
+        "error",
+        "-nostdin",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=black:size=80x64:rate=120",
+        "-t",
+        "3",
+        "-c:v",
+        "libx265",
+        "-preset",
+        "ultrafast",
+        "-x265-params",
+        "pools=2:frame-threads=1:bframes=0",
+        "-threads",
+        "2",
+    ])
+    .arg(&source);
+    tools::run_ok(cmd, tools::FFMPEG, Duration::from_secs(30))
+        .await
+        .unwrap();
+    let before = process::hash(&source).await.unwrap();
+    lib.index_path(rel).await.unwrap().unwrap();
+    save(&lib, defs::STARTING_MOVIES, remux_policy("hevc"))
+        .await
+        .unwrap();
+    let cancel = CancellationToken::new();
+    assert!(run_one(&lib, &cancel).await.unwrap());
+    let result = view(&lib, defs::STARTING_MOVIES).await.unwrap();
+    let job = &result.jobs[0];
+    assert_eq!(job.state, "skipped", "{result:?}");
+    assert!(job.message.as_deref().unwrap().contains("not smaller"));
+    assert_eq!(job.saved_bytes, 0);
+    assert_eq!(process::hash(&source).await.unwrap(), before);
+    assert!(!source.with_extension("mkv").exists());
+    assert!(
+        std::fs::read_dir(lib.layout.root().join(".popcornstash/Trash"))
+            .unwrap()
+            .next()
+            .is_none()
+    );
+    assert!(!run_one(&lib, &cancel).await.unwrap());
+}
+
+#[tokio::test]
+async fn remux_does_not_reopen_previous_matching_codec_skips() {
+    let (_dir, lib) = harness().await;
+    let rel = "Movies/Old.mp4";
+    std::fs::write(lib.layout.root().join(rel), b"synthetic fixture").unwrap();
+    let item = lib.index_path(rel).await.unwrap().unwrap();
+    save(&lib, defs::STARTING_MOVIES, remux_policy("hevc"))
+        .await
+        .unwrap();
+    let (_, revision) = policy(&lib.db, defs::STARTING_MOVIES).await.unwrap();
+    sqlx::query("INSERT INTO conversion_jobs(id,item_id,library_id,revision,source_version,source_path,target_path,state,message,created_at,updated_at) VALUES('old',?,?,?,?,?,'Movies/Old.mkv','skipped','Already in the selected format.',1,1)")
+        .bind(&item.id).bind(defs::STARTING_MOVIES).bind(revision).bind(version(&item)).bind(rel).execute(&lib.db).await.unwrap();
+    let result = clear_activity(&lib, defs::STARTING_MOVIES).await.unwrap();
+    assert_eq!(result.pending, 0);
+    assert!(!run_one(&lib, &CancellationToken::new()).await.unwrap());
 }
 
 #[tokio::test]
@@ -643,13 +904,13 @@ async fn full_video_validation_rejects_a_truncated_playable_prefix() {
             &source,
             &output,
             &facts,
-            &Encoder {
+            &process::Operation::Encode(Encoder {
                 codec: "h264".into(),
                 name: "libx264".into(),
                 label: "CPU".into(),
                 device: None,
                 hardware: false
-            },
+            }),
             &CancellationToken::new()
         )
         .await
@@ -871,13 +1132,13 @@ async fn unavailable_gpu_verification_falls_back_to_a_full_software_check() {
         source_hash: None,
         output_hash: None,
     };
-    let encoder = Encoder {
+    let operation = process::Operation::Encode(Encoder {
         codec: "h264".into(),
         name: "h264_vaapi".into(),
         label: "Unavailable GPU".into(),
         device: Some("/dev/dri/does-not-exist".into()),
         hardware: true,
-    };
+    });
     assert!(current(&lib, &job).await.unwrap());
     let facts = process::probe(&source).await.unwrap();
     process::verify(
@@ -886,7 +1147,7 @@ async fn unavailable_gpu_verification_falls_back_to_a_full_software_check() {
         &source,
         &source,
         &facts,
-        &encoder,
+        &operation,
         &CancellationToken::new(),
     )
     .await
@@ -901,7 +1162,7 @@ async fn unavailable_gpu_verification_falls_back_to_a_full_software_check() {
             &source,
             &truncated,
             &facts,
-            &encoder,
+            &operation,
             &CancellationToken::new()
         )
         .await
@@ -1186,7 +1447,8 @@ async fn incompatible_legacy_audio_converts_without_exempting_copied_tracks() {
         let after = process::probe(&output).await.unwrap();
         assert_eq!(after.streams[1]["codec_name"], "aac");
         assert_eq!(after.streams[2]["codec_name"], "pcm_f32le");
-        process::verify(&lib, &job, &source, &output, &facts, &encoder, &cancel)
+        let operation = process::Operation::Encode(encoder);
+        process::verify(&lib, &job, &source, &output, &facts, &operation, &cancel)
             .await
             .unwrap();
         let tampered = _dir.path().join("tampered.mkv");
@@ -1211,7 +1473,7 @@ async fn incompatible_legacy_audio_converts_without_exempting_copied_tracks() {
         tools::run_ok(cmd, tools::FFMPEG, Duration::from_secs(30))
             .await
             .unwrap();
-        let error = process::verify(&lib, &job, &source, &tampered, &facts, &encoder, &cancel)
+        let error = process::verify(&lib, &job, &source, &tampered, &facts, &operation, &cancel)
             .await
             .unwrap_err()
             .to_string();

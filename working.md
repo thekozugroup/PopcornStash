@@ -1,3 +1,9 @@
+## Native transcoding, MKV and collection cleanup
+
+The owner requested a native Transcoding dashboard, a private review of overnight imports, correction of obsolete folder entries after reorganization and use of MKV where beneficial. Use the existing per-library policy, preserve active downloads, keep full verification and the smaller-only rule, and avoid recording private media or paths. Use recoverable Trash for confirmed redundant imports.
+
+Android now provides owner-only controls and activity with live updates, stale-state handling, confirmation and protection against concurrent policy changes. Web and Android describe MKV output. Matching-codec videos can use verified stream copy. The conversion supervisor drains both workers and retries recovery after a cleanup error. Physical download groups require a usable directory when empty. Legacy labels and intentional virtual collections are distinguished without deleting attribution.
+
 ## Paper and charcoal UI refinement
 
 The owner narrowed the overhaul to a subtle reskin. The web app keeps its original navigation geometry and folds in Truffle's quieter paper/charcoal contrast and Covalent's open groups. Android uses the same neutral and lavender tones. Drop decorative frames on media and around Settings, Downloads and Home updates. Preserve field and focus outlines, labels, the floating navigation and Kozu backdrop materials. A short confirmation check appears after the server acknowledges an add or settings save. Reduced motion keeps the check static.

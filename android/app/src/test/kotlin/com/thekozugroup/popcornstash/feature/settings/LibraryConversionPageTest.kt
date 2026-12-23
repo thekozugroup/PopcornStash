@@ -37,4 +37,19 @@ class LibraryConversionPageTest {
         compose.onNodeWithText("Clear finished activity").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Retry stopped conversions").performScrollTo().assertIsEnabled()
     }
+
+    @Test fun theDetailedEditorAlsoConfirmsReplacementBeforeSaving() {
+        var saves = 0
+        val view = LibraryConversion(policy = ConversionPolicy(enabled = false))
+        compose.setContent { PopcornTheme {
+            LibraryConversionPage(ConversionUi(view, view.policy.copy(enabled = true)), {}, { saves++ }, {}, {}, name = "Movies")
+        } }
+        compose.onNodeWithText("Save changes").performScrollTo().performClick()
+        compose.onNodeWithText("You can’t undo replacements.", substring = true).assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, saves)
+        compose.onNodeWithText("Save changes").performClick()
+        compose.onNodeWithText("Turn on").performClick()
+        assertEquals(1, saves)
+    }
 }

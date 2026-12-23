@@ -349,7 +349,7 @@ async fn convert(
     let before = fingerprint(&source.metadata()?);
     let source_path = process::descriptor_path(&source, &lib.layout.abs(&item.rel_path)?);
     let facts = process::probe(&source_path).await?;
-    if let Some(reason) = process::skip_reason(&facts, &p.codec) {
+    if let Some(reason) = process::skip_reason(&facts, &p.codec, &item.rel_path) {
         state(lib, &job.id, "skipped", Some(&reason)).await?;
         return Ok(());
     }
@@ -358,7 +358,7 @@ async fn convert(
             "An MKV with this name already exists. The original was kept.",
         ));
     }
-    let encoder = process::choose_encoder(p).await?;
+    let operation = process::Operation::select(p, &facts).await?;
     job.source_hash = Some(process::hash(&source_path).await?);
     let stage = root.new_trash_dir("conversion")?;
     root.directory(".popcornstash/Trash")?.sync_all()?;
@@ -367,7 +367,7 @@ async fn convert(
         sqlx::query("UPDATE conversion_jobs SET stage=?,source_hash=?,encoder=? WHERE id=?")
             .bind(&stage)
             .bind(&job.source_hash)
-            .bind(&encoder.label)
+            .bind(operation.label())
             .bind(&job.id)
             .execute(&lib.db)
             .await;
@@ -385,7 +385,14 @@ async fn convert(
         ));
     }
     let output = process::descriptor_path(&folder, &lib.layout.abs(&stage)?).join("output.mkv");
-    process::encode(lib, job, p, &encoder, &source_path, &output, &facts, cancel).await?;
+    match &operation {
+        process::Operation::Remux { .. } => {
+            process::remux(lib, job, &source_path, &output, &facts, cancel).await?;
+        }
+        process::Operation::Encode(encoder) => {
+            process::encode(lib, job, p, encoder, &source_path, &output, &facts, cancel).await?;
+        }
+    }
     let output_file = root.file(&format!("{stage}/output.mkv"))?;
     // No replacement is possible without a saving. Avoid decoding both complete
     // videos only to discard a larger output afterwards.
@@ -400,7 +407,7 @@ async fn convert(
         return Ok(());
     }
     state(lib, &job.id, "verifying", None).await?;
-    process::verify(lib, job, &source_path, &output, &facts, &encoder, cancel).await?;
+    process::verify(lib, job, &source_path, &output, &facts, &operation, cancel).await?;
     output_file.sync_all()?;
     job.output_hash = Some(process::hash(&output).await?);
     if process::hash(&source_path).await?.as_str() != job.source_hash.as_deref().unwrap_or("")

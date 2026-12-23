@@ -1,0 +1,133 @@
+package com.thekozugroup.popcornstash.feature.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.thekozugroup.popcornstash.data.api.ApiClient
+import com.thekozugroup.popcornstash.data.api.ApiException
+import com.thekozugroup.popcornstash.data.api.ConversionPolicy
+import com.thekozugroup.popcornstash.data.api.TranscodingLibrary
+import com.thekozugroup.popcornstash.data.api.TranscodingOverview
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal data class TranscodingUi(
+    val overview: TranscodingOverview? = null,
+    val loadError: String? = null,
+    val actionError: String? = null,
+    val busy: Boolean = false,
+    val unavailable: Boolean = false,
+) {
+    val editable get() = overview != null && !busy && loadError == null
+}
+
+internal sealed interface TranscodingAction {
+    data class Change(val library: TranscodingLibrary, val next: ConversionPolicy) : TranscodingAction
+    data object Clear : TranscodingAction
+}
+
+internal class TranscodingModel(private val api: ApiClient) : ViewModel() {
+    private val mutable = MutableStateFlow(TranscodingUi())
+    val state = mutable.asStateFlow()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val requests = Mutex()
+
+    // Owned by the visible page. Event bursts queue at most one follow-up read, even
+    // during a slow request. The fallback timer starts after each read completes.
+    suspend fun watch(changes: Flow<Unit>) = coroutineScope {
+        launch { changes.collect { if (!state.value.unavailable) retry() } }
+        while (isActive) {
+            requests.withLock {
+                if (!state.value.busy) refresh()
+            }
+            if (state.value.unavailable) wake.receive()
+            else withTimeoutOrNull(2_000) { wake.receive() }
+        }
+    }
+
+    fun retry() {
+        if (state.value.overview == null) mutable.update { it.copy(loadError = null) }
+        wake.trySend(Unit)
+    }
+    fun dismissError() { mutable.update { it.copy(actionError = null) } }
+
+    private fun deny(error: ApiException) {
+        mutable.value = TranscodingUi(loadError = error.message, unavailable = true)
+    }
+
+    private suspend fun refresh() {
+        try {
+            val fresh = withContext(Dispatchers.IO) { api.transcoding() }
+            mutable.update { it.copy(overview = fresh, loadError = null, unavailable = false) }
+        } catch (error: ApiException) {
+            when (error.status) {
+                401, 403 -> deny(error)
+                404, 405 -> mutable.update {
+                    it.copy(loadError = "Transcoding is unavailable on this server. Update the server and try again.", unavailable = true)
+                }
+                else -> mutable.update {
+                    it.copy(loadError = error.message, unavailable = error.code == ApiException.CODE_UNEXPECTED)
+                }
+            }
+        }
+    }
+
+    // Writes survive rotation, but belong to this page's session. A read already
+    // in flight must finish first and can never replace a newer write response.
+    fun confirm(action: TranscodingAction) {
+        if (!state.value.editable) return
+        mutable.update { it.copy(busy = true, actionError = null) }
+        viewModelScope.launch {
+            requests.withLock {
+                try {
+                    if (state.value.loadError != null) return@withLock
+                    when (action) {
+                        TranscodingAction.Clear -> {
+                            val fresh = withContext(Dispatchers.IO) { api.clearTranscodingActivity() }
+                            mutable.update { it.copy(overview = fresh) }
+                        }
+                        is TranscodingAction.Change -> change(action)
+                    }
+                } catch (error: ApiException) {
+                    if (error.status == 401 || error.status == 403) {
+                        deny(error)
+                    } else {
+                        val task = if (action == TranscodingAction.Clear) "clear activity" else "save changes"
+                        mutable.update { it.copy(actionError = "Could not $task. ${error.message}") }
+                    }
+                } finally {
+                    mutable.update { it.copy(busy = false) }
+                    if (!state.value.unavailable) retry()
+                }
+            }
+        }
+    }
+
+    private suspend fun change(action: TranscodingAction.Change) {
+        // PUT replaces the entire policy. Do not apply an old confirmation to a
+        // renamed library or silently overwrite someone else's quality or compute.
+        val fresh = withContext(Dispatchers.IO) { api.transcoding() }
+        val before = action.library
+        val current = fresh.libraries.singleOrNull { it.id == before.id }
+        if (current == null || current.name != before.name || current.policy != before.policy) {
+            mutable.update { it.copy(overview = fresh, actionError = "The library changed. Review its settings and try again.") }
+            return
+        }
+        val saved = withContext(Dispatchers.IO) { api.saveLibraryConversion(current.id, action.next) }
+        val libraries = fresh.libraries.map {
+            if (it.id != current.id) it
+            else it.copy(policy = saved.policy, pending = saved.pending.toLong(), savings = saved.savings)
+        }
+        mutable.update { it.copy(overview = fresh.copy(libraries = libraries)) }
+    }
+}

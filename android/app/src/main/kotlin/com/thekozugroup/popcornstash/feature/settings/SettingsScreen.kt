@@ -73,7 +73,6 @@ data class WebSettingsPage(val label: String, val path: String)
  */
 fun webSettingsPages(role: PersonRole): List<WebSettingsPage> = if (role == PersonRole.Owner) {
     listOf(
-        WebSettingsPage("Transcoding", "settings/transcoding"),
         WebSettingsPage("Sorting and trash", "settings/libraries"),
         WebSettingsPage("Clean files", "clean"),
         WebSettingsPage("VPN", "settings/vpn"),
@@ -89,6 +88,7 @@ fun webSettingsPages(role: PersonRole): List<WebSettingsPage> = if (role == Pers
 /** What the owner's Libraries section does when tapped. */
 class LibrarySettingsActions(
     val onRetry: () -> Unit = {},
+    val onTranscoding: () -> Unit = {},
     val onOpen: (Library) -> Unit = {},
     /** Opens the editor for a new library; [folder] when it is made from a folder that is already there. */
     val onNew: (folder: String?) -> Unit = {},
@@ -137,7 +137,17 @@ fun SettingsRootPage(
                 leading = { LucideIcon(PopcornIcons.Server, contentDescription = null, tint = Popcorn.colors.textMuted) },
             )
         }
-        if (libraries != null) {
+        if (user.role == PersonRole.Owner && libraries != null) {
+            item(key = "transcoding") {
+                RowDivider()
+                ListRow(
+                    title = "Transcoding",
+                    supporting = "Video conversion and storage savings",
+                    onClick = actions.onTranscoding,
+                    leading = { LucideIcon(LibraryIcons.glyph("clapperboard"), contentDescription = null, tint = Popcorn.colors.textMuted) },
+                    trailing = { LucideIcon(PopcornIcons.Open, contentDescription = null, tint = Popcorn.colors.textMuted, size = 20.dp) },
+                )
+            }
             librariesSection(libraries, actions, onDelete = { confirmDeleteId = it.id })
             foldersSection(libraries.folders, actions)
         }

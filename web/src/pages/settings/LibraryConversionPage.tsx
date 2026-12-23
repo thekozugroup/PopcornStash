@@ -95,10 +95,10 @@ function ConversionSettings() {
           <CheckboxInput label="Convert this library automatically" value={draft.enabled} onChange={enabled => change({enabled})} isDisabled={busy} description="Enabling this allows originals to be replaced. Only smaller files that pass full-video, frame, audio and subtitle checks are kept." />
           <Text type="supporting" color="secondary">Item titles, folders, favourites and watch progress stay with the video. HDR, rotated videos and formats that cannot be preserved are kept unchanged.</Text>
         </SettingsGroup>
-        <SettingsGroup title="Format and quality" description="AV1 saves space on modern devices. H.265 works with a wider range of players.">
+        <SettingsGroup title="Format and quality" description="Videos are saved as MKV. When a video already uses your chosen codec, the server can copy its tracks without recompressing them.">
           <div {...stylex.props(styles.field)}>
             <Selector label="Video format" value={draft.codec} onChange={codec => change({codec: codec as ConversionPolicy['codec']})} options={[{value: 'av1', label: 'AV1'}, {value: 'hevc', label: 'H.265 (HEVC)'}]} presentation="adaptive" width="100%" isDisabled={busy} />
-            <Selector label="Quality" value={draft.quality} onChange={quality => change({quality: quality as ConversionPolicy['quality']})} options={[{value: 'high', label: 'Higher quality'}, {value: 'balanced', label: 'Balanced'}, {value: 'small', label: 'Smaller files'}]} description="Conversion is lossy. Higher quality keeps more detail; a file is replaced only if it also saves space." presentation="adaptive" width="100%" isDisabled={busy} />
+            <Selector label="Quality" value={draft.quality} onChange={quality => change({quality: quality as ConversionPolicy['quality']})} options={[{value: 'high', label: 'Higher quality'}, {value: 'balanced', label: 'Balanced'}, {value: 'small', label: 'Smaller files'}]} description="Quality applies only when re-encoding. Higher quality keeps more detail." presentation="adaptive" width="100%" isDisabled={busy} />
           </div>
         </SettingsGroup>
         <SettingsGroup title="Processing" description="Runs on this server. Automatic prefers a tested GPU and uses the CPU when no compatible GPU is available.">

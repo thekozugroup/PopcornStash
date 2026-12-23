@@ -198,6 +198,14 @@ impl Facts {
     fn video(&self) -> Option<&Value> {
         self.streams.iter().find(|s| s["codec_type"] == "video")
     }
+    fn matches_codec(&self, codec: &str) -> bool {
+        self.video().is_some_and(|v| v["codec_name"] == codec)
+    }
+    fn matroska(&self) -> bool {
+        self.format["format_name"]
+            .as_str()
+            .is_some_and(|names| names.split(',').any(|name| name == "matroska"))
+    }
 }
 pub(super) async fn probe(path: &Path) -> Result<Facts> {
     let mut cmd = tools::command(tools::FFPROBE);
@@ -220,8 +228,17 @@ pub(super) async fn probe(path: &Path) -> Result<Facts> {
     let output = tools::run_ok(cmd, tools::FFPROBE, Duration::from_secs(120)).await?;
     Ok(serde_json::from_slice(&output.stdout)?)
 }
-pub(super) fn skip_reason(f: &Facts, codec: &str) -> Option<String> {
-    if f.video().is_some_and(|v| v["codec_name"] == codec) {
+pub(super) fn skip_reason(f: &Facts, codec: &str, source: &str) -> Option<String> {
+    // FFprobe reports "matroska,webm" for both. Use the catalog path, since
+    // the descriptor passed to FFprobe on Linux has no extension.
+    let extension = Path::new(source)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if f.matches_codec(codec)
+        && (extension.eq_ignore_ascii_case("mkv")
+            || (f.matroska() && !extension.eq_ignore_ascii_case("webm")))
+    {
         return Some("Already in the selected format.".into());
     }
     if f.streams
@@ -262,7 +279,63 @@ pub(super) fn skip_reason(f: &Facts, codec: &str) -> Option<String> {
             "This colour format needs a preservation profile. The original was kept.".into(),
         );
     }
+    if f.matches_codec(codec) && !can_copy_all(f) {
+        return Some(
+            "Some tracks cannot be copied and verified in MKV. The original was kept.".into(),
+        );
+    }
     None
+}
+
+// Only packet streams covered by the full streamhash comparison are eligible.
+// In particular, the RealAudio compatibility exception is for encodes only.
+fn can_copy_all(facts: &Facts) -> bool {
+    facts.streams.iter().all(|s| {
+        let Some(codec) = s["codec_name"].as_str() else {
+            return false;
+        };
+        !matches!(codec, "" | "unknown" | "mov_text")
+            && !convert_audio(s)
+            && s["disposition"]["attached_pic"] != 1
+            && matches!(
+                s["codec_type"].as_str(),
+                Some("video" | "audio" | "subtitle")
+            )
+    })
+}
+
+pub(super) enum Operation {
+    Remux {
+        codec: String,
+        device: Option<String>,
+    },
+    Encode(Encoder),
+}
+
+impl Operation {
+    pub(super) async fn select(p: &Policy, facts: &Facts) -> Result<Self> {
+        if !facts.matches_codec(&p.codec) {
+            return choose_encoder(p).await.map(Self::Encode);
+        }
+        // Copy needs no encoder. Reuse a tested GPU for verification if available.
+        let device = ENCODERS.get().and_then(|encoders| {
+            encoders
+                .iter()
+                .filter(|e| p.compute != "cpu" && e.codec == p.codec)
+                .find_map(|e| e.device.clone())
+        });
+        Ok(Self::Remux {
+            codec: p.codec.clone(),
+            device,
+        })
+    }
+
+    pub(super) fn label(&self) -> &str {
+        match self {
+            Self::Remux { .. } => "MKV · Stream copy",
+            Self::Encode(encoder) => &encoder.label,
+        }
+    }
 }
 
 pub(super) async fn hash(path: &Path) -> Result<String> {
@@ -338,6 +411,63 @@ fn convert_audio(stream: &Value) -> bool {
         && ["cook", "sipr", "ra_288"].contains(&stream["codec_name"].as_str().unwrap_or(""))
 }
 
+pub(super) async fn remux(
+    lib: &Library,
+    job: &Journal,
+    input: &Path,
+    output: &Path,
+    facts: &Facts,
+    cancel: &CancellationToken,
+) -> Result<()> {
+    let mut cmd = tools::command(tools::FFMPEG);
+    cmd.args([
+        "-v",
+        "error",
+        "-nostdin",
+        "-n",
+        "-xerror",
+        "-noautorotate",
+        "-i",
+    ])
+    .arg(tools::ffmpeg_input(input));
+    map_streams(&mut cmd, facts);
+    cmd.args(["-progress", "pipe:1", "-nostats", "-f", "matroska"])
+        .arg(output);
+    run(lib, job, cmd, facts.duration(), Progress::Remuxing, cancel).await?;
+    Ok(())
+}
+
+fn map_streams(cmd: &mut tokio::process::Command, facts: &Facts) {
+    cmd.args([
+        "-map",
+        "0",
+        "-map_metadata",
+        "0",
+        "-map_chapters",
+        "0",
+        "-c",
+        "copy",
+    ]);
+    // Explicit zero flags prevent Matroska from inventing default tracks.
+    for (index, stream) in facts.streams.iter().enumerate() {
+        let flags = stream["disposition"]
+            .as_object()
+            .map(|flags| {
+                flags
+                    .iter()
+                    .filter(|(_, value)| value.as_i64() == Some(1))
+                    .map(|(key, _)| key.as_str())
+                    .collect::<Vec<_>>()
+                    .join("+")
+            })
+            .unwrap_or_default();
+        cmd.args([
+            format!("-disposition:{index}"),
+            if flags.is_empty() { "0".into() } else { flags },
+        ]);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn encode_with_decode(
     lib: &Library,
@@ -367,41 +497,14 @@ async fn encode_with_decode(
         }
     }
     cmd.arg("-i").arg(tools::ffmpeg_input(input));
-    // Copy other streams except RealAudio formats that FFmpeg cannot mux into
-    // Matroska. Their AAC replacement is checked separately from copied bytes.
-    cmd.args([
-        "-map",
-        "0",
-        "-map_metadata",
-        "0",
-        "-map_chapters",
-        "0",
-        "-c",
-        "copy",
-        "-c:v:0",
-        &encoder.name,
-    ]);
-    // Explicit zero flags prevent Matroska from inventing default tracks.
+    map_streams(&mut cmd, facts);
+    cmd.args(["-c:v:0", &encoder.name]);
+    // Only video encodes may substitute AAC for incompatible RealAudio tracks.
     for (index, stream) in facts.streams.iter().enumerate() {
         if convert_audio(stream) {
             cmd.args([format!("-c:{index}"), "aac".into()]);
             cmd.args([format!("-b:{index}"), "128k".into()]);
         }
-        let flags = stream["disposition"]
-            .as_object()
-            .map(|flags| {
-                flags
-                    .iter()
-                    .filter(|(_, value)| value.as_i64() == Some(1))
-                    .map(|(key, _)| key.as_str())
-                    .collect::<Vec<_>>()
-                    .join("+")
-            })
-            .unwrap_or_default();
-        cmd.args([
-            format!("-disposition:{index}"),
-            if flags.is_empty() { "0".into() } else { flags },
-        ]);
     }
     let quality = match p.quality.as_str() {
         "high" => "23",
@@ -464,19 +567,24 @@ pub(super) async fn verify(
     input: &Path,
     output: &Path,
     before: &Facts,
-    encoder: &Encoder,
+    operation: &Operation,
     cancel: &CancellationToken,
 ) -> Result<()> {
     let after = probe(output).await?;
-    validate(before, &after, &encoder.codec)?;
+    let (codec, device) = match operation {
+        Operation::Remux { codec, device } => (codec, device),
+        Operation::Encode(encoder) => (&encoder.codec, &encoder.device),
+    };
+    validate(before, &after, codec)?;
+    let remux = matches!(operation, Operation::Remux { .. });
+    if remux {
+        validate_remux(before, &after)?;
+    }
     // Decode BOTH complete files with errors fatal, including every audio stream.
     // Frame totals must match; a playable prefix is not a successful conversion.
     let mut counts = Vec::new();
     for (index, (path, facts)) in [(input, before), (output, &after)].into_iter().enumerate() {
-        let device = encoder
-            .device
-            .as_deref()
-            .filter(|_| hardware_decodable(facts));
+        let device = device.as_deref().filter(|_| hardware_decodable(facts));
         let count = if let Some(device) = device {
             match decode(
                 lib,
@@ -512,17 +620,21 @@ pub(super) async fn verify(
         .iter()
         .enumerate()
         .filter(|(_, s)| {
-            (s["codec_type"] == "audio" && !convert_audio(s)) || s["codec_type"] == "subtitle"
+            remux
+                || (s["codec_type"] == "audio" && !convert_audio(s))
+                || s["codec_type"] == "subtitle"
         })
         .map(|(index, _)| index)
         .collect();
     if !copied.is_empty() {
-        let original = copied_stream_hash(lib, job, input, &copied, cancel).await?;
-        let converted = copied_stream_hash(lib, job, output, &copied, cancel).await?;
-        if original != converted {
-            return Err(CoreError::external(
-                "Audio or subtitle data changed. The original was kept.",
-            ));
+        let original = copied_stream_hash(lib, job, input, &copied, remux, cancel).await?;
+        let converted = copied_stream_hash(lib, job, output, &copied, remux, cancel).await?;
+        if original != converted || (remux && !complete_stream_hashes(before, &original)) {
+            return Err(CoreError::external(if remux {
+                "Video, audio or subtitle data changed or could not be verified. The original was kept."
+            } else {
+                "Audio or subtitle data changed. The original was kept."
+            }));
         }
     }
     for (index, stream) in before.streams.iter().enumerate() {
@@ -534,6 +646,58 @@ pub(super) async fn verify(
     }
 
     Ok(())
+}
+
+// Streamhash covers packet payloads but not the codec initialization data.
+fn validate_remux(before: &Facts, after: &Facts) -> Result<()> {
+    if !can_copy_all(before)
+        || !after.matroska()
+        || !after.duration().is_finite()
+        || after.duration() <= 0.0
+    {
+        return Err(CoreError::external(
+            "Could not verify the MKV tracks. The original was kept.",
+        ));
+    }
+    for (a, b) in before.streams.iter().zip(&after.streams) {
+        if a["codec_name"] != b["codec_name"]
+            || a["pix_fmt"] != b["pix_fmt"]
+            || a["disposition"] != b["disposition"]
+            || a["extradata_hash"] != b["extradata_hash"]
+            || a["extradata_size"] != b["extradata_size"]
+            || (a["extradata_size"].as_u64().unwrap_or(0) > 0 && !a["extradata_hash"].is_string())
+        {
+            return Err(CoreError::external(
+                "Copied track headers or flags changed. The original was kept.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+// Two identical partial reports (or two empty ones) are not proof of a copy.
+fn complete_stream_hashes(facts: &Facts, report: &str) -> bool {
+    let mut lines = report.lines();
+    let empty = hex::encode(Sha256::digest(b""));
+    for (index, stream) in facts.streams.iter().enumerate() {
+        let kind = match stream["codec_type"].as_str() {
+            Some("video") => 'v',
+            Some("audio") => 'a',
+            Some("subtitle") => 's',
+            _ => return false,
+        };
+        let prefix = format!("{index},{kind},SHA256=");
+        let Some(hash) = lines.next().and_then(|line| line.strip_prefix(&prefix)) else {
+            return false;
+        };
+        if hash.len() != 64
+            || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+            || hash.eq_ignore_ascii_case(&empty)
+        {
+            return false;
+        }
+    }
+    !facts.streams.is_empty() && lines.next().is_none()
 }
 
 async fn decode(
@@ -581,11 +745,15 @@ async fn copied_stream_hash(
     job: &Journal,
     path: &Path,
     streams: &[usize],
+    remux: bool,
     cancel: &CancellationToken,
 ) -> Result<String> {
     let mut cmd = tools::command(tools::FFMPEG);
-    cmd.args(["-v", "error", "-nostdin", "-i"])
-        .arg(tools::ffmpeg_input(path));
+    cmd.args(["-v", "error", "-nostdin"]);
+    if remux {
+        cmd.arg("-xerror");
+    }
+    cmd.arg("-i").arg(tools::ffmpeg_input(path));
     for index in streams {
         cmd.args(["-map", &format!("0:{index}")]);
     }
@@ -935,6 +1103,7 @@ pub(super) fn validate(before: &Facts, after: &Facts, codec: &str) -> Result<()>
 
 enum Progress {
     Encoding,
+    Remuxing,
     Verifying(usize),
 }
 
@@ -965,6 +1134,7 @@ fn failure_message(progress: Progress, stderr: &[u8]) -> &'static str {
             "A legacy stream cannot be stored in MKV. The original was kept."
         }
         Progress::Encoding => "Video encoding failed. The original was kept.",
+        Progress::Remuxing => "Could not copy every track into MKV. The original was kept.",
         Progress::Verifying(0) => "The original could not be fully decoded. It was kept.",
         Progress::Verifying(_) => {
             "The converted video could not be fully decoded. The original was kept."
@@ -974,13 +1144,13 @@ fn failure_message(progress: Progress, stderr: &[u8]) -> &'static str {
 impl Progress {
     fn state(&self) -> &'static str {
         match self {
-            Self::Encoding => "encoding",
+            Self::Encoding | Self::Remuxing => "encoding",
             Self::Verifying(_) => "verifying",
         }
     }
     fn fraction(&self, value: f64) -> f64 {
         match self {
-            Self::Encoding => value,
+            Self::Encoding | Self::Remuxing => value,
             Self::Verifying(index) => (*index as f64 + value) / 2.0,
         }
     }
@@ -1049,6 +1219,58 @@ async fn run(
 mod diagnostic_tests {
     use super::*;
     use tokio::io::AsyncWriteExt;
+
+    #[test]
+    fn remux_requires_a_nonempty_hash_for_every_stream_in_order() {
+        use serde_json::json;
+        let facts = Facts {
+            streams: vec![
+                json!({"codec_type":"video","codec_name":"hevc"}),
+                json!({"codec_type":"audio","codec_name":"aac"}),
+                json!({"codec_type":"subtitle","codec_name":"subrip"}),
+            ],
+            chapters: vec![],
+            format: json!({"duration":"1"}),
+        };
+        let digest = hex::encode(Sha256::digest(b"payload"));
+        let empty = hex::encode(Sha256::digest(b""));
+        let report = format!("0,v,SHA256={digest}\n1,a,SHA256={digest}\n2,s,SHA256={digest}");
+        assert!(complete_stream_hashes(&facts, &report));
+        for bad in [
+            String::new(),
+            report.lines().skip(1).collect::<Vec<_>>().join("\n"),
+            report.replace("2,s", "1,a"),
+            report.replace("0,v", "0,a"),
+            report.replacen(&digest, &empty, 1),
+            report.replace(&digest, "not-a-hash"),
+            format!("{report}\n3,s,SHA256={digest}"),
+        ] {
+            assert!(!complete_stream_hashes(&facts, &bad));
+        }
+    }
+
+    #[test]
+    fn remux_rejects_changes_to_video_initialization_data() {
+        use serde_json::json;
+        let mut facts = Facts {
+            streams: vec![
+                json!({"codec_type":"video","codec_name":"av1","extradata_size":17,"extradata_hash":"original"}),
+            ],
+            chapters: vec![],
+            format: json!({"format_name":"mov,mp4","duration":"1"}),
+        };
+        let mut after = Facts {
+            streams: facts.streams.clone(),
+            chapters: vec![],
+            format: json!({"format_name":"matroska,webm","duration":"1"}),
+        };
+        assert!(validate_remux(&facts, &after).is_ok());
+        after.streams[0]["extradata_hash"] = json!("changed");
+        assert!(validate_remux(&facts, &after).is_err());
+        facts.streams[0]["extradata_hash"] = Value::Null;
+        after.streams[0]["extradata_hash"] = Value::Null;
+        assert!(validate_remux(&facts, &after).is_err());
+    }
 
     #[tokio::test]
     async fn diagnostics_larger_than_a_pipe_are_drained_with_bounded_memory() {

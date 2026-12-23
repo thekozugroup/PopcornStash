@@ -16,7 +16,7 @@ pub(super) fn identity(meta: &Metadata) -> (i64, i64) {
 
 // Enumerate the descriptor, not a path through a possibly replaced parent.
 // Include non-directories: a dangling link or a file at the old name blocks adoption.
-fn names(dir: File) -> std::io::Result<Vec<String>> {
+pub(super) fn names(dir: File) -> std::io::Result<Vec<String>> {
     let mut listing = nix::dir::Dir::from_fd(dir.into())?;
     let mut out = Vec::new();
     for entry in listing.iter() {

@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-use super::{Library, defs, folders};
+use super::{Library, cleanup::Root, defs, folders};
 use crate::events::{Event, LibraryChange};
 use crate::{CoreError, Result};
 
@@ -88,6 +88,16 @@ pub fn validate_key(key: &str) -> Result<()> {
     Ok(())
 }
 
+fn import_label(name: &str, origin: &str) -> bool {
+    name == origin
+        || name
+            .strip_prefix(origin)
+            .and_then(|s| s.strip_prefix(" ("))
+            .and_then(|s| s.strip_suffix(')'))
+            .and_then(|s| s.parse::<u32>().ok())
+            .is_some_and(|n| n >= 2)
+}
+
 /// Repair an import's persisted destination as well as its shelf title. A legacy
 /// label alone is not evidence of an on-disk name. Accept a witnessed rename
 /// or the importer's original (possibly collision-numbered) source name.
@@ -117,15 +127,10 @@ pub(super) async fn reconcile_directories(lib: &Library, library: &defs::Library
         .await?;
     for c in candidates {
         if c.follows_directory != Some(true)
-            && !c.origin.as_deref().is_some_and(|origin| {
-                c.name == origin
-                    || c.name
-                        .strip_prefix(origin)
-                        .and_then(|s| s.strip_prefix(" ("))
-                        .and_then(|s| s.strip_suffix(')'))
-                        .and_then(|s| s.parse::<u32>().ok())
-                        .is_some_and(|n| n >= 2)
-            })
+            && !c
+                .origin
+                .as_deref()
+                .is_some_and(|o| import_label(&c.name, o))
         {
             continue;
         }
@@ -142,7 +147,7 @@ pub(super) async fn reconcile_directories(lib: &Library, library: &defs::Library
 
 impl Library {
     pub async fn download_folders(&self, id: &str) -> Result<Vec<DownloadFolder>> {
-        defs::load_one(&self.db, id)
+        let library = defs::load_one(&self.db, id)
             .await?
             .ok_or(CoreError::NotFound)?;
         let sql = format!(
@@ -150,20 +155,74 @@ impl Library {
                 SELECT group_key, min(coalesce(origin,nullif(root,''),'Loose videos')) AS fallback,
                        count(*) AS item_count, sum(size) AS size, max(added_at) AS added_at
                 FROM paths WHERE status='ready' AND kind='video' GROUP BY group_key
+            ), occupied AS (
+                SELECT DISTINCT root FROM paths WHERE status='ready' AND kind='video' AND root<>''
             ), keys AS (
                 SELECT group_key FROM stats UNION SELECT group_key FROM library_download_folders WHERE library_id=?1
             )
             SELECT k.group_key AS key, coalesce(f.name,d.root,s.fallback,'Download') AS name,
                    coalesce(s.item_count,0) AS item_count, coalesce(s.size,0) AS size,
-                   coalesce(s.added_at,0) AS added_at, f.group_key IS NOT NULL AS custom
+                   coalesce(s.added_at,0) AS added_at, f.group_key IS NOT NULL AS custom,
+                   f.follows_directory, occupied.root IS NOT NULL AS occupied, o.name AS origin
             FROM keys k LEFT JOIN stats s USING(group_key) LEFT JOIN directories d USING(group_key)
             LEFT JOIN library_download_folders f ON f.library_id=?1 AND f.group_key=k.group_key
-            ORDER BY name COLLATE NOCASE,k.group_key LIMIT 5001", group_directories()
+            LEFT JOIN occupied ON occupied.root=f.name
+            LEFT JOIN download_origins o ON substr(k.group_key,1,9)='download:' AND o.id=substr(k.group_key,10)
+            ORDER BY name COLLATE NOCASE,k.group_key", group_directories()
         );
-        let rows = sqlx::query_as::<_, DownloadFolder>(&sql)
+        #[derive(FromRow)]
+        struct Entry {
+            #[sqlx(flatten)]
+            folder: DownloadFolder,
+            follows_directory: Option<bool>,
+            occupied: bool,
+            origin: Option<String>,
+        }
+        let entries = sqlx::query_as::<_, Entry>(&sql)
             .bind(id)
             .fetch_all(&self.db)
             .await?;
+        // Imported labels survive for attribution and restore. They are not
+        // evidence that an empty folder still exists after an external move.
+        // Preserve virtual folders (including legacy aliases) and never guess
+        // from a failed listing of the library root.
+        let mut rows = Vec::new();
+        let mut present = None;
+        for entry in entries {
+            let f = entry.folder;
+            let physical = entry.follows_directory.unwrap_or_else(|| {
+                entry
+                    .origin
+                    .as_deref()
+                    .is_some_and(|o| import_label(&f.name, o))
+            });
+            if f.item_count == 0 && physical {
+                if entry.occupied {
+                    continue;
+                }
+                let names = present.get_or_insert_with(|| {
+                    let root = Root::open(self.layout.root()).ok()?;
+                    let dir = root.directory(library.folder()).ok()?;
+                    let names = super::observed::names(dir).ok()?;
+                    Some((
+                        root,
+                        names.into_iter().collect::<std::collections::HashSet<_>>(),
+                    ))
+                });
+                if let Some((root, names)) = names
+                    && (!names.contains(&f.name)
+                        || root
+                            .directory(&format!("{}/{}", library.folder(), f.name))
+                            .is_err())
+                {
+                    continue;
+                }
+            }
+            rows.push(f);
+            if rows.len() > 5000 {
+                break;
+            }
+        }
         if rows.len() > 5000 {
             return Err(CoreError::invalid(
                 "This library has more than 5,000 download folders. Use the all-videos view.",

@@ -12,7 +12,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -70,6 +72,10 @@ class StashData(
     /** Waiting files this person can see: the badge on the Downloads square. */
     val readyToImport: StateFlow<Long> = _readyToImport.asStateFlow()
 
+    // Invalidate only. The visible owner page fetches the authoritative snapshot.
+    private val _conversionChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val conversionChanges = _conversionChanges.asSharedFlow()
+
     private var homeReload: Job? = null
     private var inboxReload: Job? = null
 
@@ -115,7 +121,7 @@ class StashData(
                 _readyToImport.value = event.count
                 reloadInboxSoon()
             }
-            is StashEvent.JobChanged -> Unit
+            is StashEvent.JobChanged -> if (event.kind == "library_conversion") _conversionChanges.tryEmit(Unit)
         }
     }
 

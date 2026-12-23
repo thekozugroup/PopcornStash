@@ -95,6 +95,12 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
 
     suspend fun libraries(): List<Library> = get("/api/libraries", LibraryList.serializer()).libraries
 
+    suspend fun transcoding(): TranscodingOverview =
+        get("/api/transcoding", TranscodingOverview.serializer())
+
+    suspend fun clearTranscodingActivity(): TranscodingOverview =
+        send(request("/api/transcoding/clear").post(EMPTY_JSON).build(), TranscodingOverview.serializer())
+
     suspend fun libraryConversion(id: String): LibraryConversion = get("/api/libraries/${seg(id)}/conversion", LibraryConversion.serializer())
 
     suspend fun saveLibraryConversion(id: String, policy: ConversionPolicy): LibraryConversion = send(

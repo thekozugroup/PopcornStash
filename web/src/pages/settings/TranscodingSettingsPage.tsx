@@ -52,7 +52,7 @@ function TranscodingSettings() {
   }
   const data = live.data;
   return <>
-    <SettingsSectionHeader title="Transcoding" subtitle="Make library videos smaller, with full-video checks before originals are replaced." />
+    <SettingsSectionHeader title="Transcoding" subtitle="Save space with MKV. Only smaller videos that pass all checks replace originals." />
     <div {...stylex.props(styles.actions)}>
       <Text type="supporting" color="secondary">{live.error || live.stale ? 'Updates paused. Showing the last available data.' : live.updated ? live.stream === 'open' ? 'Live updates' : 'Updating every 2 seconds' : 'Connecting…'}{live.updated ? ` · Updated ${new Date(live.updated).toLocaleTimeString()}` : ''}</Text>
       <Button label="Refresh" variant="ghost" onClick={live.reload} />

@@ -142,7 +142,7 @@ export function DownloadFoldersView({id, isOwner, renderHeader}: {
     </HStack> : null}
     {isOwner && group && flattening ? <FlattenDownloadFiles key={scope} id={id} groupKey={group.key}
       onMoved={() => setRevision(v => v + 1)} onBusy={setMoving} onClose={() => setFlattening(false)} /> : null}
-    {editing ? <VStack gap={2}>
+    {editing && (!groupKey || group) ? <VStack gap={2}>
       <TextInput label={editing === 'create' ? 'New folder name' : 'Folder name'} value={name} onChange={value=>{setName(value);setPreview(null);}} isDisabled={busy} onEnter={() => { if (name.trim()) void saveName(); }} />
       <Text type="supporting" color="secondary">{editing === 'rename' ? 'Renames the actual folder on Atlas, including its subfolders and other files. Watch history and video details stay with each video.' : 'Creates a folder on Atlas inside this location.'}</Text>
       {preview ? <VStack gap={2}>
@@ -159,7 +159,10 @@ export function DownloadFoldersView({id, isOwner, renderHeader}: {
       <DownloadVideos key={scope} folder={collapsed ? undefined : folder} id={id} group={group} groups={groups}
         selecting={selecting} selected={selected} setSelected={setSelected} onBusy={setMoving}
         onMoved={() => { stopSelecting(); setRevision(v => v + 1); }} /></> :
-      <Text>This folder is no longer available.</Text> : <>
+      <VStack gap={2}>
+        <Text role="status">This folder is no longer available.</Text>
+        <Button label={params.get('view') === 'folders' ? 'Show folders' : 'Return to feed'} variant="secondary" onClick={() => open('')} />
+      </VStack> : <>
       <HStack gap={2} wrap="wrap"><TextInput label="Find a download folder" value={search} onChange={setSearch} hasClear />
         <Selector label="Sort folders" value={sort} onChange={setSort} options={[{value: 'name', label: 'Name'}, {value: 'recent', label: 'Recently added'}, {value: 'size', label: 'Largest first'}]} /></HStack>
       <List hasDividers>{visible?.map(g => <ListItem key={g.key} label={g.name} description={`${formatCount(g.item_count, 'video')} · ${formatBytes(g.size)}`}

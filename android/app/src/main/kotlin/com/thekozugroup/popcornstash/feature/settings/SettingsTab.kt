@@ -7,8 +7,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,12 +31,20 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** The pages of the Settings tab: the first page, and the library editor pushed on top of it. */
+/** Settings and its owner-only pages. */
 @Serializable
 sealed interface SettingsRoute {
     @Serializable
     @SerialName("settings")
     data object Root : SettingsRoute
+
+    @Serializable
+    @SerialName("transcoding")
+    data object Transcoding : SettingsRoute
+
+    @Serializable
+    @SerialName("conversion-options")
+    data class ConversionOptions(val id: String) : SettingsRoute
 
     /** Editing one library. */
     @Serializable
@@ -124,15 +130,30 @@ fun SettingsTab(
                     onSignOut = onSignOut,
                     uploadsRunning = uploadsRunning,
                     updates = updates,
-                    onOpenEditor = { stack.push(it) },
+                    onOpenPage = { stack.push(it) },
                     onNotice = show,
                 )
-                is SettingsRoute.EditLibrary, is SettingsRoute.NewLibrary -> if (services != null) {
+                SettingsRoute.Transcoding -> if (owner) {
+                    TranscodingRoute(
+                        services, page.bottomClearance,
+                        onBack = { stack.pop() },
+                        onOptions = { stack.push(SettingsRoute.ConversionOptions(it)) },
+                    )
+                }
+                is SettingsRoute.ConversionOptions -> if (owner) {
+                    val libraries by services.data.libraries.collectAsStateWithLifecycle()
+                    LibraryConversionRoute(
+                        services.api, route.id, { stack.pop() }, page.bottomClearance,
+                        libraries.valueOrNull?.firstOrNull { it.id == route.id }?.name ?: "this library",
+                    )
+                }
+                is SettingsRoute.EditLibrary, is SettingsRoute.NewLibrary -> if (owner) {
                     LibraryEditorRoute(
                         route = route,
                         services = services,
                         page = page,
                         onBack = { stack.pop() },
+                        onConversion = { stack.push(SettingsRoute.ConversionOptions(it)) },
                         onFinished = { message ->
                             stack.pop()
                             message?.let(show)
@@ -156,7 +177,7 @@ private fun SettingsFirstPage(
     onSignOut: () -> Unit,
     uploadsRunning: Int,
     updates: AppUpdates?,
-    onOpenEditor: (SettingsRoute) -> Unit,
+    onOpenPage: (SettingsRoute) -> Unit,
     onNotice: (String) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -200,8 +221,9 @@ private fun SettingsFirstPage(
         updateActions = updateActions,
         actions = LibrarySettingsActions(
             onRetry = controller::refresh,
-            onOpen = { onOpenEditor(SettingsRoute.EditLibrary(it.id)) },
-            onNew = { folder -> onOpenEditor(SettingsRoute.NewLibrary(folder)) },
+            onTranscoding = { onOpenPage(SettingsRoute.Transcoding) },
+            onOpen = { onOpenPage(SettingsRoute.EditLibrary(it.id)) },
+            onNew = { folder -> onOpenPage(SettingsRoute.NewLibrary(folder)) },
             onMove = { library, step -> controller.move(library.id, step) },
             onDelete = controller::delete,
         ),
@@ -214,6 +236,7 @@ private fun LibraryEditorRoute(
     services: SettingsServices,
     page: TabPage,
     onBack: () -> Unit,
+    onConversion: (String) -> Unit,
     onFinished: (String?) -> Unit,
 ) {
     val id = (route as? SettingsRoute.EditLibrary)?.id
@@ -225,11 +248,8 @@ private fun LibraryEditorRoute(
     val controller = model.controller
     val state by controller.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.finished) { state.finished?.let { onFinished(it.message) } }
-    var conversion by rememberSaveable(id) { mutableStateOf(false) }
-    if (conversion && id != null) {
-        BackHandler { conversion = false }
-        LibraryConversionRoute(services.api, id, { conversion = false }, page.bottomClearance)
-    } else {
-        LibraryEditorPage(state = state, actions = controller, onBack = onBack, bottomClearance = page.bottomClearance, onConversion = { conversion = true })
-    }
+    LibraryEditorPage(
+        state = state, actions = controller, onBack = onBack, bottomClearance = page.bottomClearance,
+        onConversion = { id?.let(onConversion) },
+    )
 }

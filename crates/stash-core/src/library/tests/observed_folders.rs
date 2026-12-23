@@ -366,3 +366,62 @@ async fn later_imports_use_the_confirmed_new_directory_and_reject_split_members(
     );
     assert!(h.exists(&format!("{source_path}/Third.2022.mkv")));
 }
+
+#[tokio::test]
+async fn deleted_and_reoccupied_downloads_leave_no_ghost_shelves() {
+    use crate::library::download_tree::CreateDownloadFolder;
+    let h = harness().await;
+    let lib = &h.lib;
+    let id = STARTING_MOVIES;
+    let current = indexed(&h, "Movies/Adopted/new.mkv", b"one").await;
+    source(&h, &current, "new", "New").await;
+    for (name, key) in [("Gone", "gone"), ("Adopted", "old"), ("Alias", "alias")] {
+        sqlx::query("INSERT INTO download_origins(id,name) VALUES(?,?)")
+            .bind(key)
+            .bind(name)
+            .execute(&lib.db)
+            .await
+            .unwrap();
+        saved(
+            &h,
+            &format!("download:{key}"),
+            if key == "alias" { "User alias" } else { name },
+        )
+        .await;
+    }
+    let custom = lib
+        .create_download_directory(
+            id,
+            &CreateDownloadFolder {
+                name: "Empty".into(),
+                parent: String::new(),
+                key: None,
+            },
+        )
+        .await
+        .unwrap();
+    let virtual_key = lib
+        .name_download_folder(
+            id,
+            &NameFolder {
+                key: None,
+                name: "Virtual".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let keys = |groups: Vec<crate::library::download_folders::DownloadFolder>| {
+        groups.into_iter().map(|g| g.key).collect::<Vec<_>>()
+    };
+    let visible = keys(lib.download_folders(id).await.unwrap());
+    assert!(visible.contains(&custom) && visible.contains(&virtual_key));
+    assert!(visible.contains(&"download:alias".into()) && visible.contains(&"download:new".into()));
+    assert_eq!(visible.len(), 4);
+    std::fs::remove_dir(h.root.join("Movies/Empty")).unwrap();
+    assert!(!keys(lib.download_folders(id).await.unwrap()).contains(&custom));
+    std::os::unix::fs::symlink("Adopted", h.root.join("Movies/Empty")).unwrap();
+    assert!(!keys(lib.download_folders(id).await.unwrap()).contains(&custom));
+    std::fs::create_dir(h.root.join("Movies/Gone")).unwrap();
+    assert!(keys(lib.download_folders(id).await.unwrap()).contains(&"download:gone".into()));
+    assert!(h.exists("Movies/Adopted/new.mkv"));
+}

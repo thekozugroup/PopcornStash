@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -219,6 +220,8 @@ class SettingsTabTest {
     @Test
     fun aFolderBecomesALibraryShownToNobodyUntilChosen() {
         show(F.ownerServer())
+        waitFor("make a library")
+        compose.onNodeWithTag("list Settings").performScrollToIndex(4)
         waitFor("folder row Family 2019")
         compose.onNodeWithTag("folder row Family 2019").performScrollTo().performClick()
         waitFor("folder picker")
@@ -234,6 +237,8 @@ class SettingsTabTest {
         val folders = """{"folders":[{"name":"$long","item_count":3,"video_count":0,"photo_count":3,"other_count":0,
             "suggested":{"content_type":"photos","structure":null}}]}"""
         show(F.ownerServer().only("GET", "/api/libraries/folders", folders))
+        waitFor("make a library")
+        compose.onNodeWithTag("list Settings").performScrollToIndex(4)
         waitFor("folder row $long")
         val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         val node = compose.onNodeWithText("$long/", useUnmergedTree = true).fetchSemanticsNode()
@@ -299,6 +304,39 @@ class SettingsTabTest {
         compose.onNodeWithText("Sign out").performScrollTo().performClick()
         compose.onNodeWithText("Sign out on this phone?").assertIsDisplayed()
         compose.onNodeWithText("PopcornStash forgets your sign-in and everything it kept on this phone. 2 uploads stop.").assertIsDisplayed()
+    }
+
+    @Test
+    fun ownerOpensTranscodingAndOptionsInSettingsAndReturns() {
+        show(F.ownerServer()
+            .on("GET", "/api/transcoding", TranscodingFixtures.overview)
+            .on("GET", "/api/libraries/films/conversion", TranscodingFixtures.detail))
+        waitFor("library row Movies")
+        compose.onNodeWithText("Transcoding").performClick()
+        waitForText("Video libraries")
+        compose.onNodeWithText("Movies · Converting · 42%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Format and options for Movies").performClick()
+        compose.onNodeWithText("More options").performClick()
+        waitForText("Automatic conversion")
+        back()
+        waitForText("Video libraries")
+        back()
+        waitGone("transcoding")
+        waitFor("library row Movies")
+        assertTrue(routes.drain().all { it.startsWith("GET ") })
+    }
+
+    @Test
+    fun memberCannotOpenTranscodingEvenWithAPendingOwnerRoute() {
+        val requests = TabRequests()
+        show(F.ownerServer(), user = member, requests = requests)
+        for (route in listOf(SettingsRoute.Transcoding, SettingsRoute.ConversionOptions("films"))) {
+            compose.runOnUiThread { requests.openSettings(route) }
+            compose.runOnIdle { assertEquals(null, requests.settings) }
+            compose.onNodeWithText("Devices").assertIsDisplayed()
+            compose.onNodeWithText("Transcoding").assertDoesNotExist()
+        }
+        assertTrue(routes.drain().isEmpty())
     }
 
     @Test

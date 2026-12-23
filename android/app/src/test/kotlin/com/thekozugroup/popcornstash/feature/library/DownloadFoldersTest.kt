@@ -84,6 +84,26 @@ class DownloadFoldersTest {
         assertTrue(paths.any { it.startsWith("GET /api/items?") && it.contains("library_id=movies") && it.contains("download_group=download%3Aone") })
         assertTrue(paths.none { it.contains("/folders?") })
     }
+    @Test fun refreshDropsDeletedCollectionAndReturnsToRemainingFolders() {
+        show(); open()
+        groups = groups.drop(1)
+        action("Refresh folders")
+        waitFor("Archive")
+        compose.onNodeWithText("Harbor One").assertDoesNotExist()
+        compose.onNodeWithText("This download folder has no videos yet.").assertDoesNotExist()
+        assertTrue(writes.isEmpty())
+    }
+    @Test fun removedFeedCollectionGoesBackWithoutRequestingItsVideosAgain() {
+        var returned = false
+        show(initialKey = "download:one", onBack = { returned = true })
+        waitFor("Harbor One")
+        val before = paths.count { it.startsWith("GET /api/items?") }
+        groups = groups.drop(1)
+        action("Refresh folders")
+        compose.waitUntil(5_000) { returned }
+        assertEquals(before, paths.count { it.startsWith("GET /api/items?") })
+        assertTrue(writes.isEmpty())
+    }
     @Test fun bulkMoveSendsExactSelectedIdsAndFailureKeepsSelection() {
         failMove = true
         show(); open()

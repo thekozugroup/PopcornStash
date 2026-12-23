@@ -74,6 +74,25 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
         delay(250)
         try {
             val nextGroups = api.downloadFolders(id)
+            // A valid library can lose a collection while it is open. Leave
+            // that collection without treating the entire library as gone.
+            if (current != generation) return@LaunchedEffect
+            if (key.isNotEmpty() && nextGroups.none { it.key == key }) {
+                groups = nextGroups
+                files = emptyList()
+                cursor = null
+                tree = null
+                editing = null
+                selected = emptyList()
+                selecting = false
+                targetMenu = false
+                if (key == initialKey) onBack() else key = ""
+                return@LaunchedEffect
+            }
+            if (target.isNotEmpty() && nextGroups.none { it.key == target }) {
+                target = ""
+                targetMenu = false
+            }
             val page = if (key.isNotEmpty()) api.items(request()) else null
             val nextTree = if (key.isNotEmpty() && !collapsed) api.downloadTree(id,key,folder) else null
             if (current == generation) { groups = nextGroups; tree = nextTree; files = page?.items.orEmpty(); cursor = page?.nextCursor }
@@ -81,7 +100,12 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
             if (e is CancellationException) throw e
             if (current == generation) {
                 error = message(e)
-                if (e is ApiException && e.isNotFound) { files = emptyList(); groups = null; tree = null; onGone() }
+                if (e is ApiException && e.isNotFound) {
+                    files = emptyList(); groups = null; tree = null
+                    if (key.isEmpty()) onGone()
+                    else if (key == initialKey) onBack()
+                    else key = ""
+                }
             }
         }
         finally { if (current == generation) loading = false }
