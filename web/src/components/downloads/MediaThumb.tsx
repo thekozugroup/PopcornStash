@@ -51,7 +51,7 @@ export interface MediaThumbProps {
   iconSize?: number;
 }
 
-export function MediaThumb({src, icon: Icon, width, height, iconSize = 20}: MediaThumbProps) {
+export function MediaThumb({src, icon: Icon, width, height, iconSize = 18}: MediaThumbProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const showImage = Boolean(src) && failedSrc !== src;
   return (

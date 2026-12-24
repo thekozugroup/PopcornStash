@@ -87,7 +87,7 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
             <IconButton
               label={resumable ? `Resume ${download.name}` : `Pause ${download.name}`}
               tooltip={resumable ? 'Resume' : 'Pause'}
-              icon={resumable ? <Play size={18} strokeWidth={1.75} /> : <Pause size={18} strokeWidth={1.75} />}
+              icon={resumable ? <Play size={16} strokeWidth={1.75} /> : <Pause size={16} strokeWidth={1.75} />}
               variant="ghost"
               isLoading={isBusy}
               onClick={() => void toggle()}

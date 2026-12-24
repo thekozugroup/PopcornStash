@@ -1,7 +1,6 @@
 package com.thekozugroup.popcornstash.feature.home
 
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
@@ -130,7 +128,7 @@ private fun ResumeCard(
         )
         Spacer(Modifier.height(Popcorn.media.captionGap))
         Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).padding(top = 2.dp).clearAndSetSemantics { }) {
+            Column(Modifier.weight(1f).clearAndSetSemantics { }) {
                 Text(
                     format.resumeTitle(item),
                     style = Popcorn.type.item,
@@ -138,6 +136,7 @@ private fun ResumeCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     format.resumeLine(item),
                     style = Popcorn.type.metadata,
@@ -159,7 +158,7 @@ private fun ResumeCard(
                             .size(48.dp)
                             .semantics { contentDescription = "More for ${format.resumeTitle(item)}" },
                     ) {
-                        LucideIcon(PopcornIcons.More, contentDescription = null, tint = colors.textMuted, size = 20.dp)
+                        LucideIcon(PopcornIcons.More, contentDescription = null, tint = colors.textMuted, size = 18.dp)
                     }
                 }
                 DropdownMenu(
@@ -167,7 +166,6 @@ private fun ResumeCard(
                     onDismissRequest = { menu = false },
                     containerColor = colors.surface,
                     shape = Popcorn.shapes.panel,
-                    border = BorderStroke(1.dp, colors.divider),
                 ) {
                     PopcornMenuItem(
                         text = { Text("Details", style = Popcorn.type.body) },

@@ -47,10 +47,9 @@ const styles = stylex.create({
     alignItems: 'flex-start',
     gap: 8,
     margin: 0,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border-emphasized'],
+    padding: 16,
+    borderRadius: 'var(--radius-container)',
+    backgroundColor: colorVars['--color-background-muted'],
   },
   previewIcon: {
     display: 'inline-flex',

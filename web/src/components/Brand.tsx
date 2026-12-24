@@ -11,8 +11,8 @@ const styles = stylex.create({
   brand: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 44,
+    gap: 8,
+    minHeight: 'var(--kozu-touch-target)',
     color: colorVars['--color-text-primary'],
     textDecoration: 'none',
     whiteSpace: 'nowrap',
@@ -22,31 +22,31 @@ const styles = stylex.create({
   mark: {
     display: 'block',
     flexShrink: 0,
-    width: 32,
-    height: 32,
+    width: 26,
+    height: 26,
   },
   markLarge: {
     width: 40,
     height: 40,
   },
   word: {
-    fontSize: 19,
-    fontWeight: 650,
+    fontSize: '1.125rem',
+    fontWeight: 680,
     letterSpacing: '-0.6px',
     lineHeight: 1,
   },
   product: {
     marginInlineStart: 6,
     color: colorVars['--color-text-secondary'],
-    fontSize: 12,
+    fontSize: '0.8125rem',
     fontWeight: 500,
-    letterSpacing: '0.02em',
+    letterSpacing: '0',
   },
 });
 
 export function BrandMark({size = 'md'}: {size?: 'md' | 'lg'}) {
   return (
-    <Popcorn size={32} strokeWidth={1.75} aria-hidden="true" {...stylex.props(styles.mark, size === 'lg' && styles.markLarge)} />
+    <Popcorn size={26} strokeWidth={1.75} aria-hidden="true" {...stylex.props(styles.mark, size === 'lg' && styles.markLarge)} />
   );
 }
 

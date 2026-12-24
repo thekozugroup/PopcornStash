@@ -29,7 +29,7 @@ data class ToolbarTokens(
     val squareRadius: Dp = 20.dp,
     val gap: Dp = 8.dp,
     val padding: Dp = 8.dp,
-    val icon: Dp = 24.dp,
+    val icon: Dp = 20.dp,
     val elevation: Dp = 8.dp,
     val border: Dp = 1.dp,
     val glassBlur: Dp = 28.dp,
@@ -69,7 +69,7 @@ data class MediaTokens(
     /** The square of a library's or a file's glyph in a row. */
     val rowGlyph: Dp = 40.dp,
     val progressHeight: Dp = 4.dp,
-    val placeholderIcon: Dp = 22.dp,
+    val placeholderIcon: Dp = 20.dp,
 )
 
 /**

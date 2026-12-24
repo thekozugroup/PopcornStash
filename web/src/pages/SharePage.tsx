@@ -70,11 +70,9 @@ const styles = stylex.create({
     maxWidth: 600,
     paddingBlock: {default: 28, '@media (max-width: 559px)': 20},
     paddingInline: {default: 28, '@media (max-width: 559px)': 16},
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
+    backgroundColor: colorVars['--color-background-muted'],
+    '--popcorn-control-well': 'var(--kozu-surface)',
   },
   summary: {
     display: 'grid',
@@ -88,7 +86,7 @@ const styles = stylex.create({
     width: 44,
     height: 44,
     borderRadius: 'var(--popcorn-radius-media)',
-    backgroundColor: colorVars['--color-background-muted'],
+    backgroundColor: 'var(--kozu-surface)',
     color: colorVars['--color-icon-secondary'],
   },
   iconDone: {
@@ -111,7 +109,7 @@ const styles = stylex.create({
     overflow: 'hidden',
     margin: 0,
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     // Breaks come from the address's own separators (BreakableAddress); only a long
     // run without any (a magnet's hash) breaks where it must.
@@ -122,9 +120,9 @@ const styles = stylex.create({
     paddingBlock: 10,
     paddingInline: 12,
     borderRadius: 'var(--radius-element)',
-    backgroundColor: colorVars['--color-background-muted'],
+    backgroundColor: 'var(--kozu-surface)',
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     overflowWrap: 'anywhere',
     whiteSpace: 'pre-wrap',
@@ -137,19 +135,13 @@ const styles = stylex.create({
     gap: 8,
   },
   vpn: {
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
+    paddingTop: 4,
   },
   note: {
     display: 'flex',
     flexDirection: 'column',
     gap: 6,
     paddingTop: 20,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   noteText: {
     lineHeight: 1.55,
@@ -165,12 +157,6 @@ const styles = stylex.create({
     margin: 0,
     padding: 0,
     listStyle: 'none',
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: colorVars['--color-border'],
   },
   fileRow: {
     display: 'grid',
@@ -178,9 +164,6 @@ const styles = stylex.create({
     columnGap: 14,
     alignItems: 'center',
     paddingBlock: 10,
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   fileText: {
     display: 'flex',
@@ -316,7 +299,7 @@ function ShareNotice({
     <section {...stylex.props(styles.card)} aria-labelledby={headingId}>
       <div {...stylex.props(styles.summary)}>
         <span {...stylex.props(styles.icon)} aria-hidden="true">
-          <Icon size={22} strokeWidth={1.75} />
+          <Icon size={18} strokeWidth={1.75} />
         </span>
         <div {...stylex.props(styles.text)}>
           <Heading level={2} id={headingId}>
@@ -450,7 +433,7 @@ function SharedFiles({id}: {id: string}) {
       <section {...stylex.props(styles.card)} aria-labelledby="share-files-title">
         <div {...stylex.props(styles.summary)}>
           <span {...stylex.props(styles.icon)} aria-hidden="true">
-            <SummaryIcon size={22} strokeWidth={1.75} />
+            <SummaryIcon size={18} strokeWidth={1.75} />
           </span>
           <div {...stylex.props(styles.text)}>
             <Heading level={2} id="share-files-title">
@@ -559,7 +542,7 @@ function SharedLink() {
         <section {...stylex.props(styles.card)} aria-labelledby="share-done-title">
           <div {...stylex.props(styles.summary)}>
             <span {...stylex.props(styles.icon, styles.iconDone)} aria-hidden="true">
-              <CircleCheck size={22} strokeWidth={1.75} />
+              <CircleCheck size={18} strokeWidth={1.75} />
             </span>
             <div {...stylex.props(styles.text)}>
               <Heading level={2} id="share-done-title">
@@ -588,7 +571,7 @@ function SharedLink() {
         <section {...stylex.props(styles.card)} aria-labelledby="share-none-title">
           <div {...stylex.props(styles.summary)}>
             <span {...stylex.props(styles.icon)} aria-hidden="true">
-              <Link2Off size={22} strokeWidth={1.75} />
+              <Link2Off size={18} strokeWidth={1.75} />
             </span>
             <div {...stylex.props(styles.text)}>
               <Heading level={2} id="share-none-title">
@@ -636,7 +619,7 @@ function SharedLink() {
       <section {...stylex.props(styles.card)} aria-labelledby="share-title">
         <div {...stylex.props(styles.summary)}>
           <span {...stylex.props(styles.icon)} aria-hidden="true">
-            <KindIcon size={22} strokeWidth={1.75} />
+            <KindIcon size={18} strokeWidth={1.75} />
           </span>
           <div {...stylex.props(styles.text)}>
             <Heading level={2} id="share-title">

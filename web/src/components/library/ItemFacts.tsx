@@ -5,7 +5,6 @@
  * path unless they ask for it.
  */
 import * as stylex from '@stylexjs/stylex';
-import {colorVars} from '@astryxdesign/core/theme/tokens.stylex';
 import {Button} from '@astryxdesign/core/Button';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Text} from '@astryxdesign/core/Text';
@@ -43,15 +42,13 @@ const styles = stylex.create({
     marginInlineStart: -12,
   },
   details: {
-    paddingTop: 4,
-    paddingBottom: 4,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
+    padding: 16,
+    backgroundColor: 'var(--kozu-subtle)',
+    borderRadius: 'var(--radius-container)',
   },
   // File paths use the metadata style (DESIGN.md) and wrap anywhere.
   path: {
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     overflowWrap: 'anywhere',
   },

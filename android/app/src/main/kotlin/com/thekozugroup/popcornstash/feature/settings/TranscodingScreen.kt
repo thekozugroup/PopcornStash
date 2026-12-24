@@ -1,17 +1,19 @@
 package com.thekozugroup.popcornstash.feature.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -37,6 +39,7 @@ import com.thekozugroup.popcornstash.ui.components.*
 import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
+import com.thekozugroup.popcornstash.ui.theme.PopcornCorners
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
@@ -127,21 +130,26 @@ internal fun TranscodingPage(
                 item("libraries") {
                     DashboardHeading("Video libraries")
                     if (overview.libraries.isNotEmpty()) {
-                        Text(MKV_EXPLANATION, Modifier.padding(horizontal = gutter).padding(bottom = Popcorn.spacing.xs),
+                        Text(MKV_EXPLANATION, Modifier.padding(horizontal = gutter).padding(bottom = Popcorn.spacing.m),
                             style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
                     }
                 }
                 if (overview.libraries.isEmpty()) {
                     item { Note("Create a video library in Settings to start converting videos.") }
                 }
-                items(overview.libraries, key = { "library ${it.id}" }) { library ->
-                    LibraryControls(library, state.editable, onOptions) {
+                itemsIndexed(overview.libraries, key = { _, library -> "library ${library.id}" }) { index, library ->
+                    // Join the rows into one inset surface without giving up lazy composition.
+                    val topRadius = if (index == 0) PopcornCorners.panel else 0.dp
+                    val bottomRadius = if (index == overview.libraries.lastIndex) PopcornCorners.panel else 0.dp
+                    val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
+                    val group = Modifier.padding(horizontal = gutter).clip(shape).background(Popcorn.colors.subtle)
+                    LibraryControls(library, state.editable, onOptions, group) {
                         pending = TranscodingAction.Change(library, it)
                     }
                 }
                 item("activity") {
                     FlowRow(
-                        Modifier.fillMaxWidth().padding(start = gutter, end = 8.dp, top = Popcorn.spacing.m).heightIn(min = 48.dp),
+                        Modifier.fillMaxWidth().padding(start = gutter, end = 8.dp, top = Popcorn.spacing.l).heightIn(min = 48.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.Center,
                         itemVerticalAlignment = Alignment.CenterVertically,
@@ -190,7 +198,7 @@ private fun DashboardHeading(title: String) {
     Text(
         title, style = Popcorn.type.title,
         modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter)
-            .padding(top = Popcorn.spacing.l, bottom = Popcorn.spacing.xs).semantics { heading() },
+            .padding(top = Popcorn.spacing.xl, bottom = Popcorn.spacing.xs).semantics { heading() },
     )
 }
 
@@ -228,13 +236,22 @@ private fun StorageSummary(savings: ConversionSavings) {
     val fraction = if (savings.originalBytes > 0) savings.currentBytes.toDouble() / savings.originalBytes else 0.0
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Popcorn.spacing.gutter).padding(top = Popcorn.spacing.s)
-            .background(Popcorn.colors.subtle, Popcorn.shapes.panel).padding(Popcorn.spacing.m)
+            .background(Popcorn.colors.subtle, Popcorn.shapes.panel).padding(Popcorn.spacing.gutter)
             .semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
     ) {
-        Text("$saved saved (${savings.percentLabel()})", style = Popcorn.type.title.copy(fontFeatureSettings = "tnum"))
+        val amount = Popcorn.type.headline
+        val percentage = Popcorn.type.action
+        val muted = Popcorn.colors.textMuted
+        Text(
+            buildAnnotatedString {
+                append("$saved saved ")
+                withStyle(percentage.toSpanStyle().copy(color = muted)) { append("(${savings.percentLabel()})") }
+            },
+            style = amount.copy(fontFeatureSettings = "tnum"),
+        )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.m),
+            horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
             verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
         ) {
             for (label in listOf(count, "Original $original", "Current $current")) {
@@ -243,7 +260,7 @@ private fun StorageSummary(savings: ConversionSavings) {
         }
         LinearProgressIndicator(
             progress = { fraction.toFloat().coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(8.dp).clearAndSetSemantics {},
+            modifier = Modifier.fillMaxWidth().height(6.dp).clearAndSetSemantics {},
             color = Popcorn.colors.accent, trackColor = Popcorn.colors.outline,
             gapSize = 0.dp, drawStopIndicator = {},
         )
@@ -261,6 +278,7 @@ private fun LibraryControls(
     library: TranscodingLibrary,
     enabled: Boolean,
     onOptions: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onChange: (ConversionPolicy) -> Unit,
 ) {
     val policy = library.policy
@@ -274,27 +292,31 @@ private fun LibraryControls(
             else -> "${savings.videos} videos"
         })
     }.joinToString(" · ")
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stacked = maxWidth <= 360.dp || LocalDensity.current.fontScale > 1.3f
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val stacked = maxWidth <= 320.dp || LocalDensity.current.fontScale > 1.3f
         Column {
-            if (stacked) {
-                Column(Modifier.padding(horizontal = Popcorn.spacing.gutter).padding(top = 12.dp)) {
-                    Text(library.name, Modifier.semantics { heading() }, style = Popcorn.type.action)
-                    Text(supporting, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(end = Popcorn.spacing.xxs), verticalAlignment = Alignment.CenterVertically) {
                 SwitchRow(
-                    label = if (stacked) "Convert" else library.name,
+                    label = library.name,
                     checked = policy.enabled,
                     onCheckedChange = { onChange(policy.copy(enabled = it)) },
                     modifier = Modifier.weight(1f).semantics {
                         if (stacked) contentDescription = "Automatic conversion for ${library.name}"
                     },
                     enabled = enabled,
-                    supporting = supporting.takeUnless { stacked },
+                    supporting = supporting,
+                    horizontalPadding = Popcorn.spacing.m,
                 )
-                FormatMenu(library, enabled, onOptions, onChange)
+                if (!stacked) FormatMenu(library, enabled, onOptions, onChange)
+            }
+            if (stacked) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = Popcorn.spacing.m, end = Popcorn.spacing.xxs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Format", Modifier.weight(1f), style = Popcorn.type.item)
+                    FormatMenu(library, enabled, onOptions, onChange)
+                }
             }
         }
     }
@@ -324,7 +346,7 @@ private fun FormatMenu(
         DropdownMenu(
             expanded = menu && enabled, onDismissRequest = { menu = false },
             shape = Popcorn.shapes.panel, containerColor = colors.surface,
-            border = BorderStroke(1.dp, colors.divider), shadowElevation = 4.dp,
+            shadowElevation = 8.dp,
         ) {
             for (codec in listOf("av1", "hevc")) {
                 val checked = policy.codec == codec
@@ -403,7 +425,7 @@ internal fun ActivityRow(job: ConversionJob, gutter: Dp = Popcorn.spacing.gutter
     }
     val colors = Popcorn.colors
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = Popcorn.spacing.s)
+        Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = Popcorn.spacing.m)
             .semantics(mergeDescendants = true) {
                 if (job.active) {
                     progressBarRangeInfo = if (job.state == "publishing") ProgressBarRangeInfo.Indeterminate
@@ -424,7 +446,8 @@ internal fun ActivityRow(job: ConversionJob, gutter: Dp = Popcorn.spacing.gutter
                     job.active -> colors.text
                     else -> colors.textMuted
                 }
-                withStyle(SpanStyle(color = tone, fontWeight = FontWeight.Medium)) { append(status) }
+                val weight = if (job.active || job.state == "failed") FontWeight.SemiBold else FontWeight.Medium
+                withStyle(SpanStyle(color = tone, fontWeight = weight)) { append(status) }
                 if (job.savedBytes > 0) append(" · ${formatBytes(job.savedBytes)} saved")
             }
             Text(summary, style = Popcorn.type.metadata, color = colors.textMuted)
@@ -433,7 +456,7 @@ internal fun ActivityRow(job: ConversionJob, gutter: Dp = Popcorn.spacing.gutter
             }
         }
         if (job.active) {
-            val bar = Modifier.fillMaxWidth().padding(top = Popcorn.spacing.xxs).height(Popcorn.media.progressHeight).clearAndSetSemantics {}
+            val bar = Modifier.fillMaxWidth().padding(top = Popcorn.spacing.xs).height(Popcorn.media.progressHeight).clearAndSetSemantics {}
             if (job.state == "publishing") {
                 if (Popcorn.reduceMotion) Spacer(bar.background(colors.textMuted, Popcorn.shapes.control))
                 else LinearProgressIndicator(modifier = bar, color = colors.accent, trackColor = colors.divider)

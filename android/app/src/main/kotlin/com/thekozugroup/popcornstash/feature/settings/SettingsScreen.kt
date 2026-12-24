@@ -1,6 +1,5 @@
 package com.thekozugroup.popcornstash.feature.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
@@ -53,7 +53,6 @@ import com.thekozugroup.popcornstash.feature.downloads.breakableUrl
 import com.thekozugroup.popcornstash.navigation.TabPage
 import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.components.ListRow
-import com.thekozugroup.popcornstash.ui.components.RowDivider
 import com.thekozugroup.popcornstash.ui.components.SecondaryButton
 import com.thekozugroup.popcornstash.ui.components.SectionHeading
 import com.thekozugroup.popcornstash.ui.components.TabRootScaffold
@@ -139,13 +138,12 @@ fun SettingsRootPage(
         }
         if (user.role == PersonRole.Owner && libraries != null) {
             item(key = "transcoding") {
-                RowDivider()
                 ListRow(
                     title = "Transcoding",
                     supporting = "Video conversion and storage savings",
                     onClick = actions.onTranscoding,
                     leading = { LucideIcon(LibraryIcons.glyph("clapperboard"), contentDescription = null, tint = Popcorn.colors.textMuted) },
-                    trailing = { LucideIcon(PopcornIcons.Open, contentDescription = null, tint = Popcorn.colors.textMuted, size = 20.dp) },
+                    trailing = { LucideIcon(PopcornIcons.Open, contentDescription = null, tint = Popcorn.colors.textMuted, size = 18.dp) },
                 )
             }
             librariesSection(libraries, actions, onDelete = { confirmDeleteId = it.id })
@@ -153,21 +151,19 @@ fun SettingsRootPage(
         }
         item(key = "web heading") { SectionHeading("On the web") }
         val pages = webSettingsPages(user.role)
-        pages.forEachIndexed { index, web ->
+        pages.forEach { web ->
             item(key = "web ${web.path}") {
                 ListRow(
                     title = web.label,
                     onClick = { onOpenWeb(web) },
                     onClickLabel = "Open ${web.label} on the web",
-                    trailing = { LucideIcon(PopcornIcons.OpenOnWeb, contentDescription = null, tint = Popcorn.colors.textMuted, size = 20.dp) },
+                    trailing = { LucideIcon(PopcornIcons.OpenOnWeb, contentDescription = null, tint = Popcorn.colors.textMuted, size = 18.dp) },
                 )
-                if (index < pages.lastIndex) RowDivider(inset = false)
             }
         }
         if (appUpdates != null) appUpdateSection(appUpdates, updateActions)
         item(key = "sign out") {
             Spacer(Modifier.height(Popcorn.spacing.xl))
-            RowDivider(inset = false)
             ListRow(
                 title = "Sign out",
                 titleColor = Popcorn.colors.textMuted,
@@ -201,7 +197,7 @@ fun SettingsRootPage(
     }
 }
 
-/** The leading glyph of a library or folder row: 20dp on a 40dp `subtle` square with 8dp corners. */
+/** The leading glyph of a library or folder row, centered on a subtle disc. */
 @Composable
 fun GlyphSquare(glyph: LucideGlyph, modifier: Modifier = Modifier) {
     Box(
@@ -211,18 +207,8 @@ fun GlyphSquare(glyph: LucideGlyph, modifier: Modifier = Modifier) {
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        LucideIcon(glyph, contentDescription = null, tint = Popcorn.colors.text, size = 20.dp)
+        LucideIcon(glyph, contentDescription = null, tint = Popcorn.colors.text, size = 18.dp)
     }
-}
-
-/** The rule between library and folder rows, starting where their names start. */
-@Composable
-private fun SquareRowDivider() {
-    HorizontalDivider(
-        thickness = 1.dp,
-        color = Popcorn.colors.divider,
-        modifier = Modifier.padding(start = Popcorn.spacing.gutter + 40.dp + Popcorn.spacing.m),
-    )
 }
 
 @Composable
@@ -267,7 +253,6 @@ private fun LazyListScope.librariesSection(state: LibrarySettingsUi, actions: Li
                 onMove = { step -> actions.onMove(library, step) },
                 onDelete = { onDelete(library) },
             )
-            if (index < shown.lastIndex) SquareRowDivider()
         }
     }
     // Offered once the list is there, so the owner sees what exists before making another.
@@ -295,9 +280,8 @@ private fun LazyListScope.foldersSection(folders: List<UnassignedFolder>, action
         SectionHeading("Folders not in a library")
         SectionSentence("Only owners see what is in them. Make one a library to share it.")
     }
-    itemsIndexed(folders, key = { _, folder -> "folder ${folder.name}" }) { index, folder ->
+    items(folders, key = { folder -> "folder ${folder.name}" }) { folder ->
         FolderRow(folder, onMake = { actions.onNew(folder.name) })
-        if (index < folders.lastIndex) SquareRowDivider()
     }
 }
 
@@ -337,7 +321,7 @@ private fun LibrarySettingsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphSquare(LibraryIcons.glyph(library.icon))
-        Spacer(Modifier.width(Popcorn.spacing.m))
+        Spacer(Modifier.width(Popcorn.spacing.s))
         Column(Modifier.weight(1f)) {
             Text(
                 library.name,
@@ -346,6 +330,7 @@ private fun LibrarySettingsRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(2.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -369,7 +354,6 @@ private fun LibrarySettingsRow(
                 onDismissRequest = { menu = false },
                 shape = Popcorn.shapes.panel,
                 containerColor = colors.surface,
-                border = BorderStroke(1.dp, colors.divider),
                 shadowElevation = 4.dp,
             ) {
                 MenuEntry("Move up", enabled = canMove && index > 0) {
@@ -420,8 +404,8 @@ private fun FolderRow(folder: UnassignedFolder, onMake: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphSquare(PopcornIcons.Folder)
-        Spacer(Modifier.width(Popcorn.spacing.m))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(Popcorn.spacing.s))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // The whole name: a short one stays on one line, a long one wraps at its spaces
             // (a phone shows no tooltip, so an ellipsis would hide the rest for good).
             Text(folderInSentence(folder.name), style = FolderNameStyle, color = colors.text)
@@ -459,8 +443,8 @@ private fun LibraryRowPlaceholder() {
             .clearAndSetSemantics { },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlaceholderBlock(width = 40.dp, height = 40.dp, corner = 8.dp)
-        Spacer(Modifier.width(Popcorn.spacing.m))
+        PlaceholderBlock(width = 40.dp, height = 40.dp, corner = 20.dp)
+        Spacer(Modifier.width(Popcorn.spacing.s))
         Column {
             PlaceholderBlock(width = 112.dp, height = 14.dp)
             Spacer(Modifier.height(Popcorn.spacing.xs))

@@ -24,14 +24,15 @@ const styles = stylex.create({
   row: {
     display: 'grid',
     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
-    columnGap: {default: 12, '@media (max-width: 559px)': 8},
-    rowGap: 4,
+    columnGap: {default: 16, '@media (max-width: 559px)': 12},
+    rowGap: 6,
     alignItems: 'center',
-    paddingBlock: 16,
+    paddingBlock: {default: 20, '@media (max-width: 559px)': 16},
     paddingInline: {default: 20, '@media (max-width: 559px)': 16},
   },
   icon: {
     gridRow: {default: 'auto', '@media (max-width: 559px)': '1 / 3'},
+    alignSelf: {default: 'center', '@media (max-width: 559px)': 'start'},
     display: 'grid',
     placeItems: 'center',
     width: {default: 64, '@media (max-width: 559px)': 40},
@@ -41,13 +42,16 @@ const styles = stylex.create({
     color: colorVars['--color-icon-secondary'],
   },
   title: {
+    fontSize: 'var(--popcorn-item-size)',
+    lineHeight: 1.4,
+    letterSpacing: '-0.01em',
     minWidth: 0,
     overflow: 'hidden',
   },
   body: {
     display: {default: 'flex', '@media (max-width: 559px)': 'contents'},
     flexDirection: 'column',
-    gap: 8,
+    gap: 10,
     minWidth: 0,
   },
   stateLine: {
@@ -73,7 +77,7 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
     minWidth: 0,
   },
   telemetry: {
@@ -81,6 +85,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 4,
     flexWrap: 'wrap',
+    '--color-background-gray': 'var(--kozu-surface)',
     fontVariantNumeric: 'tabular-nums',
   },
   meta: {
@@ -92,7 +97,7 @@ const styles = stylex.create({
     padding: 0,
     listStyle: 'none',
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     fontVariantNumeric: 'tabular-nums',
   },
@@ -146,7 +151,7 @@ export function TransferRow({icon: Icon, name, stateText, progress, tone = 'acti
   return (
     <div {...stylex.props(styles.row)}>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
-        <Icon size={24} strokeWidth={1.75} />
+        <Icon size={20} strokeWidth={1.75} />
       </span>
       <div {...stylex.props(styles.body)} title={detail}>
         <div {...stylex.props(styles.titleLine)} title={name}>

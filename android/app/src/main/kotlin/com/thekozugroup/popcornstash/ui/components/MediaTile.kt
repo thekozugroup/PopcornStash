@@ -138,6 +138,7 @@ fun MediaTile(
             overflow = TextOverflow.Ellipsis,
         )
         if (!line.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
             Text(
                 line,
                 style = Popcorn.type.metadata,

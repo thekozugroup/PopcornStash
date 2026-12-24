@@ -17,11 +17,8 @@ const styles = stylex.create({
     gap: 28,
     paddingBlock: {default: 36, '@media (max-width: 559px)': 24},
     paddingInline: {default: 32, '@media (max-width: 559px)': 16},
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
+    backgroundColor: colorVars['--color-background-muted'],
   },
   intro: {
     display: 'flex',
@@ -43,11 +40,6 @@ const styles = stylex.create({
     rowGap: 12,
     margin: 0,
     padding: 0,
-    // One flat path under a thin divider, not boxes inside the panel.
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
     listStyle: 'none',
   },
   step: {

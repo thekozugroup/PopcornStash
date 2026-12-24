@@ -3,7 +3,6 @@
  * connection facts, and Reconnect / Remove. Updates live from `vpn` events.
  */
 import * as stylex from '@stylexjs/stylex';
-import {colorVars} from '@astryxdesign/core/theme/tokens.stylex';
 import {Button} from '@astryxdesign/core/Button';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Skeleton} from '@astryxdesign/core/Skeleton';
@@ -32,6 +31,7 @@ const styles = stylex.create({
     paddingInline: {default: 28, '@media (max-width: 520px)': 20},
     borderRadius: 'var(--radius-container)',
     backgroundColor: 'var(--kozu-subtle)',
+    '--popcorn-control-well': 'var(--kozu-surface)',
     minWidth: 0,
   },
   head: {
@@ -75,10 +75,7 @@ const styles = stylex.create({
     maxWidth: '68ch',
   },
   facts: {
-    paddingTop: 20,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
+    paddingTop: 4,
   },
   // Facts read as columns: MetadataList spaces items 16px apart, and this
   // trailing room doubles that between columns without widening wrapped rows.

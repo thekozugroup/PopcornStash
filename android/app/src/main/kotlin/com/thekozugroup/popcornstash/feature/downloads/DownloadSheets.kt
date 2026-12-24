@@ -1,5 +1,6 @@
 package com.thekozugroup.popcornstash.feature.downloads
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -28,6 +29,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -51,7 +53,7 @@ import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
-/** A Popcorn bottom sheet: `surface`, 16dp top corners, the content clear of the keyboard and the navigation bar. */
+/** A Popcorn bottom sheet: `surface`, rounded top corners, the content clear of the keyboard and the navigation bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsSheet(onDismiss: () -> Unit, tag: String, gesturesEnabled: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
@@ -78,7 +80,7 @@ fun SheetBody(tag: String, content: @Composable ColumnScope.() -> Unit) {
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = Popcorn.spacing.gutter, end = Popcorn.spacing.gutter, top = Popcorn.spacing.xs, bottom = Popcorn.spacing.m)
+            .padding(start = Popcorn.spacing.gutter, end = Popcorn.spacing.gutter, top = Popcorn.spacing.m, bottom = Popcorn.spacing.m)
             .testTag(tag),
         content = content,
     )
@@ -99,7 +101,11 @@ private fun SheetTitle(text: String) {
 @Composable
 fun popcornFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Popcorn.colors.focus,
-    unfocusedBorderColor = Popcorn.colors.fieldOutline,
+    unfocusedBorderColor = Color.Transparent,
+    focusedContainerColor = Popcorn.colors.subtle,
+    unfocusedContainerColor = Popcorn.colors.subtle,
+    disabledContainerColor = Popcorn.colors.subtle,
+    errorContainerColor = Popcorn.colors.subtle,
     focusedLabelColor = Popcorn.colors.text,
     unfocusedLabelColor = Popcorn.colors.textMuted,
     cursorColor = Popcorn.colors.text,
@@ -114,7 +120,7 @@ fun popcornFieldColors() = OutlinedTextFieldDefaults.colors(
     errorSupportingTextColor = Popcorn.colors.error,
     errorCursorColor = Popcorn.colors.error,
     disabledTextColor = Popcorn.colors.textMuted,
-    disabledBorderColor = Popcorn.colors.divider,
+    disabledBorderColor = Color.Transparent,
     disabledLabelColor = Popcorn.colors.textMuted,
 )
 
@@ -167,7 +173,7 @@ fun AddLinkContent(state: AddLinkState, viaVpn: Boolean, onText: (String) -> Uni
     }
     Spacer(Modifier.height(Popcorn.spacing.l))
     com.thekozugroup.popcornstash.ui.components.DownloadDestinationPicker(libraries, state.libraryId, onLibrary, enabled = !state.busy)
-    Spacer(Modifier.height(Popcorn.spacing.s))
+    Spacer(Modifier.height(Popcorn.spacing.l))
     PrimaryButton(if (check is LinkCheck.Ok && check.link.kind != LinkKind.Http) "Review torrent" else "Add", onClick = onAdd, busy = state.busy, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(Popcorn.spacing.xxs))
     QuietButton("Cancel", onClick = onCancel, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
@@ -278,7 +284,7 @@ fun EditImportContent(
 
 @Composable
 private fun FieldLabel(text: String) {
-    Text(text, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted, modifier = Modifier.padding(bottom = Popcorn.spacing.xxs))
+    Text(text, style = Popcorn.type.action, color = Popcorn.colors.text, modifier = Modifier.padding(bottom = Popcorn.spacing.xs))
 }
 
 @Composable
@@ -346,7 +352,7 @@ private fun KindChoice(selected: Category, enabled: Boolean, onSelect: (Category
 }
 
 /**
- * The live preview, above a thin rule: "Will move to Kids", the folder for owners, and the new
+ * The live preview: "Will move to Kids", the folder for owners, and the new
  * name or what is missing (unless the field that is missing already says so under it).
  */
 @Composable
@@ -354,15 +360,15 @@ private fun Preview(preview: MovePreview?, errors: Map<MoveField, String>) {
     Column(
         Modifier
             .fillMaxWidth()
+            .background(Popcorn.colors.subtle, Popcorn.shapes.panel)
+            .padding(Popcorn.spacing.m)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .testTag("move preview"),
     ) {
-        RowRule(start = 0.dp)
-        Spacer(Modifier.height(Popcorn.spacing.s))
         Row(verticalAlignment = Alignment.Top) {
-            LucideIcon(PopcornIcons.Folder, contentDescription = null, tint = Popcorn.colors.textMuted, size = 18.dp, modifier = Modifier.padding(top = 1.dp))
+            LucideIcon(PopcornIcons.Folder, contentDescription = null, tint = Popcorn.colors.textMuted, size = 18.dp, modifier = Modifier.padding(top = 2.dp))
             Spacer(Modifier.width(Popcorn.spacing.xs))
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs)) {
                 Text(preview?.title ?: "Choose where it goes", style = Popcorn.type.item, color = Popcorn.colors.text)
                 preview?.folder?.let { Text(it, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted) }
                 val last = if (preview?.hint != null) preview.hintBeside(errors) else preview?.fileName?.let { "Renamed to $it" }

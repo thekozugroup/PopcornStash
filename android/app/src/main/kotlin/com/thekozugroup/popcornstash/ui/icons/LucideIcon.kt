@@ -61,7 +61,7 @@ fun LucideIcon(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
-    size: Dp = 24.dp,
+    size: Dp = 20.dp,
     strokeWidth: Float = IconStroke.Regular,
     filled: Boolean = false,
 ) {

@@ -101,7 +101,7 @@ fun HomeScreen(
                 NoLibraries(isOwner, actions.makeLibrary, Modifier.fillParentMaxHeight(0.75f).padding(start = rail).wrapContentHeight())
             }
             else -> {
-                item(key = "top") { Spacer(Modifier.height(Popcorn.spacing.xs)) }
+                item(key = "top") { Spacer(Modifier.height(Popcorn.spacing.s)) }
                 if (value.continueWatching.isNotEmpty()) {
                     item(key = "continue") {
                         val icons = value.libraries.associate { it.library.id to it.library.icon }
@@ -234,7 +234,7 @@ fun HeaderRow(glyph: LucideGlyph, name: String, count: String?, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LucideIcon(glyph, contentDescription = null, tint = colors.textMuted)
-        Spacer(Modifier.width(Popcorn.spacing.s))
+        Spacer(Modifier.width(Popcorn.spacing.xs))
         // The name gives way (with an ellipsis) before the count does; the chevron keeps the end.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -252,7 +252,7 @@ fun HeaderRow(glyph: LucideGlyph, name: String, count: String?, onClick: () -> U
         }
         Spacer(Modifier.width(Popcorn.spacing.s))
         // Sits on the gutter, lined up with the shelf's right edge on a phone.
-        LucideIcon(PopcornIcons.Open, contentDescription = null, tint = colors.textMuted, size = 20.dp)
+        LucideIcon(PopcornIcons.Open, contentDescription = null, tint = colors.textMuted, size = 16.dp)
     }
 }
 

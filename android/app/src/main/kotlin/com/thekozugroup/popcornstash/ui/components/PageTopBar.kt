@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -131,6 +133,12 @@ fun PageTopBar(
             Text(
                 text = title,
                 style = if (onBack != null) Popcorn.type.title else Popcorn.type.headline,
+                autoSize = if (onBack == null && LocalDensity.current.fontScale > 1.3f) {
+                    TextAutoSize.StepBased(
+                        minFontSize = Popcorn.type.title.fontSize,
+                        maxFontSize = Popcorn.type.headline.fontSize,
+                    )
+                } else null,
                 color = colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

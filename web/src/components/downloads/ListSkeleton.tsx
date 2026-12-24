@@ -3,7 +3,6 @@
  * flat panel, so nothing jumps when the data arrives.
  */
 import * as stylex from '@stylexjs/stylex';
-import {colorVars} from '@astryxdesign/core/theme/tokens.stylex';
 import {Skeleton} from '@astryxdesign/core/Skeleton';
 
 const styles = stylex.create({
@@ -14,9 +13,6 @@ const styles = stylex.create({
     alignItems: 'start',
     paddingBlock: 18,
     paddingInline: {default: 20, '@media (max-width: 559px)': 16},
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   lines: {
     display: 'flex',

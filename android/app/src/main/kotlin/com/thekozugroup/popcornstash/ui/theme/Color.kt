@@ -11,17 +11,17 @@ object PopcornPalette {
     val White = Color(0xFFFFFFFF)
     val Black = Color(0xFF000000)
 
-    val Graphite50 = Color(0xFFFAF9F8)
-    val Graphite100 = Color(0xFFF1EFED)
-    val Graphite200 = Color(0xFFE6E2DF)
-    val Graphite300 = Color(0xFFC7C3C2)
+    val Graphite50 = Color(0xFFFAFAFC)
+    val Graphite100 = Color(0xFFF4F5F8)
+    val Graphite200 = Color(0xFFE9EBF0)
+    val Graphite300 = Color(0xFFC6C9D1)
     val Graphite400 = Color(0xFFA5A0A2)
     val Graphite500 = Color(0xFF777278)
-    val Graphite600 = Color(0xFF59555A)
+    val Graphite600 = Color(0xFF5E6470)
     val Graphite700 = Color(0xFF49454A)
-    val Graphite800 = Color(0xFF2B282D)
-    val Graphite900 = Color(0xFF201E22)
-    val Graphite950 = Color(0xFF161517)
+    val Graphite800 = Color(0xFF292B31)
+    val Graphite900 = Color(0xFF1F2025)
+    val Graphite950 = Color(0xFF101114)
 
     val Blue100 = Color(0xFFEEE8F5)
     val Blue300 = Color(0xFFD7BFF1)
@@ -80,7 +80,7 @@ data class PopcornColors(
 )
 
 val LightPopcornColors = PopcornColors(
-    page = PopcornPalette.Graphite50,
+    page = PopcornPalette.White,
     surface = PopcornPalette.White,
     subtle = PopcornPalette.Graphite100,
     divider = PopcornPalette.Graphite200,
@@ -95,7 +95,7 @@ val LightPopcornColors = PopcornColors(
     focus = PopcornPalette.Blue700,
     navigationInk = PopcornPalette.Graphite950,
     mediaProgress = PopcornPalette.Blue300,
-    progressTrack = PopcornPalette.Graphite100,
+    progressTrack = PopcornPalette.Graphite200,
     mediaProgressTrack = PopcornPalette.Graphite950.copy(alpha = 0.9f),
     stage = PopcornPalette.Black,
     mediaControl = PopcornPalette.Graphite950.copy(alpha = 0.62f),
@@ -131,7 +131,7 @@ val DarkPopcornColors = PopcornColors(
     focus = PopcornPalette.Blue300,
     navigationInk = PopcornPalette.Graphite50,
     mediaProgress = PopcornPalette.Blue300,
-    progressTrack = PopcornPalette.Graphite900,
+    progressTrack = PopcornPalette.Graphite800,
     mediaProgressTrack = PopcornPalette.Graphite950.copy(alpha = 0.9f),
     stage = PopcornPalette.Black,
     mediaControl = PopcornPalette.Graphite950.copy(alpha = 0.62f),

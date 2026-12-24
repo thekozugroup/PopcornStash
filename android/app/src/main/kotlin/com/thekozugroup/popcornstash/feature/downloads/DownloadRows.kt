@@ -84,23 +84,14 @@ fun DownloadsSectionHeader(title: String, count: Int?, modifier: Modifier = Modi
             )
             if (count != null) {
                 Spacer(Modifier.width(Popcorn.spacing.xs))
-                Text(count.toString(), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted, maxLines = 1)
+                Text(
+                    count.toString(), style = Popcorn.type.metadata, fontWeight = FontWeight.Medium,
+                    color = Popcorn.colors.textMuted, maxLines = 1,
+                )
             }
         }
         action?.invoke()
     }
-}
-
-/** The 1dp rule between rows. */
-@Composable
-fun RowRule(start: androidx.compose.ui.unit.Dp = Popcorn.spacing.gutter) {
-    Box(
-        Modifier
-            .padding(start = start)
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(Popcorn.colors.divider),
-    )
 }
 
 /**
@@ -137,7 +128,11 @@ fun ThinProgress(fraction: Double?, moving: Boolean, label: String, modifier: Mo
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FactsStrip(facts: List<String>, modifier: Modifier = Modifier, color: Color = Popcorn.colors.textMuted) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
+    ) {
         facts.forEach { Text(it, style = Popcorn.type.metadata, color = color) }
     }
 }
@@ -154,12 +149,12 @@ fun RowIconButton(glyph: LucideGlyph, label: String, description: String, onClic
         IconButton(
             onClick = { if (!busy) onClick() },
             enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = description },
+            modifier = Modifier.size(Popcorn.spacing.minTouch).semantics { contentDescription = description },
         ) {
             if (busy) {
                 CircularProgressIndicator(color = Popcorn.colors.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
             } else {
-                LucideIcon(glyph, contentDescription = null, tint = Popcorn.colors.text, size = 22.dp)
+                LucideIcon(glyph, contentDescription = null, tint = Popcorn.colors.text, size = 18.dp)
             }
         }
     }
@@ -180,7 +175,6 @@ fun RowMoreMenu(name: String, choices: List<MenuChoice>, enabled: Boolean = true
             containerColor = Popcorn.colors.surface,
             shape = Popcorn.shapes.panel,
             shadowElevation = 8.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Popcorn.colors.divider),
         ) {
             choices.forEach { choice ->
                 PopcornMenuItem(
@@ -216,7 +210,6 @@ fun VpnLineRow(line: VpnLine, onOpenSettings: (() -> Unit)?, modifier: Modifier 
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
             .then(
                 if (opens) {
                     Modifier.clickable(onClickLabel = "Open VPN settings on the web", role = Role.Button) { onOpenSettings?.invoke() }
@@ -224,20 +217,28 @@ fun VpnLineRow(line: VpnLine, onOpenSettings: (() -> Unit)?, modifier: Modifier 
                     Modifier
                 },
             )
-            .padding(start = Popcorn.spacing.gutter, end = Popcorn.spacing.gutter, top = Popcorn.spacing.xs, bottom = Popcorn.spacing.s)
+            .padding(horizontal = Popcorn.spacing.gutter)
+            .padding(top = Popcorn.spacing.s)
+            .background(colors.subtle, Popcorn.shapes.panel)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = Popcorn.spacing.m, vertical = Popcorn.spacing.s)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .testTag("vpn line"),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = if (line.detail.isEmpty()) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Box(Modifier.padding(top = 6.dp).size(8.dp).background(dot, Popcorn.shapes.avatar))
-        Spacer(Modifier.width(Popcorn.spacing.s))
-        Column(Modifier.weight(1f)) {
+        val firstLine = with(LocalDensity.current) { Popcorn.type.action.lineHeight.toDp() }
+        Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(8.dp).background(dot, Popcorn.shapes.avatar))
+        }
+        Spacer(Modifier.width(Popcorn.spacing.xs))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs)) {
             Text(line.label, style = Popcorn.type.action, color = words)
             if (line.detail.isNotEmpty()) Text(line.detail, style = Popcorn.type.metadata, color = colors.textMuted)
         }
         if (opens) {
             Spacer(Modifier.width(Popcorn.spacing.s))
-            LucideIcon(PopcornIcons.OpenOnWeb, contentDescription = null, tint = colors.textMuted, size = 20.dp, modifier = Modifier.padding(top = 2.dp))
+            LucideIcon(PopcornIcons.OpenOnWeb, contentDescription = null, tint = colors.textMuted,
+                size = 16.dp, modifier = Modifier.align(Alignment.CenterVertically))
         }
     }
 }
@@ -260,18 +261,18 @@ private fun TransferRowLayout(
     val space = Popcorn.spacing
     val largeText = LocalDensity.current.fontScale > 1.3f
     Column(
-        modifier.fillMaxWidth().padding(start = space.gutter, end = space.xxs, top = space.s, bottom = space.s),
+        modifier.fillMaxWidth().padding(start = space.gutter, end = space.xxs, top = space.m, bottom = space.m),
         verticalArrangement = Arrangement.spacedBy(space.xs),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(space.minTouch).background(Popcorn.colors.subtle, Popcorn.shapes.media),
+                Modifier.size(Popcorn.media.rowGlyph).background(Popcorn.colors.subtle, Popcorn.shapes.avatar),
                 contentAlignment = Alignment.Center,
             ) {
-                LucideIcon(glyph, contentDescription = null, size = 24.dp, tint = Popcorn.colors.textMuted)
+                LucideIcon(glyph, contentDescription = null, size = 18.dp, tint = Popcorn.colors.textMuted)
             }
             Spacer(Modifier.width(space.s))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(space.xxs)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     if (nameLines > 1) breakableName(name) else name,
                     style = Popcorn.type.action,
@@ -340,7 +341,11 @@ fun DownloadRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NetworkChips(download: Download) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         download.knownProgress()?.let {
             NetworkChip(formatPercent(it), null, Popcorn.colors.text, "Progress")
         }
@@ -358,7 +363,13 @@ private fun NetworkChips(download: Download) {
 @Composable
 private fun NetworkChip(text: String, icon: LucideGlyph?, tint: Color, description: String) {
     Row(
-        Modifier.background(Popcorn.colors.subtle, Popcorn.shapes.tag).padding(horizontal = 8.dp, vertical = 4.dp)
+        Modifier
+            .then(
+                if (icon == null) Modifier.background(Popcorn.colors.subtle, Popcorn.shapes.tag)
+                    .padding(horizontal = Popcorn.spacing.xs)
+                else Modifier,
+            )
+            .padding(vertical = 2.dp)
             .clearAndSetSemantics { contentDescription = "$description: $text" },
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -418,7 +429,7 @@ fun FinishedRowView(
             .testTag("finished ${download.id}"),
         verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs)) {
             Text(
                 breakableName(download.name),
                 style = Popcorn.type.action,

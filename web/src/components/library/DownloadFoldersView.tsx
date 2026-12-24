@@ -26,6 +26,7 @@ import {usePagedItems} from './usePagedItems';
 
 const styles = stylex.create({
   wrap: {overflowWrap: 'anywhere'},
+  folders: {backgroundColor: 'var(--kozu-subtle)', borderRadius: 'var(--radius-container)', paddingBlock: 4},
 });
 
 type FolderActions = NonNullable<ComponentProps<typeof DropdownMenu>['items']>;
@@ -155,7 +156,7 @@ export function DownloadFoldersView({id, isOwner, renderHeader}: {
     {error ? <Banner status="error" title="Folders unavailable" description={error} collapsible={false} endContent={<Button label="Try again" variant="secondary" onClick={() => setRevision(v => v + 1)} />} /> : null}
     {groups === null ? <Text role="status">Loading download folders…</Text> : groupKey ? group ?
       <>
-      {!collapsed ? tree ? <List hasDividers>{tree.folders.map(child=><ListItem key={child.folder} label={child.name} description={`${formatCount(child.item_count,'video')} · ${formatBytes(child.size)}`} startContent={<Folder size={24} aria-hidden="true" />} endContent={<ChevronRight size={18} aria-hidden="true" />} onClick={locked ? undefined : () => browse(child.folder)} />)}</List> : <Text role="status">Loading subfolders…</Text> : null}
+      {!collapsed ? tree ? <List xstyle={styles.folders}>{tree.folders.map(child=><ListItem key={child.folder} label={child.name} description={`${formatCount(child.item_count,'video')} · ${formatBytes(child.size)}`} startContent={<Folder size={18} aria-hidden="true" />} endContent={<ChevronRight size={16} aria-hidden="true" />} onClick={locked ? undefined : () => browse(child.folder)} />)}</List> : <Text role="status">Loading subfolders…</Text> : null}
       <DownloadVideos key={scope} folder={collapsed ? undefined : folder} id={id} group={group} groups={groups}
         selecting={selecting} selected={selected} setSelected={setSelected} onBusy={setMoving}
         onMoved={() => { stopSelecting(); setRevision(v => v + 1); }} /></> :
@@ -165,8 +166,8 @@ export function DownloadFoldersView({id, isOwner, renderHeader}: {
       </VStack> : <>
       <HStack gap={2} wrap="wrap"><TextInput label="Find a download folder" value={search} onChange={setSearch} hasClear />
         <Selector label="Sort folders" value={sort} onChange={setSort} options={[{value: 'name', label: 'Name'}, {value: 'recent', label: 'Recently added'}, {value: 'size', label: 'Largest first'}]} /></HStack>
-      <List hasDividers>{visible?.map(g => <ListItem key={g.key} label={g.name} description={`${formatCount(g.item_count, 'video')} · ${formatBytes(g.size)}`}
-        startContent={<Folder size={24} aria-hidden="true" />} endContent={<ChevronRight size={18} aria-hidden="true" />} onClick={() => open(g.key)} />)}</List>
+      <List xstyle={styles.folders}>{visible?.map(g => <ListItem key={g.key} label={g.name} description={`${formatCount(g.item_count, 'video')} · ${formatBytes(g.size)}`}
+        startContent={<Folder size={18} aria-hidden="true" />} endContent={<ChevronRight size={16} aria-hidden="true" />} onClick={() => open(g.key)} />)}</List>
       {!visible?.length ? <Text>{groups.length ? 'No download folders match your search.' : 'No videos here yet. Downloads will appear in their own folders.'}</Text> : null}
     </>}
     </VStack>

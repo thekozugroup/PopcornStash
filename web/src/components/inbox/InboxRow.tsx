@@ -57,6 +57,7 @@ const styles = stylex.create({
     gap: 12,
     minWidth: 0,
   },
+  title: {fontSize: 'var(--popcorn-item-size)', lineHeight: 1.4},
   heading: {
     gridArea: 'heading',
     display: 'flex',
@@ -74,7 +75,7 @@ const styles = stylex.create({
     padding: 0,
     listStyle: 'none',
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     fontVariantNumeric: 'tabular-nums',
   },
@@ -202,13 +203,13 @@ export function InboxRow({
           icon={isPhoto ? ImageIcon : item.kind === 'video' ? Film : FileQuestion}
           width={isPhoto ? 'clamp(64px, 18vw, 96px)' : 'clamp(96px, 24vw, 160px)'}
           height={isPhoto ? 'clamp(64px, 18vw, 96px)' : 'calc(clamp(96px, 24vw, 160px) * 9 / 16)'}
-          iconSize={22}
+          iconSize={18}
         />
       </span>
       <div {...stylex.props(styles.heading)}>
         <HStack gap={2} vAlign="center">
           {onSelect ? <CheckboxInput label={`Select ${fileName}`} isLabelHidden value={selected} isDisabled={isLocked} onChange={onSelect} /> : null}
-          <Text type="label" as="p" maxLines={2} wordBreak="break-word"><BreakableName name={fileName} /></Text>
+          <Text type="label" weight="semibold" xstyle={styles.title} as="p" maxLines={2} wordBreak="break-word"><BreakableName name={fileName} /></Text>
         </HStack>
         <ul {...stylex.props(styles.meta)} aria-label="Details">
           {meta.map(entry => (

@@ -20,11 +20,6 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
   },
-  item: {
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: colorVars['--color-border'],
-  },
   row: {
     display: 'grid',
     gridTemplateColumns: {default: '176px minmax(0, 1fr)', '@media (max-width: 520px)': '120px minmax(0, 1fr)'},
@@ -94,7 +89,7 @@ const styles = stylex.create({
   },
   code: {
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     fontVariantNumeric: 'tabular-nums',
   },
@@ -113,7 +108,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 6,
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     fontVariantNumeric: 'tabular-nums',
   },
@@ -192,7 +187,7 @@ export function EpisodeList({episodes, nextId, label}: {episodes: Item[]; nextId
         // title is "Episode 3" and the season is the tab it sits under.
         const code = episode.episode_title ? formatEpisodeCode(episode.season, episode.episode) : '';
         return (
-          <li key={episode.id} {...stylex.props(styles.item)}>
+          <li key={episode.id}>
             <Link to={itemHref(episode)} {...stylex.props(styles.row)}>
               <EpisodeFrame episode={episode} />
               <span {...stylex.props(styles.text)}>

@@ -1,6 +1,6 @@
 # PopcornStash for Android: design system
 
-The native app adapts Kozu Helm 33 to Material 3. Paper and charcoal frame the library’s imagery, with lavender for navigation and focus. The app uses bundled Inter, a filled selection, and frosted navigation. Reading surfaces, including settings and file pickers, stay opaque. Material components own sheet behavior, safe areas, system Back, focus, and accessibility.
+The native app adapts Kozu Helm 33 to Material 3. White and charcoal frame the library’s imagery, with lavender for navigation and focus. The app uses bundled Inter, a filled selection, and frosted navigation. Reading surfaces, including settings and file pickers, stay opaque. Material components own sheet behavior, safe areas, system Back, focus, and accessibility.
 
 The shared tokens live in `app/src/main/kotlin/com/thekozugroup/popcornstash/ui/theme/`. Record changes with `./gradlew recordRoborazziDebug` and inspect `app/src/test/screenshots/`.
 
@@ -10,14 +10,14 @@ The shared tokens live in `app/src/main/kotlin/com/thekozugroup/popcornstash/ui/
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| Canvas | `#FAF9F8` | `#161517` | Pages and top bar |
-| Surface | `#FFFFFF` | `#201E22` | Opaque sheets, dialogs and navigation fallback |
-| Subtle | `#F1EFED` | `#2B282D` | Neutral controls and placeholders |
-| Ink | `#161517` | `#FAF9F8` | Text and navigation labels |
-| Secondary | `#59555A` | `#C7C3C2` | Metadata and secondary actions |
-| Action | `#2B282D` | `#FAF9F8` | Primary action
+| Canvas | `#FFFFFF` | `#101114` | Pages and top bar |
+| Surface | `#FFFFFF` | `#1F2025` | Opaque sheets, dialogs and navigation fallback |
+| Subtle | `#F4F5F8` | `#292B31` | Neutral controls and placeholders |
+| Ink | `#101114` | `#FAFAFC` | Text and navigation labels |
+| Secondary | `#5E6470` | `#C6C9D1` | Metadata and secondary actions |
+| Action | `#292B31` | `#FAFAFC` | Primary action
 | Selection ink | `#614682` | `#D7BFF1` | Selected glyph, links and progress |
-| On action | `#FFFFFF` | `#161517` | Foreground on primary actions |
+| On action | `#FFFFFF` | `#101114` | Foreground on primary actions |
 | Tint | `#EEE8F5` | `#362941` | Tonal navigation selection and count badge |
 | Focus | `#614682` | `#D7BFF1` | Focused field outline and keyboard navigation marker |
 
@@ -29,13 +29,13 @@ Inter is bundled under the SIL Open Font License. Headings use the kit’s Inter
 
 | Token | Size / line | Weight | Used for |
 | --- | --- | --- | --- |
-| `headline` | 30 / 36 | 500 | Top bar page title |
-| `title` | 20 / 28 | 600 | Section headings, sheet titles |
-| `section` | 18 / 24 | 600 | Shelf headings, subsections |
-| `body` | 17 / 24 | 400 | Sentences and forms |
-| `item` | 14 / 20 | 500 | Tile titles and row names |
-| `action` | 14 / 20 | 600 | Buttons |
-| `metadata` | 13 / 18 | 400, tabular figures | Supporting facts and progress |
+| `headline` | 28 / 36 | 700 | Top bar page title |
+| `title` | 21 / 28 | 700 | Section headings, sheet titles |
+| `section` | 18 / 25 | 700 | Shelf headings, subsections |
+| `body` | 16 / 24 | 400 | Sentences and forms |
+| `item` | 15 / 22 | 500 | Tile titles and row names |
+| `action` | 15 / 22 | 600 | Buttons |
+| `metadata` | 13 / 19 | 400, tabular figures | Supporting facts and progress |
 | `tag` | 12 / 16 | 500, tabular figures | Counts and badges |
 
 ### Spacing (`Tokens.kt`)
@@ -71,7 +71,7 @@ Review informed by [Unslop](https://github.com/heydamir/unslop) by Damir Sokolov
 
 ### Touch and icons
 
-Every target is at least 48dp. Icons are Lucide (the web's set, from the same Lucide release as the web's `lucide-react` 1.55.0) at 24dp with a 1.75 stroke (`IconStroke`); empty-state icons are 28dp at 1.5. The glyphs are generated from the web's `lucide-react` into `ui/icons/LucideGlyphs.kt` (android/README.md, Icons) and drawn with round caps and joins at the stroke asked for. Fixed glyphs are named in `ui/icons/PopcornIcons.kt`; library icons in `ui/icons/LibraryIcons.kt` (with the plain name used for content descriptions and the picker's tooltips), one entry per name in the server's curated list (`GET /api/libraries/icons`, docs/architecture.md section 8), with `folder` for a name the app does not know. `folder` is not in the list an owner picks from: it belongs to folders that are not a library. The plain names are the web's (`web/src/lib/libraryIcons.ts`), checked by `LibraryIconsTest`.
+Every target is at least 48dp. Icons are Lucide (the web's set, from the same Lucide release as the web's `lucide-react` 1.55.0) on a 24-unit grid, usually drawn at 20dp in the dock and 16–18dp in lists with a 1.75 stroke (`IconStroke`); empty-state icons are 28dp at 1.5. The glyphs are generated from the web's `lucide-react` into `ui/icons/LucideGlyphs.kt` (android/README.md, Icons) and drawn with round caps and joins at the stroke asked for. Fixed glyphs are named in `ui/icons/PopcornIcons.kt`; library icons in `ui/icons/LibraryIcons.kt` (with the plain name used for content descriptions and the picker's tooltips), one entry per name in the server's curated list (`GET /api/libraries/icons`, docs/architecture.md section 8), with `folder` for a name the app does not know. `folder` is not in the list an owner picks from: it belongs to folders that are not a library. The plain names are the web's (`web/src/lib/libraryIcons.ts`), checked by `LibraryIconsTest`.
 
 | Place or action | Lucide glyph |
 | --- | --- |
@@ -116,6 +116,7 @@ On Android 12 and later, the page body can be recorded once and replayed through
 ### Tab transitions (`navigation/PageTransitions.kt`)
 
 - Tab pages slide vertically alongside the rail and horizontally above the phone dock. The horizontal direction mirrors in RTL. Pushed pages enter from the end side. The three transition screenshots show Home opening Settings on a phone.
+- In Transcoding, the library name and storage detail label the switch. On panes up to 320dp or above 130% text size, put the format picker on its own row below that switch.
 - Each tab keeps its own back stack, state and scroll position (a saveable state holder per tab, data in a view model per destination). Tapping the current tab again scrolls its first page to the top, or pops its stack to the first page. The stack is `navigation/PageStack.kt`: routes saved with the tab (they survive another tab, a rotation and a recreated process), one saveable state and one view model store per page; a page's view models live until it closes or the person's session ends.
 - Inside a tab, pages open and close with `push`. The toolbar stays while browsing.
 - System Back pops pushed pages first. Back from the Settings root returns to its opening destination. Back from a main tab returns to Home, and from Home it leaves the app. Back closes the viewer or player before anything else.
@@ -125,7 +126,7 @@ On Android 12 and later, the page body can be recorded once and replayed through
 ### Top app bar (`ui/components/PageTopBar.kt`)
 
 - Part of each page, so it slides with it. 64dp tall below the status bar inset, on `page`.
-- Downloads, Home and Search retain their headline and original actions. The trailing circular gear opens Settings. Settings has a Back button, as do pushed pages. Titles stay between Back and the action row.
+- Downloads, Home and Search retain their headline and original actions. The trailing circular gear opens Settings. Settings has a Back button, as do pushed pages. Titles stay between Back and the action row. Above 130% text size, root titles can scale from headline down to title to fit the space left by the action buttons. Keep every action’s touch target intact.
 - Actions keep a 48dp touch target, a 40dp frosted circle and a named tooltip. The library's “Edit library” gear still edits that library. The Downloads actions keep their original order.
 - When the page scrolls under it, a 1dp `divider` rule appears at its bottom edge; no colour change, no shadow.
 - A pushed page that starts with its own large heading under its picture (a show, an item) leaves the bar's title empty until that heading has scrolled away, so the name is never shown twice.
@@ -326,7 +327,7 @@ public-tracker switch with the same behavior as the browser.
 
 ## Private app lock
 
-An opaque graphite page precedes every production entry point. The plain popcorn glyph, Inter heading, one short explanation and one full-width primary action use the existing tokens. No account, server or media details appear while locked. The centered reading column is at most 400dp wide, uses safe insets and scrolls on short windows or large text. Android draws a strong-biometric prompt with Cancel and no device-credential fallback. Missing enrollment offers Android Settings; verification failure keeps Unlock available. Screenshots and Recents previews are protected, and leaving the player pauses video rather than entering picture-in-picture.
+An opaque page precedes every production entry point. The 52dp launcher mark, Inter heading, one short explanation and one full-width primary action use the existing tokens. No account, server or media details appear while locked. The centered reading column is at most 400dp wide, uses safe insets and scrolls on short windows or large text. Android draws a strong-biometric prompt with Cancel and no device-credential fallback. Missing enrollment offers Android Settings; verification failure keeps Unlock available. Screenshots and Recents previews are protected, and leaving the player pauses video rather than entering picture-in-picture.
 
 Library removal keeps files by default. The optional whole-folder choice uses a 48dp checkbox row and an exact-name field. Confirm is disabled until the name matches; Cancel remains available. Folder removal is recoverable in owner web Trash. Clean files opens the owner web cleanup page.
 

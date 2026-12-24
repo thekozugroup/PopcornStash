@@ -26,12 +26,12 @@ const styles = stylex.create({
   panel: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 16,
+    gap: 12,
     padding: {default: 24, '@media (max-width: 559px)': 16},
     borderRadius: 'var(--kozu-radius-sheet)',
     '--popcorn-control-well': 'var(--kozu-surface)',
     backgroundColor: 'var(--kozu-subtle)',
-    marginBottom: 40,
+    marginBottom: {default: 32, '@media (max-width: 559px)': 24},
   },
   form: {
     display: 'grid',
@@ -44,6 +44,7 @@ const styles = stylex.create({
     minWidth: 0,
   },
   destination: {minWidth: 0},
+  linkInput: {paddingInlineStart: 'var(--spacing-4)'},
   submit: {
     alignSelf: 'start',
     minWidth: 112,
@@ -57,7 +58,7 @@ const styles = stylex.create({
     minHeight: 20,
     margin: 0,
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     overflowWrap: 'anywhere',
   },
@@ -211,6 +212,7 @@ export function AddPanel({
               if (!next.trim()) setTouched(false);
             }}
             placeholder="https://… or magnet:?xt=…"
+            xstyle={styles.linkInput}
             htmlName="link"
             autoComplete="off"
             hasClear

@@ -49,22 +49,15 @@ import {formatCount} from '../lib/format';
 
 const styles = stylex.create({
   panel: {
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
-    backgroundColor: colorVars['--color-background-surface'],
+    backgroundColor: colorVars['--color-background-muted'],
+    '--popcorn-control-well': 'var(--kozu-surface)',
     overflow: 'clip',
   },
   list: {
     margin: 0,
     padding: 0,
     listStyle: 'none',
-  },
-  item: {
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   banner: {
     marginBottom: 24,
@@ -292,7 +285,7 @@ export default function InboxPage() {
       : 'Files PopcornStash is not sure about wait here until you choose where they go.';
 
   const renderRow = (item: ItemDetail, index: number, isIgnored: boolean) => (
-    <li key={item.id} {...stylex.props(styles.item)}>
+    <li key={item.id}>
       <InboxRow
         item={item}
         selected={selected.has(item.id)}

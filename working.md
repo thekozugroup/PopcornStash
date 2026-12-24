@@ -1,3 +1,9 @@
+## Android biometric retry and design review
+
+The Pixel owner reported repeated key rejection after scanning and retrying in build 200. The first challenge now uses a per-scan Keystore signature. Its proof is bound to one operation and one fresh challenge. A retry uses an independent biometric-only cipher with a new prompt. Both checks fail closed. No passkey, device-credential or session storage policy changes. The owner also requested closer alignment with the supplied type, icon proportions and borderless layers on both clients. Compare both builds using synthetic screens only.
+
+Reviewed revised Android baselines and both web themes. A second pass caught a split conversion label and a truncated Downloads heading at large text sizes. The format menu now has its own row in narrow layouts. Root titles can fit the remaining width without shrinking the buttons. Verified 70 before/after views across 19 screens in a standalone, offline review. No changes to storage, library data or transfer policies.
+
 ## Glass popcorn and quieter controls
 
 The owner selected sculpted glass on deep blue for the icon and a restrained refresh for both clients. Keep screen backgrounds neutral, preserve the icon-only dock and frosted header controls, and group download status and activity for scanning. Update the Android lock and sign-in screens, transfer sheets and transcoding dashboard. Use the existing biometric gate and server contracts. No data migration.

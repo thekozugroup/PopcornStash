@@ -14,7 +14,7 @@ const styles = stylex.create({
   group: {
     display: 'grid',
     gridTemplateColumns: {default: 'minmax(0, 1fr)', [WIDE]: 'minmax(200px, 260px) minmax(0, 1fr)'},
-    columnGap: 48,
+    columnGap: 40,
     rowGap: 16,
     paddingBlockEnd: {default: 48, '@media (max-width: 520px)': 40},
     minWidth: 0,
@@ -26,7 +26,7 @@ const styles = stylex.create({
     minWidth: 0,
   },
   description: {
-    lineHeight: 1.55,
+    lineHeight: 1.5,
     maxWidth: '62ch',
     textWrap: 'pretty',
   },

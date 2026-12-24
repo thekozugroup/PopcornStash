@@ -14,22 +14,18 @@ const styles = stylex.create({
     listStyle: 'none',
     margin: 0,
     padding: 0,
+    backgroundColor: colorVars['--color-background-muted'],
     overflow: 'hidden',
     borderRadius: 'var(--radius-container)',
   },
-  item: {
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
-  },
   row: {
     display: 'grid',
-    gridTemplateColumns: '20px minmax(0, 1fr) auto',
+    gridTemplateColumns: '16px minmax(0, 1fr) auto',
     alignItems: 'center',
-    columnGap: 14,
+    columnGap: 12,
     minHeight: 48,
     paddingBlock: 10,
-    paddingInline: 8,
+    paddingInline: 16,
     color: colorVars['--color-text-primary'],
     textDecoration: 'none',
     backgroundColor: {default: 'transparent', ':hover': colorVars['--color-overlay-hover']},
@@ -108,10 +104,10 @@ export function HomeNotices({needsReview, downloadsInProgress}: {needsReview: nu
       {notices.map(notice => {
         const Icon = notice.icon;
         return (
-          <li key={notice.key} {...stylex.props(styles.item)}>
+          <li key={notice.key}>
             <Link to={notice.href} {...stylex.props(styles.row)}>
               <span aria-hidden="true" {...stylex.props(styles.icon)}>
-                <Icon size={20} strokeWidth={1.75} />
+                <Icon size={16} strokeWidth={1.75} />
               </span>
               <span {...stylex.props(styles.text)}>
                 <span {...stylex.props(styles.strong)}>{notice.lead}</span>
@@ -119,7 +115,7 @@ export function HomeNotices({needsReview, downloadsInProgress}: {needsReview: nu
               </span>
               <span {...stylex.props(styles.action)}>
                 <span {...stylex.props(styles.actionLabel)}>{notice.action}</span>
-                <ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" />
+                <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
               </span>
             </Link>
           </li>

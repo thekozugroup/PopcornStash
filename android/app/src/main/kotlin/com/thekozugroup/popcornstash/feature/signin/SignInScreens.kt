@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -125,7 +126,7 @@ fun ServerAddressPage(state: SignInUiState, onAddressChange: (String) -> Unit, o
         }
         Heading("Sign in")
         Spacer(Modifier.height(Popcorn.spacing.xs))
-        Sentence("Enter the address you use to open PopcornStash in your browser.")
+        Sentence("Use the address you open in your browser.")
         Spacer(Modifier.height(Popcorn.spacing.l))
         OutlinedTextField(
             value = state.address,
@@ -279,7 +280,7 @@ private fun SignInPage(onBack: (() -> Unit)?, tag: String, content: @Composable 
 @Composable
 private fun Brand() {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-        Image(painterResource(R.drawable.ic_launcher_flat), contentDescription = null, modifier = Modifier.size(44.dp))
+        Image(painterResource(R.drawable.ic_launcher_flat), contentDescription = null, modifier = Modifier.size(36.dp))
         Spacer(Modifier.width(Popcorn.spacing.s))
         Text("PopcornStash", style = Popcorn.type.title, color = Popcorn.colors.text)
     }
@@ -289,7 +290,7 @@ private fun Brand() {
 @Composable
 private fun ServerLine(server: ServerInfo) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-        LucideIcon(PopcornIcons.Server, contentDescription = null, tint = Popcorn.colors.textMuted, size = 20.dp)
+        LucideIcon(PopcornIcons.Server, contentDescription = null, tint = Popcorn.colors.textMuted, size = 18.dp)
         Spacer(Modifier.width(Popcorn.spacing.s))
         // The version follows the address on its line while there is room, else goes under it; it
         // is never squeezed. A long address wraps after a dot or a hyphen, never inside a word.
@@ -379,7 +380,9 @@ private fun Ended(title: String, body: String?, onStartAgain: () -> Unit, action
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Popcorn.colors.focus,
-    unfocusedBorderColor = Popcorn.colors.fieldOutline,
+    unfocusedBorderColor = Color.Transparent,
+    unfocusedContainerColor = Popcorn.colors.subtle,
+    focusedContainerColor = Popcorn.colors.page,
     focusedLabelColor = Popcorn.colors.text,
     unfocusedLabelColor = Popcorn.colors.textMuted,
     cursorColor = Popcorn.colors.text,

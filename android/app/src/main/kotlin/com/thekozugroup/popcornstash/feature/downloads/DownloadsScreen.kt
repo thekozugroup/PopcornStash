@@ -97,7 +97,7 @@ private sealed class Entry(val key: String) {
     data class Transfer(val download: Download) : Entry("download ${download.id}")
     data class ImportsHeader(val count: Int, val acceptAll: Boolean) : Entry("imports")
     data class ImportsFailed(val message: String) : Entry("imports failed")
-    data class Import(val row: ImportRow, val first: Boolean, val ruled: Boolean) : Entry("import ${row.item.id}")
+    data class Import(val row: ImportRow, val first: Boolean) : Entry("import ${row.item.id}")
     data class IgnoredToggle(val count: Int) : Entry("ignored")
     data class Ignored(val row: ImportRow) : Entry("ignored ${row.item.id}")
     data object FinishedHeader : Entry("finished")
@@ -137,7 +137,7 @@ private fun entries(state: DownloadsUiState, ignoredOpen: Boolean, groupByLibrar
             if (state.imports.isNotEmpty() || state.ignored.isNotEmpty() || state.importsError != null) {
                 add(Entry.ImportsHeader(state.imports.size, acceptAll = state.readyToAccept.size >= 2))
                 state.importsError?.let { add(Entry.ImportsFailed(it)) }
-                state.imports.forEachIndexed { index, row -> add(Entry.Import(row, first = index == 0, ruled = index > 0)) }
+                state.imports.forEachIndexed { index, row -> add(Entry.Import(row, first = index == 0)) }
                 if (state.ignored.isNotEmpty()) {
                     add(Entry.IgnoredToggle(state.ignored.size))
                     if (ignoredOpen) state.ignored.forEach { add(Entry.Ignored(it)) }
@@ -317,7 +317,6 @@ private fun EntryView(
         }
         is Entry.ImportsFailed -> LoadFailed(entry.message, onRetry = onRetryLoad, title = "Files to import could not be loaded")
         is Entry.Import -> {
-            if (entry.ruled) RowRule(start = Popcorn.spacing.gutter + 64.dp + Popcorn.spacing.m)
             ImportRowView(
                 row = entry.row,
                 first = entry.first,
@@ -329,11 +328,9 @@ private fun EntryView(
             )
         }
         is Entry.IgnoredToggle -> {
-            RowRule(start = 0.dp)
             IgnoredDisclosure(entry.count, open = ignoredOpen, onToggle = onToggleIgnored)
         }
         is Entry.Ignored -> {
-            RowRule(start = Popcorn.spacing.gutter + 64.dp + Popcorn.spacing.m)
             ImportRowView(
                 row = entry.row,
                 first = false,

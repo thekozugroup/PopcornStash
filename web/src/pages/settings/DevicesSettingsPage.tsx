@@ -55,9 +55,6 @@ const styles = stylex.create({
     rowGap: 16,
     paddingBlock: 20,
     paddingInline: {default: 20, '@media (max-width: 520px)': 16},
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   requestText: {
     display: 'flex',

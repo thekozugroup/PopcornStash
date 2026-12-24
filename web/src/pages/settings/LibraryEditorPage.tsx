@@ -144,9 +144,6 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 8,
     paddingTop: 32,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   banner: {
     marginBottom: 20,

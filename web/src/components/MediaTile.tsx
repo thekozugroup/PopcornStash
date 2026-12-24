@@ -120,7 +120,7 @@ const styles = stylex.create({
   text: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 2,
+    gap: 4,
     minWidth: 0,
   },
   title: {
@@ -128,14 +128,15 @@ const styles = stylex.create({
     WebkitBoxOrient: 'vertical',
     WebkitLineClamp: 2,
     overflow: 'hidden',
-    fontSize: 14,
-    lineHeight: 1.4286,
+    fontSize: 'var(--popcorn-item-size)',
+    letterSpacing: '-0.01em',
+    lineHeight: 1.4,
     fontWeight: fontWeightVars['--font-weight-semibold'],
     overflowWrap: 'anywhere',
   },
   meta: {
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
@@ -245,7 +246,7 @@ export function MediaTile({
           />
         ) : (
           <span {...stylex.props(styles.placeholder)} aria-hidden="true">
-            <Placeholder size={shape === 'square' ? 22 : 28} strokeWidth={1.5} />
+            <Placeholder size={shape === 'square' ? 18 : 22} strokeWidth={1.5} />
           </span>
         )}
         <span {...stylex.props(styles.hoverWash)} aria-hidden="true" />

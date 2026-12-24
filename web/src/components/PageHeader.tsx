@@ -17,13 +17,13 @@ const styles = stylex.create({
     justifyContent: 'space-between',
     columnGap: 24,
     rowGap: 16,
-    marginBottom: {default: 32, '@media (max-width: 799px)': 24},
+    marginBottom: {default: 24, '@media (max-width: 799px)': 16},
   },
   title: {
     minHeight: 48,
     display: 'flex',
     alignItems: 'center',
-    fontSize: {default: 'clamp(2rem, 3vw, 2.375rem)', '@media (max-width: 799px)': '2rem'},
+    fontSize: {default: 'clamp(2rem, 2.5vw, 2.125rem)', '@media (max-width: 799px)': '1.875rem'},
     overflowWrap: 'anywhere',
   },
   copy: {
@@ -38,7 +38,7 @@ const styles = stylex.create({
   // (balance would, and would break paths like /family-photos early).
   subtitle: {
     maxWidth: '58ch',
-    lineHeight: 1.6,
+    lineHeight: 1.5,
     textWrap: 'pretty',
   },
   actionsBelow: {

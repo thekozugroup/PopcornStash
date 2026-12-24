@@ -57,6 +57,14 @@ textarea {
   outline-color: var(--focus-outline-color, var(--color-accent));
 }
 
+/* Let the inset fill define resting fields. Keep Astryx's status, hover,
+   high-contrast and forced-colour edges, including the space for the border. */
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  :is(.astryx-text-input, .astryx-text-area, .astryx-selector[data-variant='input']):not([data-status], :hover, :focus-within) {
+    border-color: transparent;
+  }
+}
+
 /* Astryx fields draw focus on the wrapper around their native controls. */
 .astryx-text-input:has(input:focus-visible),
 .astryx-text-area:has(textarea:focus-visible),

@@ -29,7 +29,7 @@ const styles = stylex.create({
   section: {
     display: 'flex',
     flexDirection: 'column',
-    gap: spacingVars['--spacing-4'],
+    gap: spacingVars['--spacing-3'],
     minWidth: 0,
   },
   header: {
@@ -60,8 +60,7 @@ const styles = stylex.create({
   titleIcon: {
     flexShrink: 0,
     color: colorVars['--color-icon-secondary'],
-    alignSelf: 'flex-start',
-    marginBlockStart: spacingVars['--spacing-0-5'],
+    display: 'block',
   },
   nothing: {
     margin: 0,
@@ -248,7 +247,7 @@ export function Shelf({
         <div {...stylex.props(styles.titleGroup)}>
           {Icon ? (
             <span {...stylex.props(styles.iconTitle)}>
-              <Icon size={18} strokeWidth={1.5} aria-hidden="true" {...stylex.props(styles.titleIcon)} />
+              <Icon size={16} strokeWidth={1.5} aria-hidden="true" {...stylex.props(styles.titleIcon)} />
               <Heading level={headingLevel} id={headingId} xstyle={styles.sectionType}>
                 {title}
               </Heading>
@@ -275,7 +274,7 @@ export function Shelf({
               <div {...stylex.props(styles.arrows)}>
                 <IconButton
                   label={`Scroll ${title} back`}
-                  icon={<ChevronLeft size={18} strokeWidth={1.75} aria-hidden="true" {...stylex.props(styles.arrowIcon)} />}
+                  icon={<ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" {...stylex.props(styles.arrowIcon)} />}
                   variant="ghost"
                   tooltip={edges.start ? 'Beginning of shelf' : 'Previous cards'}
                   isDisabled={edges.start}
@@ -284,7 +283,7 @@ export function Shelf({
                 />
                 <IconButton
                   label={`Scroll ${title} forward`}
-                  icon={<ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" {...stylex.props(styles.arrowIcon)} />}
+                  icon={<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" {...stylex.props(styles.arrowIcon)} />}
                   variant="ghost"
                   tooltip={edges.end ? 'End of shelf' : 'Next cards'}
                   isDisabled={edges.end}

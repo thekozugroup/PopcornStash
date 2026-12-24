@@ -1,10 +1,10 @@
 package com.thekozugroup.popcornstash.feature.downloads
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.data.api.MediaKind
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
-import com.thekozugroup.popcornstash.ui.components.SecondaryButton
+import com.thekozugroup.popcornstash.ui.components.QuietButton
+import com.thekozugroup.popcornstash.ui.components.libraryPickerSurface
 import com.thekozugroup.popcornstash.ui.icons.LibraryIcons
 import com.thekozugroup.popcornstash.ui.icons.LucideGlyph
 import com.thekozugroup.popcornstash.ui.icons.LucideIcon
@@ -56,6 +57,7 @@ fun ImportTarget.glyph(): LucideGlyph = library?.let { LibraryIcons.glyph(it.ico
  * the file's glyph, the name, why it waits, the library picker, and Accept, Edit and More.
  * Only [first] shows Accept as the primary button, so the page keeps one primary action.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImportRowView(
     row: ImportRow,
@@ -80,16 +82,17 @@ fun ImportRowView(
         verticalAlignment = Alignment.Top,
     ) {
         MediaThumb(item.thumb, glyphForKind(item.kind), size = THUMB)
-        Spacer(Modifier.width(Popcorn.spacing.m))
+        Spacer(Modifier.width(Popcorn.spacing.s))
         Column(Modifier.weight(1f)) {
             Text(
                 breakableName(row.fileName),
-                style = Popcorn.type.item,
+                style = Popcorn.type.action,
                 color = Popcorn.colors.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(end = Popcorn.spacing.m),
             )
+            Spacer(Modifier.height(Popcorn.spacing.xxs))
             if (row.reason != null) {
                 Text(row.reason, style = Popcorn.type.metadata, color = Popcorn.colors.text, modifier = Modifier.padding(end = Popcorn.spacing.m))
             }
@@ -107,14 +110,19 @@ fun ImportRowView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val accept = if (row.wantsDetails) "Add details" else "Accept"
                 val canAccept = row.target != null && !locked
-                if (first) {
-                    PrimaryButton(accept, onClick = onAccept, enabled = canAccept || row.busy == RowBusy.Accept, busy = row.busy == RowBusy.Accept)
-                } else {
-                    TonalButton(accept, onClick = onAccept, enabled = canAccept, busy = row.busy == RowBusy.Accept)
+                FlowRow(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (first) {
+                        PrimaryButton(accept, onClick = onAccept, enabled = canAccept || row.busy == RowBusy.Accept, busy = row.busy == RowBusy.Accept)
+                    } else {
+                        TonalButton(accept, onClick = onAccept, enabled = canAccept, busy = row.busy == RowBusy.Accept)
+                    }
+                    QuietButton("Edit", onClick = onEdit, enabled = !locked, modifier = Modifier.defaultMinSize(minWidth = 72.dp))
                 }
-                Spacer(Modifier.width(Popcorn.spacing.xs))
-                SecondaryButton("Edit", onClick = onEdit, enabled = !locked)
-                Spacer(Modifier.weight(1f))
                 if (!row.ignored) {
                     RowMoreMenu(
                         row.fileName,
@@ -127,7 +135,7 @@ fun ImportRowView(
     }
 }
 
-private val THUMB = 64.dp
+private val THUMB = 56.dp
 
 /** "1 h 52 min", "42 min", "38 s". */
 fun formatRuntime(seconds: Double): String {
@@ -196,14 +204,11 @@ fun LibraryPicker(
     ) {
         Row(
             Modifier
+                .libraryPickerSurface(open && !fixed, error)
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled && !fixed)
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .border(
-                    BorderStroke(1.dp, if (error) colors.error else if (fixed) colors.divider else colors.fieldOutline),
-                    Popcorn.shapes.control,
-                )
-                .padding(horizontal = Popcorn.spacing.s)
+                .padding(horizontal = Popcorn.spacing.m, vertical = Popcorn.spacing.xs)
                 .semantics(mergeDescendants = true) {
                     contentDescription = described
                     stateDescription = selected?.name ?: "No library chosen"
@@ -213,8 +218,8 @@ fun LibraryPicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selected != null) {
-                LucideIcon(selected.glyph(), contentDescription = null, tint = colors.textMuted, size = 20.dp)
-                Spacer(Modifier.width(Popcorn.spacing.s))
+                LucideIcon(selected.glyph(), contentDescription = null, tint = colors.textMuted, size = 18.dp)
+                Spacer(Modifier.width(Popcorn.spacing.xs))
             }
             Text(
                 selected?.name ?: "Choose a library",
@@ -229,7 +234,7 @@ fun LibraryPicker(
                     PopcornIcons.Expand,
                     contentDescription = null,
                     tint = colors.textMuted,
-                    size = 20.dp,
+                    size = 16.dp,
                     modifier = Modifier.rotate(if (open) 180f else 0f),
                 )
             }
@@ -241,16 +246,15 @@ fun LibraryPicker(
                 containerColor = colors.surface,
                 shape = Popcorn.shapes.panel,
                 shadowElevation = 8.dp,
-                border = BorderStroke(1.dp, colors.divider),
             ) {
                 choices.forEachIndexed { index, choice ->
                     if (choice.library == null && index > 0) HorizontalDivider(color = colors.divider)
                     val chosen = choice.key == selected?.key
                     PopcornMenuItem(
                         text = { Text(choice.name, style = Popcorn.type.item) },
-                        leadingIcon = { LucideIcon(choice.glyph(), contentDescription = null, tint = colors.textMuted, size = 20.dp) },
+                        leadingIcon = { LucideIcon(choice.glyph(), contentDescription = null, tint = colors.textMuted, size = 18.dp) },
                         trailingIcon = if (chosen) {
-                            { LucideIcon(PopcornIcons.Chosen, contentDescription = "Chosen", tint = colors.text, size = 20.dp) }
+                            { LucideIcon(PopcornIcons.Chosen, contentDescription = "Chosen", tint = colors.text, size = 18.dp) }
                         } else {
                             null
                         },
@@ -284,7 +288,7 @@ fun IgnoredDisclosure(count: Int, open: Boolean, onToggle: () -> Unit, modifier:
             PopcornIcons.Open,
             contentDescription = null,
             tint = Popcorn.colors.textMuted,
-            size = 20.dp,
+            size = 18.dp,
             modifier = Modifier.rotate(if (open) 90f else 0f),
         )
         Spacer(Modifier.width(Popcorn.spacing.s))

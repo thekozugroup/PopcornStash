@@ -38,8 +38,8 @@ fun AppLockScreen(secure: Boolean, busy: Boolean, problem: String?, onUnlock: ()
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 400.dp).fillMaxWidth()) {
-            Image(painterResource(R.drawable.ic_launcher_flat), null, Modifier.size(64.dp))
-            Spacer(Modifier.height(Popcorn.spacing.xl))
+            Image(painterResource(R.drawable.ic_launcher_flat), null, Modifier.size(52.dp))
+            Spacer(Modifier.height(Popcorn.spacing.l))
             Text(if (secure) "PopcornStash is locked" else "Protect your library", style = Popcorn.type.headline,
                 color = Popcorn.colors.text, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(Popcorn.spacing.xs))

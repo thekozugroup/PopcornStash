@@ -26,8 +26,8 @@ const styles = stylex.create({
     paddingBlock: 20,
     paddingInline: {default: 20, '@media (max-width: 559px)': 16},
     borderRadius: 'var(--popcorn-radius-media)',
-    // Zinc Subtle in light, Zinc Black in dark: the form's focus rings keep 3:1 on it.
-    backgroundColor: 'var(--popcorn-control-well)',
+    backgroundColor: 'var(--kozu-surface)',
+    '--popcorn-control-well': 'var(--kozu-subtle)',
   },
   actions: {
     display: 'flex',

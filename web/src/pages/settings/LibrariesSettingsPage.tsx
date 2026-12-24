@@ -209,7 +209,7 @@ function LibraryRow({
       href={editorHref(library.id)}
       startContent={
         <span aria-hidden="true" {...stylex.props(styles.iconSquare)}>
-          <LibraryGlyph name={library.icon} size={20} />
+          <LibraryGlyph name={library.icon} size={18} />
         </span>
       }
       description={
@@ -350,7 +350,7 @@ function UnassignedFoldersGroup() {
               xstyle={isNarrow ? styles.folderRowTop : undefined}
               startContent={
                 <span aria-hidden="true" {...stylex.props(styles.iconSquare)}>
-                  <Folder size={20} strokeWidth={1.5} />
+                  <Folder size={18} strokeWidth={1.5} />
                 </span>
               }
               description={

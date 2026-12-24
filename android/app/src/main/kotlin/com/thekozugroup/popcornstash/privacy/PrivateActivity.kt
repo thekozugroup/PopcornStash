@@ -28,7 +28,8 @@ import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 internal enum class UnlockResult(val message: String? = null) {
     Verified,
     Cancelled,
-    KeyRejected("Android couldn’t verify the unlock key. Tap Unlock to create a fresh key and scan again."),
+    KeyRejected("Android couldn’t verify the scan. Tap Unlock to try a different key."),
+    BothKeysRejected("Android rejected both verification methods. Restart your phone, unlock it, then try again."),
     MissingProof("Android didn’t return a verified biometric scan. Tap Unlock to scan again."),
     Interrupted("Verification was interrupted. Tap Unlock to try again."),
     PhoneLocked("Unlock your phone first, then tap Unlock to scan again."),
@@ -45,7 +46,7 @@ abstract class PrivateActivity : ComponentActivity() {
     private var authenticating by mutableStateOf(false)
     private var askedThisVisit = false
     private var resumed = false
-    private var renewKey = false
+    private var useCipher = false
     private var timeout: Job? = null
     private var cancellation: CancellationSignal? = null
     private var secure by mutableStateOf(false)
@@ -153,6 +154,7 @@ abstract class PrivateActivity : ComponentActivity() {
             // A visit can span multiple attempts. Never let an old callback consume a new scan.
             if (signal !== cancellation || isDestroyed) return
             val outcome = when {
+                result == UnlockResult.KeyRejected && useCipher -> UnlockResult.BothKeysRejected
                 result != UnlockResult.Verified -> result
                 keyguard?.isDeviceLocked != false -> UnlockResult.PhoneLocked
                 !hasStrongBiometrics() -> {
@@ -175,10 +177,14 @@ abstract class PrivateActivity : ComponentActivity() {
             timeout = null
             authenticating = false
             if (outcome == UnlockResult.Verified) {
-                renewKey = false
+                useCipher = false
                 return
             }
-            if (outcome == UnlockResult.KeyRejected) renewKey = true
+            when (outcome) {
+                UnlockResult.KeyRejected -> useCipher = true
+                UnlockResult.BothKeysRejected -> useCipher = false
+                else -> Unit
+            }
             appLock.lock()
             problem = outcome.message
         }
@@ -191,11 +197,13 @@ abstract class PrivateActivity : ComponentActivity() {
             }
         }
         try {
-            confirmBiometric(signal, renewKey) { finish(it) }
+            confirmBiometric(signal, useCipher) { finish(it) }
+        } catch (_: java.io.IOException) {
+            finish(UnlockResult.Unavailable)
         } catch (_: java.security.GeneralSecurityException) {
-            finish(if (renewKey) UnlockResult.Unavailable else UnlockResult.KeyRejected)
+            finish(UnlockResult.KeyRejected)
         } catch (_: java.security.ProviderException) {
-            finish(if (renewKey) UnlockResult.Unavailable else UnlockResult.KeyRejected)
+            finish(UnlockResult.KeyRejected)
         } catch (_: IllegalStateException) {
             finish(UnlockResult.Unavailable)
         } catch (_: SecurityException) {
@@ -203,24 +211,19 @@ abstract class PrivateActivity : ComponentActivity() {
         }
     }
 
-    internal open fun confirmBiometric(signal: CancellationSignal, replaceKey: Boolean, onResult: (UnlockResult) -> Unit) {
-        val cipher = BiometricUnlockKey.newCipher(replaceKey)
+    internal open fun confirmBiometric(signal: CancellationSignal, useCipher: Boolean, onResult: (UnlockResult) -> Unit) {
+        val scan = BiometricUnlockKey.Scan(useCipher)
         val builder = BiometricPrompt.Builder(this)
             .setTitle("Unlock PopcornStash")
             .setDescription("Use strong biometrics to open your private library.")
             .setNegativeButton("Cancel", mainExecutor) { _, _ -> onResult(UnlockResult.Cancelled) }
         if (Build.VERSION.SDK_INT >= 30) builder.setAllowedAuthenticators(BIOMETRIC_STRONG)
         // CryptoObject restricts Android 9/10 to Keystore-backed Class 3 biometrics too.
-        builder.build().authenticate(BiometricPrompt.CryptoObject(cipher), signal, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+        builder.build().authenticate(scan.prompt, signal, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 if (signal !== cancellation) return
                 val biometric = Build.VERSION.SDK_INT < 30 || result.authenticationType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC
-                val returned = result.cryptoObject?.cipher
-                onResult(when {
-                    !biometric || returned !== cipher -> UnlockResult.MissingProof
-                    !BiometricUnlockKey.verify(cipher, returned) -> UnlockResult.KeyRejected
-                    else -> UnlockResult.Verified
-                })
+                onResult(if (biometric) scan.result(result.cryptoObject) else UnlockResult.MissingProof)
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 onResult(when (errorCode) {

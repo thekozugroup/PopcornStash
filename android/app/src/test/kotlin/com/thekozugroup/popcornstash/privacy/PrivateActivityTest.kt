@@ -20,11 +20,11 @@ class PrivateActivityTest {
     class Screen : PrivateActivity() {
         var available = true
         internal var result: ((UnlockResult) -> Unit)? = null
-        val replacements = mutableListOf<Boolean>()
+        val cipherAttempts = mutableListOf<Boolean>()
         var current: android.os.CancellationSignal? = null
         override fun hasStrongBiometrics() = available && getSystemService(KeyguardManager::class.java).isDeviceSecure
-        override fun confirmBiometric(signal: android.os.CancellationSignal, replaceKey: Boolean, onResult: (UnlockResult) -> Unit) {
-            replacements.add(replaceKey)
+        override fun confirmBiometric(signal: android.os.CancellationSignal, useCipher: Boolean, onResult: (UnlockResult) -> Unit) {
+            cipherAttempts.add(useCipher)
             current = signal
             result = onResult
         }
@@ -48,7 +48,7 @@ class PrivateActivityTest {
         controller.windowFocusChanged(true)
         assertNotNull(screen.current)
         controller.windowFocusChanged(false).windowFocusChanged(true)
-        assertEquals(1, screen.replacements.size)
+        assertEquals(1, screen.cipherAttempts.size)
         controller.pause().stop().destroy()
     }
 
@@ -75,7 +75,7 @@ class PrivateActivityTest {
         assertFalse(app.appLock.unlocked.value)
         controller.start().resume().windowFocusChanged(true)
         assertNotSame(challenge, activity.result)
-        assertEquals(2, activity.replacements.size)
+        assertEquals(2, activity.cipherAttempts.size)
         assertFalse(app.appLock.unlocked.value)
         controller.pause().stop().destroy()
     }
@@ -110,10 +110,26 @@ class PrivateActivityTest {
         val problem = screen.problem
         assertFalse("Verification failure returned silently to Unlock", problem.isNullOrBlank())
         screen.requestUnlock()
-        assertEquals(listOf(false, true), screen.replacements)
+        assertEquals(listOf(false, true), screen.cipherAttempts)
         assertFalse(app.appLock.unlocked.value)
         screen.result!!(UnlockResult.Verified)
         assertNull(screen.problem)
+        assertTrue(app.appLock.unlocked.value)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun repeatedKeyRejectionStopsTheReplacementLoopAndStaysLocked() {
+        val controller = foreground()
+        val screen = controller.get()
+        screen.result!!(UnlockResult.KeyRejected)
+        screen.requestUnlock()
+        screen.result!!(UnlockResult.KeyRejected)
+        assertEquals(UnlockResult.BothKeysRejected.message, screen.problem)
+        assertFalse(app.appLock.unlocked.value)
+        screen.requestUnlock()
+        assertEquals(listOf(false, true, false), screen.cipherAttempts)
+        assertFalse(app.appLock.unlocked.value)
+        screen.result!!(UnlockResult.Verified)
         assertTrue(app.appLock.unlocked.value)
         controller.pause().stop().destroy()
     }
@@ -188,7 +204,7 @@ class PrivateActivityTest {
         controller.start().resume().windowFocusChanged(true)
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
         assertFalse(app.appLock.unlocked.value)
-        assertEquals(2, screen.replacements.size)
+        assertEquals(2, screen.cipherAttempts.size)
         controller.pause().stop().destroy()
     }
 
@@ -212,7 +228,7 @@ class PrivateActivityTest {
             assertFalse(app.appLock.unlocked.value)
             assertEquals(result.message, screen.problem)
         }
-        assertTrue(screen.replacements.none { it })
+        assertTrue(screen.cipherAttempts.none { it })
         controller.pause().stop().destroy()
     }
 

@@ -61,7 +61,7 @@ export function UploadRow({entry, onChooseAgain, onCancel}: UploadRowProps) {
       <IconButton
         label={`Try ${entry.name} again`}
         tooltip="Try again"
-        icon={<RotateCcw size={18} strokeWidth={1.75} />}
+        icon={<RotateCcw size={16} strokeWidth={1.75} />}
         variant="ghost"
         onClick={() => resumeUpload(entry.key)}
       />
@@ -71,7 +71,7 @@ export function UploadRow({entry, onChooseAgain, onCancel}: UploadRowProps) {
       <IconButton
         label={`Resume ${entry.name}`}
         tooltip="Resume"
-        icon={<Play size={18} strokeWidth={1.75} />}
+        icon={<Play size={16} strokeWidth={1.75} />}
         variant="ghost"
         onClick={() => resumeUpload(entry.key)}
       />
@@ -81,7 +81,7 @@ export function UploadRow({entry, onChooseAgain, onCancel}: UploadRowProps) {
       <IconButton
         label={`Pause ${entry.name}`}
         tooltip="Pause"
-        icon={<Pause size={18} strokeWidth={1.75} />}
+        icon={<Pause size={16} strokeWidth={1.75} />}
         variant="ghost"
         onClick={() => pauseUpload(entry.key)}
       />

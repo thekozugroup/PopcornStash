@@ -16,6 +16,7 @@ import {errorMessage} from '../../lib/errors';
 const styles = stylex.create({
   panel: {
     backgroundColor: colorVars['--color-background-muted'],
+    '--popcorn-control-well': 'var(--kozu-surface)',
     borderRadius: 'var(--radius-container)',
     minWidth: 0,
     overflow: 'hidden',

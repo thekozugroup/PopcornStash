@@ -10,7 +10,7 @@ It is new. It has been tested on the build machine (unit tests, Compose UI tests
 
 Home opens first. The floating navigation has three icons for Downloads, Home and Search. Tap the gear at the top right to open Settings. Phones and narrow split windows use a bottom bar. Tablets and unfolded windows at least 600dp wide and 480dp tall use a 72dp rail centered vertically on the leading edge, with a separate content gutter. A filled background identifies the current tab. Hold an icon to see its name. Transitions follow the bar's axis and fade when Remove animations is on. Android 12 and later blurs the content underneath the bar. Android 9–11 and higher system contrast settings use an opaque surface.
 
-Paper and charcoal surfaces keep the focus on your media. Checked filters use a solid fill and a checkmark. The glass popcorn icon uses a deep blue background with separate layers for Android’s launcher shapes and themed icons.
+White and charcoal surfaces keep the focus on your media. Checked filters use a solid fill and a checkmark. The glass popcorn icon uses a deep blue background with separate layers for Android’s launcher shapes and themed icons.
 
 On a foldable in tabletop mode (a horizontal, half-open hinge), playback shows the picture above the hinge and persistent media controls below. Both panes avoid the hinge bounds. Opening flat returns to the normal player. The device must report its fold through Android's WindowManager API.
 
@@ -29,13 +29,13 @@ Everything the app keeps (the sign-in, pictures it has loaded, files it opened) 
 
 PopcornStash requires strong biometrics on opening and after it goes into the background. PIN, password, pattern and weak biometrics cannot open the app. This applies to the main app, the player and incoming shares, including notification links. There is no switch to disable it. Enroll a strong fingerprint or face in Android Settings before continuing; phones without suitable biometrics cannot open the app. Cancelling verification keeps the app locked. Biometric data stays with Android; PopcornStash never receives or stores it. Android accepts any enrolled strong biometric and does not identify which fingerprint/person matched. Passkey providers can still request screen-lock verification separately. Server sign-in still requires a passkey or an approved pairing.
 
-If the fingerprint dialog closes and the app stays locked, read the message above **Unlock**. If Android couldn't verify the unlock key, tap **Unlock** and scan again. This replaces only the local biometric key and requires a new successful scan. Your server sign-in is separate. If the phone locked or verification was interrupted, return to the app with the phone unlocked and try again. An unanswered prompt times out after a minute. Keep the app installed to preserve its data.
+If the fingerprint dialog closes and the app stays locked, read the message above **Unlock**. If Android cannot verify the first scan, tap **Unlock** once to try a different biometric key. The app checks a signed challenge first and uses a fresh encryption key only for the retry. If both fail, restart your phone and unlock it before trying again. Neither check changes your saved server credentials. Your server sign-in is separate. If the phone locked or verification was interrupted, return to the app with the phone unlocked and try again. An unanswered prompt times out after a minute. Keep the app installed to preserve its data.
 
 Screenshots, screen recording, casting to insecure displays and Recents previews are blocked by Android's secure-window protection. Videos pause on leaving the app; picture-in-picture is disabled to keep them behind the lock. Background uploads continue. The browser opened from Settings has its own sign-in and Android/browser privacy settings.
 
 ## Download the current test APK
 
-[GitHub test build 200](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-200) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. This prerelease is distributed as a manual update.
+[GitHub test build 202](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-202) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. This prerelease is distributed as a manual update.
 
 ## Build the app
 

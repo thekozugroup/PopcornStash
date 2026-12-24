@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.thekozugroup.popcornstash.privacy.AppLockScreen
+import com.thekozugroup.popcornstash.privacy.UnlockResult
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 import org.junit.Rule
 import org.junit.Test
@@ -24,5 +25,6 @@ class AppLockScreenshotTest {
     @Test fun lockedLight() = shoot("app-lock-light", false, true)
     @Test fun lockedDark() = shoot("app-lock-dark", true, true)
     @Test fun noCredential() = shoot("app-lock-setup-light", false, false)
-    @Test fun verificationError() = shoot("app-lock-error-dark", true, true, "Biometric verification is unavailable. Check your biometrics in Settings.")
+    @Test fun verificationError() = shoot("app-lock-error-dark", true, true, UnlockResult.KeyRejected.message)
+    @Test fun repeatedFailure() = shoot("app-lock-recovery-light", false, true, UnlockResult.BothKeysRejected.message)
 }

@@ -20,7 +20,7 @@ const styles = stylex.create({
     borderRadius: 'var(--popcorn-radius-tag, 6px)',
     backgroundColor: colorVars['--color-background-muted'],
     color: colorVars['--color-text-secondary'],
-    fontSize: 12,
+    fontSize: '0.8125rem',
     lineHeight: 1.4,
     whiteSpace: 'nowrap',
   },

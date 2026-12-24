@@ -137,8 +137,8 @@ export default function LibraryPage() {
   const isFeed = library.content_type === 'video' && !byDownload && params.get('view') !== 'all';
   const header = (folderActions: ComponentProps<typeof DropdownMenu>['items'] = []) => {
     return <PageHeader title={library.name} subtitle={libraryCountLine(library)} keepActionsInline actions={<HStack gap={1}>
-      <Button label="Search this library" tooltip="Search this library" icon={<Search size={20} />} isIconOnly variant="ghost" href={`/search?library=${encodeURIComponent(library.id)}`} />
-      <DropdownMenu alignment="end" presentation="adaptive" renderTrigger={props => <IconButton {...props} label="Library options" icon={<MoreHorizontal size={20} />} variant="ghost" />} items={[
+      <Button label="Search this library" tooltip="Search this library" icon={<Search size={16} />} isIconOnly variant="ghost" href={`/search?library=${encodeURIComponent(library.id)}`} />
+      <DropdownMenu alignment="end" presentation="adaptive" renderTrigger={props => <IconButton {...props} label="Library options" icon={<MoreHorizontal size={16} />} variant="ghost" />} items={[
         ...folderActions,
         ...(folderActions.length ? [{type: 'divider'} as const] : []),
         ...(library.content_type === 'video' ? [

@@ -1,5 +1,6 @@
 package com.thekozugroup.popcornstash.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
@@ -33,6 +35,7 @@ fun SwitchRow(
     modifier: Modifier = Modifier,
     supporting: String? = null,
     enabled: Boolean = true,
+    horizontalPadding: Dp = Popcorn.spacing.gutter,
 ) {
     val colors = Popcorn.colors
     val offKnob = if (colors.isDark) colors.textMuted else colors.fieldOutline
@@ -41,14 +44,14 @@ fun SwitchRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = Popcorn.spacing.gutter, vertical = Popcorn.spacing.s),
+            .padding(horizontal = horizontalPadding, vertical = Popcorn.spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = Popcorn.type.item, color = if (enabled) colors.text else colors.textMuted)
             if (supporting != null) Text(supporting, style = Popcorn.type.metadata, color = colors.textMuted)
         }
-        Spacer(Modifier.width(Popcorn.spacing.m))
+        Spacer(Modifier.width(Popcorn.spacing.s))
         Switch(
             checked = checked,
             // The row takes the tap, so TalkBack hears one switch with its label.

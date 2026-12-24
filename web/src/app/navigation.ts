@@ -31,9 +31,9 @@ export interface NavGroup {
   items: NavDestination[];
 }
 
-/** Navigation icons: 18px line glyphs at stroke 1.5, in the label's colour. */
-export const NAV_ICON_SIZE = 18;
-export const NAV_ICON_STROKE = 1.5;
+/** Navigation icons: 16px line glyphs at stroke 1.75, in the label's colour. */
+export const NAV_ICON_SIZE = 16;
+export const NAV_ICON_STROKE = 1.75;
 
 export const HOME: NavDestination = {path: '/', label: 'Home', icon: House, exact: true};
 export const SEARCH: NavDestination = {path: '/search', label: 'Search', icon: Search};

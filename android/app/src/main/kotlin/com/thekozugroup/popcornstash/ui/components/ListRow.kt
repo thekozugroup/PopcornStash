@@ -54,9 +54,9 @@ fun ListRow(
     ) {
         if (leading != null) {
             leading()
-            Spacer(Modifier.width(Popcorn.spacing.m))
+            Spacer(Modifier.width(Popcorn.spacing.s))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
             Text(title, style = Popcorn.type.item, color = titleColor)
             if (supporting != null) {
                 Text(supporting, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
@@ -75,7 +75,7 @@ fun RowDivider(inset: Boolean = true) {
     HorizontalDivider(
         thickness = 1.dp,
         color = Popcorn.colors.divider,
-        modifier = Modifier.padding(start = if (inset) Popcorn.spacing.gutter + 24.dp + Popcorn.spacing.m else 0.dp),
+        modifier = Modifier.padding(start = if (inset) Popcorn.spacing.gutter + 20.dp + Popcorn.spacing.s else 0.dp),
     )
 }
 

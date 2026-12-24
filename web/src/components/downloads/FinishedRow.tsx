@@ -47,6 +47,8 @@ const styles = stylex.create({
   },
   title: {
     gridArea: 'title',
+    fontSize: 'var(--popcorn-item-size)',
+    lineHeight: 1.4,
     minWidth: 0,
     paddingTop: 2,
   },
@@ -66,7 +68,7 @@ const styles = stylex.create({
     padding: 0,
     listStyle: 'none',
     color: colorVars['--color-text-secondary'],
-    fontSize: 13,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
     fontVariantNumeric: 'tabular-nums',
   },
@@ -210,7 +212,7 @@ export function FinishedRow({download, items, isOwner, isRetrying, onRetry, onUp
           height={isPoster ? '72px' : '48px'}
         />
       </span>
-      <Text type="label" as="p" maxLines={2} wordBreak="break-word" xstyle={styles.title}>
+      <Text type="label" weight="semibold" as="p" maxLines={2} wordBreak="break-word" xstyle={styles.title}>
         <BreakableName name={download.name} />
       </Text>
       <div {...stylex.props(styles.body)}>

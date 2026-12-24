@@ -2,6 +2,7 @@ package com.thekozugroup.popcornstash.feature.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -54,7 +55,7 @@ private const val DisabledAlpha = 0.45f
 
 /**
  * One group of the form: a heading, the sentence that says what it decides, then its fields.
- * Groups after the first are parted by a rule.
+ * Extra space separates groups without adding a rule between them.
  */
 @Composable
 fun FormSection(
@@ -65,11 +66,7 @@ fun FormSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (!first) {
-            Spacer(Modifier.height(Popcorn.spacing.l))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Popcorn.colors.divider))
-        }
-        Spacer(Modifier.height(Popcorn.spacing.l))
+        Spacer(Modifier.height(if (first) Popcorn.spacing.m else Popcorn.spacing.xl))
         Text(title, style = Popcorn.type.section, color = Popcorn.colors.text, modifier = Modifier.semantics { heading() })
         if (description != null) {
             Spacer(Modifier.height(Popcorn.spacing.xxs))
@@ -186,8 +183,11 @@ private fun ChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { control() }
-        Spacer(Modifier.width(Popcorn.spacing.s))
-        Column(Modifier.weight(1f).alpha(if (enabled) 1f else 0.7f)) {
+        Spacer(Modifier.width(Popcorn.spacing.xs))
+        Column(
+            Modifier.weight(1f).alpha(if (enabled) 1f else 0.7f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(label, style = Popcorn.type.item, color = if (enabled) colors.text else colors.textMuted)
             if (description != null) {
                 Text(description, style = Popcorn.type.metadata, color = colors.textMuted)

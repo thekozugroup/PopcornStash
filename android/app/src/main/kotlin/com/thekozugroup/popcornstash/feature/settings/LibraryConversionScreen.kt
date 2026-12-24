@@ -175,10 +175,11 @@ internal fun LibraryConversionPage(
             state.loadError?.let { FieldError("Showing the last update. $it") }
             FormSection("Automatic conversion", "Applies to existing videos and new imports after downloads finish.", first = true) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Convert this library automatically", style = Popcorn.type.body, modifier = Modifier.weight(1f))
+                    Text("Convert this library automatically", style = Popcorn.type.action, modifier = Modifier.weight(1f))
                     Switch(modifier = Modifier.semantics { contentDescription = "Convert this library automatically" }, checked = p.enabled, onCheckedChange = { onChange(p.copy(enabled = it)) }, enabled = !state.busy)
                 }
                 Text(MKV_EXPLANATION, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+                Spacer(Modifier.height(Popcorn.spacing.xs))
                 Text("Titles, folders, favourites and watch progress stay with the video. HDR and rotated videos are kept unchanged.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
             }
             FormSection("Format and quality", "Re-encoding can reduce picture quality. Higher quality keeps more detail.") {
@@ -189,6 +190,7 @@ internal fun LibraryConversionPage(
                 ConversionChoices("Use", listOf("auto" to "Automatic", "hardware" to "GPU only", "cpu" to "CPU only"), p.compute, !state.busy) { onChange(p.copy(compute = it)) }
                 val encoder = view.encoders.firstOrNull { it.codec == p.codec && (p.compute == "auto" || it.hardware == (p.compute == "hardware")) }
                 Text(encoder?.let { "Available: ${it.label}" } ?: "No working encoder for this choice. Only compatible streams can be copied.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+                Spacer(Modifier.height(Popcorn.spacing.xs))
                 Text("Turning conversion off stops active conversions safely. Completed replacements remain.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
             }
             Spacer(Modifier.height(16.dp))
@@ -224,7 +226,7 @@ internal fun LibraryConversionPage(
 
 @Composable
 private fun ConversionChoices(label: String, options: List<Pair<String, String>>, value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().selectableGroup()) {
+    Column(Modifier.fillMaxWidth().selectableGroup().padding(bottom = Popcorn.spacing.s)) {
         Text(label, style = Popcorn.type.action, modifier = Modifier.semantics { heading() })
         options.forEach { (key, title) ->
             RadioRow(title, selected = value == key, onClick = { onChange(key) }, enabled = enabled)
@@ -239,10 +241,19 @@ private fun ConversionStorageSavings(savings: ConversionSavings) {
     val saved = com.thekozugroup.popcornstash.feature.downloads.formatBytes(savings.savedBytes)
     val percent = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(savings.percent)
     val fraction = if (savings.originalBytes > 0) (savings.currentBytes.toDouble() / savings.originalBytes).toFloat().coerceIn(0f, 1f) else 0f
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    LinearProgressIndicator(progress = { fraction }, gapSize = 0.dp, drawStopIndicator = {}, modifier = Modifier.fillMaxWidth().height(8.dp).semantics { contentDescription = "Current storage $current of $original original. $saved saved, $percent percent." }, color = Popcorn.colors.text, trackColor = Popcorn.colors.divider)
-    Text("Original size: $original", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-    Text("Current size: $current", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-    Text("Space saved: $saved · $percent%", style = Popcorn.type.body)
+    Column(
+        Modifier.fillMaxWidth().background(Popcorn.colors.subtle, Popcorn.shapes.panel).padding(Popcorn.spacing.gutter),
+        verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs),
+    ) {
+        Text("Space saved: $saved · $percent%", style = Popcorn.type.section.copy(fontFeatureSettings = "tnum"))
+        Text("Original size: $original", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+        Text("Current size: $current", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+        LinearProgressIndicator(
+            progress = { fraction }, gapSize = 0.dp, drawStopIndicator = {},
+            modifier = Modifier.fillMaxWidth().height(6.dp).semantics {
+                contentDescription = "Current storage $current of $original original. $saved saved, $percent percent."
+            },
+            color = Popcorn.colors.accent, trackColor = Popcorn.colors.outline,
+        )
     }
 }

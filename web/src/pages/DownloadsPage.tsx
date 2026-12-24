@@ -365,7 +365,7 @@ export default function DownloadsPage() {
                 </Text>
               ) : null}
               {hasAnything ? <div {...stylex.props(styles.layoutOptions)}>
-                <ToggleButton className="popcorn-filter" label="Group by library" icon={<Layers size={18} aria-hidden="true" />} isPressed={grouped}
+                <ToggleButton className="popcorn-filter" label="Group by library" icon={<Layers size={16} aria-hidden="true" />} isPressed={grouped}
                   onPressedChange={pressed => setParams(current => {
                     const next = new URLSearchParams(current);
                     if (pressed) next.set('group', 'library');

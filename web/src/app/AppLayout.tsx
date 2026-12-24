@@ -80,7 +80,7 @@ const styles = stylex.create({
     position: 'fixed',
     zIndex: 9,
     display: 'flex',
-    gap: 4,
+    gap: 2,
     width: 'max-content',
     maxWidth: 'calc(100% - 24px)',
     insetInline: 0,
@@ -108,6 +108,7 @@ const styles = stylex.create({
   },
   navIcon: {
     flexShrink: 0,
+    display: 'block',
   },
 });
 
@@ -140,7 +141,7 @@ function QuickNav({place}: {place: NavPlace | null}) {
             title={destination.label}
             aria-current={active ? 'page' : undefined}
             {...stylex.props(styles.quickLink)}>
-            <NavIcon icon={destination.icon} size={22} />
+            <NavIcon icon={destination.icon} size={18} />
           </Link>
         );
       })}
@@ -173,7 +174,7 @@ function PopcornSideNav({place}: {place: NavPlace | null}) {
               tooltip={SETTINGS.label}
               aria-current={isActive(SETTINGS, pathname) ? 'page' : undefined}
               variant="ghost"
-              icon={<NavIcon icon={SETTINGS.icon} size={22} />}
+              icon={<NavIcon icon={SETTINGS.icon} size={18} />}
             />
           )}
         </div>

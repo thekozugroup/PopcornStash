@@ -17,13 +17,22 @@ import {useLiveTranscoding} from './useLiveTranscoding';
 import {StorageSavings, percent} from './ConversionSavings';
 
 const styles = stylex.create({
-  list: {display: 'flex', flexDirection: 'column', minWidth: 0},
-  row: {paddingBlock: 20, borderBottomWidth: {default: 1, ':last-child': 0}, borderBottomStyle: 'solid', borderBottomColor: colorVars['--color-border'], display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0},
+  list: {display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0},
+  row: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+    minWidth: 0,
+    padding: {default: 24, '@media (max-width: 520px)': 16},
+    backgroundColor: colorVars['--color-background-muted'],
+    borderRadius: 'var(--radius-container)',
+    '--popcorn-control-well': 'var(--kozu-surface)',
+  },
   top: {display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, minWidth: 0},
   title: {minWidth: 0, overflowWrap: 'anywhere'},
   banner: {marginBlock: 12},
   link: {alignSelf: 'flex-start'},
-  actions: {display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12},
+  actions: {marginBottom: 24, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12},
 });
 const states: Record<string, string> = {encoding: 'Converting', verifying: 'Checking video', publishing: 'Replacing original', complete: 'Complete', skipped: 'Original kept', failed: 'Needs attention', cancelled: 'Stopped'};
 export default function Component() { return <OwnerOnly><TranscodingSettings /></OwnerOnly>; }
@@ -62,7 +71,7 @@ function TranscodingSettings() {
     {notice ? <Text role="status">{notice}</Text> : null}
     {!data ? <Text role="status">{live.error ? 'Waiting for a connection. Use Refresh to try again.' : 'Loading transcoding…'}</Text> : <>
       <SettingsGroup title="Storage savings" description="Verified replacements for videos still in your libraries. Original size includes unchanged videos; edited or deleted files no longer contribute past savings.">
-        <StorageSavings savings={data.savings} />
+        <div {...stylex.props(styles.row)}><StorageSavings savings={data.savings} /></div>
       </SettingsGroup>
       <SettingsGroup title="Libraries" description="Each switch saves immediately. Enabling allows verified, smaller replacements of existing videos and new imports. Turning it off safely stops that library's active conversions.">
         <div {...stylex.props(styles.list)}>
@@ -71,7 +80,7 @@ function TranscodingSettings() {
               <Switch label={library.name} value={library.policy.enabled} onChange={enabled => void toggle(library, enabled)} labelPosition="start" labelSpacing="spread" width="100%" isLoading={saving[library.id]} isDisabled={saving[library.id] || live.error || live.stale} />
               <Text type="supporting" color="secondary">{library.policy.enabled ? 'On' : 'Off'} · {library.policy.codec === 'av1' ? 'AV1' : 'H.265'} · {library.pending} waiting to be checked</Text>
               <StorageSavings savings={library.savings} />
-              <Button xstyle={styles.link} label={`Options for ${library.name}`} variant="ghost" href={`/settings/transcoding/${library.id}`} />
+              <Button xstyle={styles.link} label={`Options for ${library.name}`} variant="secondary" href={`/settings/transcoding/${library.id}`} />
             </div>;
           })}
         </div>
