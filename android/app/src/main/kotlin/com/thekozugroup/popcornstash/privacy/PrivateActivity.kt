@@ -19,9 +19,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.thekozugroup.popcornstash.PopcornStashApplication
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
+
+internal enum class UnlockResult(val message: String? = null) {
+    Verified,
+    Cancelled,
+    KeyRejected("Android couldn’t verify the unlock key. Tap Unlock to create a fresh key and scan again."),
+    MissingProof("Android didn’t return a verified biometric scan. Tap Unlock to scan again."),
+    Interrupted("Verification was interrupted. Tap Unlock to try again."),
+    PhoneLocked("Unlock your phone first, then tap Unlock to scan again."),
+    SensorBusy("The biometric sensor is busy. Wait a moment, then tap Unlock."),
+    Lockout("Android has paused biometric unlock. Unlock your phone and try again later."),
+    Blocked("Android blocked verification. Check your biometric settings and try again."),
+    Unavailable("Biometric verification is unavailable. Check your biometrics in Settings and try again."),
+}
 
 /** Every production activity must gate its content here, including incoming shares. */
 abstract class PrivateActivity : ComponentActivity() {
@@ -29,16 +44,21 @@ abstract class PrivateActivity : ComponentActivity() {
     private val keyguard get() = getSystemService(KeyguardManager::class.java)
     private var authenticating by mutableStateOf(false)
     private var askedThisVisit = false
-    private var attempt = -1L
+    private var resumed = false
+    private var renewKey = false
+    private var timeout: Job? = null
     private var cancellation: CancellationSignal? = null
     private var secure by mutableStateOf(false)
-    private var problem by mutableStateOf<String?>(null)
+    internal var problem by mutableStateOf<String?>(null)
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         addOnUserLeaveHintListener {
             // Home can return before onStop during its animation. Close immediately.
-            if (!authenticating) { askedThisVisit = false; appLock.lock() }
+            cancelPrompt()
+            askedThisVisit = false
+            appLock.lock()
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
@@ -67,89 +87,151 @@ abstract class PrivateActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         secure = hasStrongBiometrics()
-        if (!secure || keyguard?.isDeviceLocked == true) appLock.lock()
-        if (!appLock.unlocked.value && secure && !askedThisVisit) requestUnlock()
+        if (!secure || keyguard?.isDeviceLocked != false) appLock.lock()
+        if (hasWindowFocus()) promptWhenReady()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) promptWhenReady()
+    }
+
+    private fun promptWhenReady() {
+        // Do not start a challenge under the keyguard or during an activity transition.
+        if (resumed && !askedThisVisit && !appLock.unlocked.value && keyguard?.isDeviceLocked == false) {
+            requestUnlock()
+        }
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
     }
 
     override fun onStop() {
-        super.onStop()
-        cancellation?.cancel()
-        attempt = -1L
-        cancellation = null
-        authenticating = false
+        cancelPrompt()
+        askedThisVisit = false
         appLock.stopped(this, isChangingConfigurations)
-        if (!authenticating) askedThisVisit = false
+        super.onStop()
     }
 
     override fun onDestroy() {
-        cancellation?.cancel()
+        cancelPrompt()
         super.onDestroy()
     }
 
-    private fun authenticationEnded(success: Boolean, completedAttempt: Long = attempt) {
-        if (isDestroyed || completedAttempt != attempt) return
-        attempt = -1L
-        authenticating = false
+    private fun cancelPrompt() {
+        val previous = cancellation
         cancellation = null
-        secure = hasStrongBiometrics()
-        // A cancelled/missing/removed credential always leaves the app closed.
-        if (success && secure && keyguard?.isDeviceLocked == false && !isDestroyed) {
-            problem = null
-            if (!appLock.completeAuthentication(completedAttempt, this)) appLock.lock()
-        } else {
-            appLock.lock()
-        }
+        timeout?.cancel()
+        timeout = null
+        authenticating = false
+        previous?.cancel()
     }
 
     protected open fun hasStrongBiometrics(): Boolean = keyguard?.isDeviceSecure == true &&
         (Build.VERSION.SDK_INT < 30 || getSystemService(BiometricManager::class.java)?.canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS)
 
-    private fun requestUnlock() {
-        if (authenticating) return
+    internal fun requestUnlock() {
+        if (!resumed || authenticating || appLock.unlocked.value) return
         secure = hasStrongBiometrics()
-        if (!secure) { appLock.lock(); return }
+        if (!secure || keyguard?.isDeviceLocked != false) {
+            problem = if (secure) UnlockResult.PhoneLocked.message else null
+            appLock.lock()
+            return
+        }
         askedThisVisit = true
         authenticating = true
-        attempt = appLock.beginAuthentication()
-        val authenticationAttempt = attempt
+        val visit = appLock.beginAuthentication()
         val signal = CancellationSignal()
         cancellation = signal
         problem = null
+
+        fun finish(result: UnlockResult, rechecked: Boolean = false) {
+            // A visit can span multiple attempts. Never let an old callback consume a new scan.
+            if (signal !== cancellation || isDestroyed) return
+            val outcome = when {
+                result != UnlockResult.Verified -> result
+                keyguard?.isDeviceLocked != false -> UnlockResult.PhoneLocked
+                !hasStrongBiometrics() -> {
+                    // The sensor can still be busy while the system prompt is being dismissed.
+                    // Recheck availability once, with the same visit, signal and verified proof.
+                    if (!rechecked) {
+                        lifecycleScope.launch {
+                            delay(250)
+                            finish(result, rechecked = true)
+                        }
+                        return
+                    }
+                    UnlockResult.SensorBusy
+                }
+                !appLock.completeAuthentication(visit, this) -> UnlockResult.Interrupted
+                else -> UnlockResult.Verified
+            }
+            cancellation = null
+            timeout?.cancel()
+            timeout = null
+            authenticating = false
+            if (outcome == UnlockResult.Verified) {
+                renewKey = false
+                return
+            }
+            if (outcome == UnlockResult.KeyRejected) renewKey = true
+            appLock.lock()
+            problem = outcome.message
+        }
+
+        timeout = lifecycleScope.launch {
+            delay(60_000)
+            if (signal === cancellation) {
+                finish(UnlockResult.Interrupted)
+                signal.cancel()
+            }
+        }
         try {
-            confirmBiometric(signal) { success -> authenticationEnded(success, authenticationAttempt) }
+            confirmBiometric(signal, renewKey) { finish(it) }
         } catch (_: java.security.GeneralSecurityException) {
-            authenticationEnded(false, authenticationAttempt)
-            problem = "Biometric verification is unavailable. Check your biometrics in Settings and try again."
+            finish(if (renewKey) UnlockResult.Unavailable else UnlockResult.KeyRejected)
         } catch (_: java.security.ProviderException) {
-            authenticationEnded(false, authenticationAttempt)
-            problem = "Biometric verification is unavailable. Try again."
+            finish(if (renewKey) UnlockResult.Unavailable else UnlockResult.KeyRejected)
         } catch (_: IllegalStateException) {
-            authenticationEnded(false, authenticationAttempt)
-            problem = "Biometric verification is unavailable. Try again."
+            finish(UnlockResult.Unavailable)
         } catch (_: SecurityException) {
-            authenticationEnded(false, authenticationAttempt)
-            problem = "Biometric verification was blocked. Check your biometrics in Settings."
+            finish(UnlockResult.Blocked)
         }
     }
 
-    protected open fun confirmBiometric(signal: CancellationSignal, onResult: (Boolean) -> Unit) {
-        val cipher = BiometricUnlockKey.newCipher()
+    internal open fun confirmBiometric(signal: CancellationSignal, replaceKey: Boolean, onResult: (UnlockResult) -> Unit) {
+        val cipher = BiometricUnlockKey.newCipher(replaceKey)
         val builder = BiometricPrompt.Builder(this)
             .setTitle("Unlock PopcornStash")
             .setDescription("Use strong biometrics to open your private library.")
-            .setNegativeButton("Cancel", mainExecutor) { _, _ -> signal.cancel(); onResult(false) }
+            .setNegativeButton("Cancel", mainExecutor) { _, _ -> onResult(UnlockResult.Cancelled) }
         if (Build.VERSION.SDK_INT >= 30) builder.setAllowedAuthenticators(BIOMETRIC_STRONG)
         // CryptoObject restricts Android 9/10 to Keystore-backed Class 3 biometrics too.
         builder.build().authenticate(BiometricPrompt.CryptoObject(cipher), signal, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                if (signal !== cancellation) return
                 val biometric = Build.VERSION.SDK_INT < 30 || result.authenticationType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC
-                val verified = biometric && BiometricUnlockKey.verify(cipher, result.cryptoObject?.cipher)
-                onResult(verified)
+                val returned = result.cryptoObject?.cipher
+                onResult(when {
+                    !biometric || returned !== cipher -> UnlockResult.MissingProof
+                    !BiometricUnlockKey.verify(cipher, returned) -> UnlockResult.KeyRejected
+                    else -> UnlockResult.Verified
+                })
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                onResult(false)
-                problem = "Biometric verification did not finish. Unlock your phone if needed, then try again."
+                onResult(when (errorCode) {
+                    BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> UnlockResult.Cancelled
+                    BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT,
+                    BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT -> UnlockResult.Lockout
+                    BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE -> UnlockResult.SensorBusy
+                    BiometricPrompt.BIOMETRIC_ERROR_CANCELED,
+                    BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> UnlockResult.Interrupted
+                    else -> UnlockResult.Unavailable
+                })
             }
         })
     }

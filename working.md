@@ -1,3 +1,7 @@
+## Android unlock investigation
+
+The owner reported a fingerprint prompt returning silently to the locked screen. The 197 emulator unlocked normally on a clean enrollment. A regression test reproduced a silent return on rejected verification. The change keeps strong biometric proof mandatory, renews only the app-lock key on retry after a failed key operation, handles transient sensor availability and prevents stale prompt callbacks from finishing another attempt. Verify a real 197 upgrade with changed enrollment, cancellation, incorrect fingerprints, background relocking and successful Keystore authentication. No server deployment or library changes.
+
 ## Native transcoding, MKV and collection cleanup
 
 The owner requested a native Transcoding dashboard, a private review of overnight imports, correction of obsolete folder entries after reorganization and use of MKV where beneficial. Use the existing per-library policy, preserve active downloads, keep full verification and the smaller-only rule, and avoid recording private media or paths. Use recoverable Trash for confirmed redundant imports.

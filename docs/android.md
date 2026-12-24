@@ -29,11 +29,13 @@ Everything the app keeps (the sign-in, pictures it has loaded, files it opened) 
 
 PopcornStash requires strong biometrics on opening and after it goes into the background. PIN, password, pattern and weak biometrics cannot open the app. This applies to the main app, the player and incoming shares, including notification links. There is no switch to disable it. Enroll a strong fingerprint or face in Android Settings before continuing; phones without suitable biometrics cannot open the app. Cancelling verification keeps the app locked. Biometric data stays with Android; PopcornStash never receives or stores it. Android accepts any enrolled strong biometric and does not identify which fingerprint/person matched. Passkey providers can still request screen-lock verification separately. Server sign-in still requires a passkey or an approved pairing.
 
+If the fingerprint dialog closes and the app stays locked, read the message above **Unlock**. If Android couldn't verify the unlock key, tap **Unlock** and scan again. This replaces only the local biometric key and requires a new successful scan. Your server sign-in is separate. If the phone locked or verification was interrupted, return to the app with the phone unlocked and try again. An unanswered prompt times out after a minute. Keep the app installed to preserve its data.
+
 Screenshots, screen recording, casting to insecure displays and Recents previews are blocked by Android's secure-window protection. Videos pause on leaving the app; picture-in-picture is disabled to keep them behind the lock. Background uploads continue. The browser opened from Settings has its own sign-in and Android/browser privacy settings.
 
 ## Download the current test APK
 
-[GitHub test build 195](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-195) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. An Android 36 emulator verified the update from build 193 to 195 and preserved its private app data. This prerelease is distributed as a manual update.
+[GitHub test build 199](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-199) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. This prerelease is distributed as a manual update.
 
 ## Build the app
 
