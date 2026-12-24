@@ -6,7 +6,7 @@
 
 [data-player-controls] [data-dragging] .astryx-slider-thumb {
   cursor: grabbing;
-  background-image: linear-gradient(var(--color-overlay-pressed), var(--color-overlay-pressed));
+  box-shadow: inset 0 0 0 var(--kozu-touch-target) var(--color-overlay-pressed);
 }
 
 [data-seek-frame] > img {

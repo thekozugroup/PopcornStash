@@ -69,19 +69,19 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 12,
   },
   count: {
     fontVariantNumeric: 'tabular-nums',
   },
   layoutOptions: {marginInlineStart: 'auto'},
   group: {
-    borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: colorVars['--color-border'],
-    ':last-child': {borderBottomWidth: 0},
+    paddingBlock: 12,
   },
   groupHeading: {paddingBlock: 8, paddingInline: 16, overflowWrap: 'anywhere'},
   panel: {
     borderRadius: 'var(--radius-container)',
+    backgroundColor: colorVars['--color-background-muted'],
     overflow: 'clip',
   },
   quiet: {
@@ -92,10 +92,7 @@ const styles = stylex.create({
   more: {
     display: 'flex',
     justifyContent: 'center',
-    paddingBlock: 8,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
+    paddingBlock: 12,
   },
 });
 
@@ -128,7 +125,7 @@ function TransferList({entries, libraries, grouped, label}: {
 }) {
   const rows = (items: TransferEntry[], labelledBy?: string) =>
     <ul {...stylex.props(rowStyles.list)} aria-labelledby={labelledBy}>
-      {items.map(entry => <li key={entry.key} {...stylex.props(rowStyles.item)}>{entry.row}</li>)}
+      {items.map(entry => <li key={entry.key}>{entry.row}</li>)}
     </ul>;
   if (!grouped) return rows(entries, label);
 
@@ -314,10 +311,7 @@ export default function DownloadsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Downloads"
-        subtitle="New files land here first, then move into your library."
-      />
+      <PageHeader title="Downloads" />
 
       {filesTarget && <TorrentFilesDialog
         key={filesTarget.id}
@@ -371,7 +365,7 @@ export default function DownloadsPage() {
                 </Text>
               ) : null}
               {hasAnything ? <div {...stylex.props(styles.layoutOptions)}>
-                <ToggleButton label="Group by library" icon={<Layers size={18} aria-hidden="true" />} isPressed={grouped}
+                <ToggleButton className="popcorn-filter" label="Group by library" icon={<Layers size={18} aria-hidden="true" />} isPressed={grouped}
                   onPressedChange={pressed => setParams(current => {
                     const next = new URLSearchParams(current);
                     if (pressed) next.set('group', 'library');

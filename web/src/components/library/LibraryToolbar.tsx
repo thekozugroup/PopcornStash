@@ -116,6 +116,7 @@ export function LibraryToolbar<T extends string>({
         />
         {onFavoritesOnlyChange ? (
           <ToggleButton
+            className="popcorn-filter"
             label="Favourites"
             isPressed={Boolean(isFavoritesOnly)}
             onPressedChange={pressed => onFavoritesOnlyChange(pressed)}

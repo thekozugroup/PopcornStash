@@ -17,13 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import com.thekozugroup.popcornstash.ui.components.PopcornMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -39,6 +36,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegmentMark
+import com.thekozugroup.popcornstash.ui.components.ChoiceSegments
 import com.thekozugroup.popcornstash.ui.components.choiceSegmentColors
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -180,14 +178,14 @@ private fun ShowContent(
 private fun SeasonPicker(seasons: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
     val colors = Popcorn.colors
     if (seasons.size <= 4) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            seasons.forEachIndexed { index, season ->
+        ChoiceSegments {
+            seasons.forEach { season ->
                 SegmentedButton(
                     selected = season == selected,
                     onClick = { onSelect(season) },
-                    shape = SegmentedButtonDefaults.itemShape(index, seasons.size, RoundedCornerShape(8.dp)),
+                    shape = Popcorn.shapes.control,
                     icon = { ChoiceSegmentMark(season == selected) },
-                    colors = choiceSegmentColors(colors.page),
+                    colors = choiceSegmentColors(),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(

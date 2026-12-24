@@ -17,14 +17,13 @@ const styles = stylex.create({
     justifyContent: 'space-between',
     columnGap: 24,
     rowGap: 16,
-    marginBottom: {default: 34, '@media (max-width: 799px)': 28},
+    marginBottom: {default: 32, '@media (max-width: 799px)': 24},
   },
   title: {
     minHeight: 48,
     display: 'flex',
     alignItems: 'center',
     fontSize: {default: 'clamp(2rem, 3vw, 2.375rem)', '@media (max-width: 799px)': '2rem'},
-    letterSpacing: '-0.038em',
     overflowWrap: 'anywhere',
   },
   copy: {

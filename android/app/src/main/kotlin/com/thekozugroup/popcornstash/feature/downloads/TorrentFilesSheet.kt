@@ -1,6 +1,5 @@
 package com.thekozugroup.popcornstash.feature.downloads
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,10 +22,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import com.thekozugroup.popcornstash.ui.components.choiceSegmentColors
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegmentMark
+import com.thekozugroup.popcornstash.ui.components.ChoiceSegments
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -244,12 +242,19 @@ fun TorrentFilesContent(
                                     }
                                 }
                             }
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            ChoiceSegments {
                                 listOf("MB", "GB").forEachIndexed { index, label ->
                                     val selected = state.draft.gigabytes == (index == 1)
-                                    SegmentedButton(selected = selected, onClick = { onDraft(state.draft.copy(gigabytes = index == 1)) }, enabled = !state.busy,
-                                        shape = SegmentedButtonDefaults.itemShape(index, 2, RoundedCornerShape(8.dp)),
-                                        colors = choiceSegmentColors(Popcorn.colors.surface), icon = { ChoiceSegmentMark(selected) }, label = { Text(label) })
+                                    SegmentedButton(
+                                        selected = selected,
+                                        onClick = { onDraft(state.draft.copy(gigabytes = index == 1)) },
+                                        enabled = !state.busy,
+                                        modifier = Modifier.heightIn(min = Popcorn.spacing.minTouch),
+                                        shape = Popcorn.shapes.control,
+                                        colors = choiceSegmentColors(),
+                                        icon = { ChoiceSegmentMark(selected) },
+                                        label = { Text(label) },
+                                    )
                                 }
                             }
                             val unit = if (state.draft.gigabytes) "GB" else "MB"

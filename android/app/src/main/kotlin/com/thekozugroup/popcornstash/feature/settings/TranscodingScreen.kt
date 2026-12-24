@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -116,41 +120,40 @@ internal fun TranscodingPage(
                 val (active, recent) = overview.jobs.partition { it.active }
                 if (active.isNotEmpty()) {
                     item("running") { DashboardHeading("In progress") }
-                    itemsIndexed(active, key = { _, job -> job.id }) { index, job ->
-                        if (index > 0) DashboardDivider()
+                    items(active, key = { it.id }) { job ->
                         ActivityRow(job)
                     }
                 }
                 item("libraries") {
                     DashboardHeading("Video libraries")
                     if (overview.libraries.isNotEmpty()) {
-                        Text(MKV_EXPLANATION, Modifier.padding(horizontal = gutter),
+                        Text(MKV_EXPLANATION, Modifier.padding(horizontal = gutter).padding(bottom = Popcorn.spacing.xs),
                             style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
                     }
                 }
                 if (overview.libraries.isEmpty()) {
                     item { Note("Create a video library in Settings to start converting videos.") }
                 }
-                itemsIndexed(overview.libraries, key = { _, library -> "library ${library.id}" }) { index, library ->
-                    if (index > 0) DashboardDivider()
+                items(overview.libraries, key = { "library ${it.id}" }) { library ->
                     LibraryControls(library, state.editable, onOptions) {
                         pending = TranscodingAction.Change(library, it)
                     }
                 }
                 item("activity") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = gutter, end = 8.dp, top = 12.dp).heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(start = gutter, end = 8.dp, top = Popcorn.spacing.m).heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.Center,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Recent activity", Modifier.weight(1f).semantics { heading() }, style = Popcorn.type.section)
+                        Text("Recent activity", Modifier.semantics { heading() }, style = Popcorn.type.title)
                         if (recent.any { it.finished }) {
                             QuietButton("Clear finished", { pending = TranscodingAction.Clear }, enabled = state.editable)
                         }
                     }
                     if (recent.isEmpty()) Note("No finished activity.")
                 }
-                itemsIndexed(recent, key = { _, job -> job.id }) { index, job ->
-                    if (index > 0) DashboardDivider()
+                items(recent, key = { it.id }) { job ->
                     ActivityRow(job)
                 }
             }
@@ -183,15 +186,11 @@ internal fun TranscodingPage(
 }
 
 @Composable
-private fun DashboardDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = Popcorn.spacing.gutter), color = Popcorn.colors.divider)
-}
-
-@Composable
 private fun DashboardHeading(title: String) {
     Text(
-        title, style = Popcorn.type.section,
-        modifier = Modifier.padding(start = Popcorn.spacing.gutter, top = 20.dp, bottom = 4.dp).semantics { heading() },
+        title, style = Popcorn.type.title,
+        modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter)
+            .padding(top = Popcorn.spacing.l, bottom = Popcorn.spacing.xs).semantics { heading() },
     )
 }
 
@@ -228,22 +227,26 @@ private fun StorageSummary(savings: ConversionSavings) {
     val count = if (savings.videos == 1L) "1 video" else "${savings.videos} videos"
     val fraction = if (savings.originalBytes > 0) savings.currentBytes.toDouble() / savings.originalBytes else 0.0
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = Popcorn.spacing.gutter).padding(top = 12.dp)
+        Modifier.fillMaxWidth().padding(horizontal = Popcorn.spacing.gutter).padding(top = Popcorn.spacing.s)
+            .background(Popcorn.colors.subtle, Popcorn.shapes.panel).padding(Popcorn.spacing.m)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("$saved saved (${savings.percentLabel()})", style = Popcorn.type.title)
-        LinearProgressIndicator(
-            progress = { fraction.toFloat().coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(8.dp).clearAndSetSemantics {},
-            color = Popcorn.colors.link, trackColor = Popcorn.colors.progressTrack,
-            gapSize = 0.dp, drawStopIndicator = {},
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("$saved saved (${savings.percentLabel()})", style = Popcorn.type.title.copy(fontFeatureSettings = "tnum"))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.m),
+            verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
+        ) {
             for (label in listOf(count, "Original $original", "Current $current")) {
                 Text(label, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
             }
         }
+        LinearProgressIndicator(
+            progress = { fraction.toFloat().coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(8.dp).clearAndSetSemantics {},
+            color = Popcorn.colors.accent, trackColor = Popcorn.colors.outline,
+            gapSize = 0.dp, drawStopIndicator = {},
+        )
     }
 }
 
@@ -276,7 +279,7 @@ private fun LibraryControls(
         Column {
             if (stacked) {
                 Column(Modifier.padding(horizontal = Popcorn.spacing.gutter).padding(top = 12.dp)) {
-                    Text(library.name, Modifier.semantics { heading() }, style = Popcorn.type.item)
+                    Text(library.name, Modifier.semantics { heading() }, style = Popcorn.type.action)
                     Text(supporting, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
                 }
             }
@@ -312,7 +315,7 @@ private fun FormatMenu(
             onClick = { menu = true }, enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 84.dp)
                 .semantics { contentDescription = "Format and options for ${library.name}" },
-            colors = ButtonDefaults.textButtonColors(contentColor = colors.link),
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.text),
         ) {
             Text(codecLabel(policy.codec), style = Popcorn.type.action)
             Spacer(Modifier.width(4.dp))
@@ -409,25 +412,39 @@ internal fun ActivityRow(job: ConversionJob, gutter: Dp = Popcorn.spacing.gutter
             },
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(job.title, style = Popcorn.type.item)
-        Text(
-            listOfNotNull(job.libraryName, status, job.savedBytes.takeIf { it > 0 }?.let { "${formatBytes(it)} saved" }).joinToString(" · "),
-            style = Popcorn.type.metadata, color = if (job.state == "failed") colors.error else colors.textMuted,
-        )
+        Text(job.title, style = Popcorn.type.action)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
+        ) {
+            val summary = buildAnnotatedString {
+                job.libraryName?.let { append("$it · ") }
+                val tone = when {
+                    job.state == "failed" -> colors.error
+                    job.active -> colors.text
+                    else -> colors.textMuted
+                }
+                withStyle(SpanStyle(color = tone, fontWeight = FontWeight.Medium)) { append(status) }
+                if (job.savedBytes > 0) append(" · ${formatBytes(job.savedBytes)} saved")
+            }
+            Text(summary, style = Popcorn.type.metadata, color = colors.textMuted)
+            if (job.active && !(copying && job.state == "encoding")) {
+                job.encoder?.let { Text(it, style = Popcorn.type.metadata, color = colors.textMuted) }
+            }
+        }
         if (job.active) {
-            val bar = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(4.dp).clearAndSetSemantics {}
+            val bar = Modifier.fillMaxWidth().padding(top = Popcorn.spacing.xxs).height(Popcorn.media.progressHeight).clearAndSetSemantics {}
             if (job.state == "publishing") {
                 if (Popcorn.reduceMotion) Spacer(bar.background(colors.textMuted, Popcorn.shapes.control))
-                else LinearProgressIndicator(modifier = bar, color = colors.link, trackColor = colors.progressTrack)
+                else LinearProgressIndicator(modifier = bar, color = colors.accent, trackColor = colors.divider)
             } else {
                 LinearProgressIndicator(
-                    progress = { progress }, modifier = bar, color = colors.link, trackColor = colors.progressTrack,
+                    progress = { progress }, modifier = bar, color = colors.accent, trackColor = colors.divider,
                     gapSize = 0.dp, drawStopIndicator = {},
                 )
             }
         }
         val info = listOfNotNull(
-            job.encoder?.takeIf { job.active && !(copying && job.state == "encoding") },
             job.resultBytes?.takeIf { job.state == "complete" && job.originalBytes > 0 }
                 ?.let { "Original ${formatBytes(job.originalBytes)} · Now ${formatBytes(it)}" },
             job.message?.takeIf { it.isNotBlank() },

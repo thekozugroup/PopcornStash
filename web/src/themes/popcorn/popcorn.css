@@ -158,14 +158,14 @@
     --font-size-4xl: 2.1875rem;
     --font-size-5xl: 2.625rem;
     --text-heading-1-size: 2rem;
-    --text-heading-1-weight: 500;
+    --text-heading-1-weight: 680;
     --text-heading-1-leading: 1.1875;
     --text-heading-2-size: 1.5rem;
-    --text-heading-2-weight: 500;
+    --text-heading-2-weight: 650;
     --text-heading-2-leading: 1.16;
     --text-heading-3-size: 1.1875rem;
-    --text-heading-3-weight: 550;
-    --text-heading-3-leading: 1.4118;
+    --text-heading-3-weight: 620;
+    --text-heading-3-leading: 1.3;
     --text-heading-4-size: 0.875rem;
     --text-heading-4-weight: 600;
     --text-heading-4-leading: 1.4286;
@@ -187,9 +187,9 @@
     --text-code-size: 0.75rem;
     --text-code-weight: var(--font-weight-normal);
     --text-code-leading: 1.5;
-    --text-supporting-size: 0.75rem;
+    --text-supporting-size: 0.8125rem;
     --text-supporting-weight: var(--font-weight-normal);
-    --text-supporting-leading: 1.16;
+    --text-supporting-leading: 1.385;
     --text-display-1-size: 3rem;
     --text-display-1-weight: var(--font-weight-normal);
     --text-display-1-leading: 1.1667;
@@ -209,7 +209,7 @@
     --duration-slow: 600ms;
     --duration-slow-max: 750ms;
     --font-family-body: Inter, system-ui, sans-serif;
-    --font-family-heading: "Helvetica Neue", Inter, system-ui, sans-serif;
+    --font-family-heading: Inter, system-ui, sans-serif;
     --font-family-code: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
     --color-syntax-keyword: light-dark(#6b187c, #efa8ff);
     --color-syntax-string: light-dark(#0b5615, #a4d6a3);
@@ -391,7 +391,7 @@
     font-size: var(--text-heading-1-size);
     font-weight: var(--text-heading-1-weight);
     line-height: var(--text-heading-1-leading);
-    letter-spacing: -0.022em;
+    letter-spacing: -0.035em;
   }
 
   .astryx-heading[data-level="2"] {
@@ -399,7 +399,7 @@
     font-size: var(--text-heading-2-size);
     font-weight: var(--text-heading-2-weight);
     line-height: var(--text-heading-2-leading);
-    letter-spacing: -0.018em;
+    letter-spacing: -0.025em;
   }
 
   .astryx-heading[data-level="3"] {
@@ -407,6 +407,7 @@
     font-size: var(--text-heading-3-size);
     font-weight: var(--text-heading-3-weight);
     line-height: var(--text-heading-3-leading);
+    letter-spacing: -0.015em;
   }
 
   .astryx-heading[data-level="4"] {
@@ -513,7 +514,7 @@
   }
 
   .astryx-button[data-variant="secondary"] {
-    background-color: var(--kozu-subtle);
+    background-color: var(--popcorn-control-well);
     color: var(--color-text-primary);
   }
 
@@ -647,6 +648,8 @@
 
   .astryx-segmented-control-item[data-selected="selected"] {
     box-shadow: none;
+    background-color: var(--kozu-action);
+    color: var(--kozu-on-action);
   }
 
   .astryx-banner {
@@ -739,17 +742,17 @@
   }
 
   .astryx-text-input {
-    --color-background-surface: var(--kozu-subtle);
+    --color-background-surface: var(--popcorn-control-well);
     --color-border-emphasized: var(--kozu-field-edge);
   }
 
   .astryx-text-area {
-    --color-background-surface: var(--kozu-subtle);
+    --color-background-surface: var(--popcorn-control-well);
     --color-border-emphasized: var(--kozu-field-edge);
   }
 
   .astryx-selector[data-variant="input"] {
-    --color-background-surface: var(--kozu-subtle);
+    --color-background-surface: var(--popcorn-control-well);
     --color-border-emphasized: var(--kozu-field-edge);
   }
 
@@ -759,13 +762,19 @@
   }
 
   .astryx-side-nav-item[data-selected="selected"] {
-    color: var(--popcorn-selection-ink);
+    color: var(--kozu-ink);
     font-weight: 600;
   }
 
-  .astryx-tab[data-selected="selected"] {
-    background-color: var(--kozu-subtle);
+  .astryx-tab {
     border-radius: var(--kozu-radius-control);
+  }
+
+  .astryx-tab[data-selected="selected"] {
+    background-color: var(--kozu-action);
+    color: var(--kozu-on-action);
+    --color-overlay-hover: var(--popcorn-accent-hover);
+    --color-overlay-pressed: var(--popcorn-accent-pressed);
   }
 
   .astryx-tab-indicator[data-selected="selected"] {

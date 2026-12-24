@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>PopcornStash</title>
+  <defs>
+    <radialGradient id="kernel" cx=".32" cy=".12" r="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".5" stop-color="#f4fcff"/>
+      <stop offset=".94" stop-color="#a6d6ff"/>
+      <stop offset="1" stop-color="#e1f6ff"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".38" stop-color="#f9fdff"/>
+      <stop offset="1" stop-color="#bedfff"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2=".14">
+      <stop stop-color="#99caff"/>
+      <stop offset=".32" stop-color="#f1fbff"/>
+      <stop offset=".88" stop-color="#a5d4ff"/>
+      <stop offset="1" stop-color="#defaff"/>
+    </linearGradient>
+    <linearGradient id="middle" x1="0" y1="0" x2=".52" y2="1">
+      <stop stop-color="#b6d7ff"/>
+      <stop offset=".36" stop-color="#fff"/>
+      <stop offset=".97" stop-color="#d3eaff"/>
+    </linearGradient>
+  </defs>
+  <g id="kernels" fill="url(#kernel)">
+    <path d="M243 435C181 388 206 288 282 274C284 203 369 173 420 222C445 116 605 121 622 229C682 185 753 229 748 294C813 308 838 386 786 435Z"/>
+  </g>
+  <g id="popcorn" fill="url(#kernel)">
+    <path d="M236 439C203 392 249 326 307 338C340 261 451 279 462 352C509 345 542 377 541 439Z"/>
+    <path d="M475 439C467 367 513 314 569 327C595 244 706 267 709 346C785 322 819 406 777 439Z"/>
+  </g>
+  <g id="tub">
+    <path fill="url(#side)" d="M226 524H354L383 834H359Q300 834 288 776Z"/>
+    <path fill="url(#side)" d="M798 524H670L641 834H665Q724 834 736 776Z"/>
+    <path fill="url(#middle)" d="M430 524H594L571 834H453Z"/>
+    <path fill="url(#rim)" d="M226.5 412H797.5A45.5 45.5 0 0 1 797.5 503H226.5A45.5 45.5 0 0 1 226.5 412Z"/>
+  </g>
+</svg>

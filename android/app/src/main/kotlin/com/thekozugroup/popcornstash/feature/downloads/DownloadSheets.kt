@@ -8,13 +8,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,8 +23,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -44,6 +42,7 @@ import com.thekozugroup.popcornstash.data.api.Category
 import com.thekozugroup.popcornstash.data.api.Download
 import com.thekozugroup.popcornstash.data.api.Structure
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegmentMark
+import com.thekozugroup.popcornstash.ui.components.ChoiceSegments
 import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.components.choiceSegmentColors
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
@@ -330,14 +329,15 @@ private fun Field(
 @Composable
 private fun KindChoice(selected: Category, enabled: Boolean, onSelect: (Category) -> Unit) {
     val options = listOf(Category.Movie to "A movie", Category.HomeVideo to "A camera video")
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (category, label) ->
+    ChoiceSegments {
+        options.forEach { (category, label) ->
             SegmentedButton(
                 selected = selected == category,
+                modifier = Modifier.heightIn(min = Popcorn.spacing.minTouch),
                 onClick = { onSelect(category) },
                 enabled = enabled,
-                shape = SegmentedButtonDefaults.itemShape(index, options.size, RoundedCornerShape(8.dp)),
-                colors = choiceSegmentColors(Popcorn.colors.surface),
+                shape = Popcorn.shapes.control,
+                colors = choiceSegmentColors(),
                 icon = { ChoiceSegmentMark(selected == category) },
                 label = { Text(label, style = Popcorn.type.item) },
             )

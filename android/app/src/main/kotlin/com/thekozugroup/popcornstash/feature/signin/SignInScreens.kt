@@ -125,7 +125,7 @@ fun ServerAddressPage(state: SignInUiState, onAddressChange: (String) -> Unit, o
         }
         Heading("Sign in")
         Spacer(Modifier.height(Popcorn.spacing.xs))
-        Sentence("The same address you use for PopcornStash in a browser.")
+        Sentence("Enter the address you use to open PopcornStash in your browser.")
         Spacer(Modifier.height(Popcorn.spacing.l))
         OutlinedTextField(
             value = state.address,
@@ -279,7 +279,7 @@ private fun SignInPage(onBack: (() -> Unit)?, tag: String, content: @Composable 
 @Composable
 private fun Brand() {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-        Image(painterResource(R.drawable.ic_launcher_flat), contentDescription = null, modifier = Modifier.size(32.dp))
+        Image(painterResource(R.drawable.ic_launcher_flat), contentDescription = null, modifier = Modifier.size(44.dp))
         Spacer(Modifier.width(Popcorn.spacing.s))
         Text("PopcornStash", style = Popcorn.type.title, color = Popcorn.colors.text)
     }

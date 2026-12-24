@@ -33,14 +33,14 @@ export const popcornTheme = {
     "--font-size-4xl": "2.1875rem",
     "--font-size-5xl": "2.625rem",
     "--text-heading-1-size": "2rem",
-    "--text-heading-1-weight": "500",
+    "--text-heading-1-weight": "680",
     "--text-heading-1-leading": "1.1875",
     "--text-heading-2-size": "1.5rem",
-    "--text-heading-2-weight": "500",
+    "--text-heading-2-weight": "650",
     "--text-heading-2-leading": "1.16",
     "--text-heading-3-size": "1.1875rem",
-    "--text-heading-3-weight": "550",
-    "--text-heading-3-leading": "1.4118",
+    "--text-heading-3-weight": "620",
+    "--text-heading-3-leading": "1.3",
     "--text-heading-4-size": "0.875rem",
     "--text-heading-4-weight": "600",
     "--text-heading-4-leading": "1.4286",
@@ -62,9 +62,9 @@ export const popcornTheme = {
     "--text-code-size": "0.75rem",
     "--text-code-weight": "var(--font-weight-normal)",
     "--text-code-leading": "1.5",
-    "--text-supporting-size": "0.75rem",
+    "--text-supporting-size": "0.8125rem",
     "--text-supporting-weight": "var(--font-weight-normal)",
-    "--text-supporting-leading": "1.16",
+    "--text-supporting-leading": "1.385",
     "--text-display-1-size": "3rem",
     "--text-display-1-weight": "var(--font-weight-normal)",
     "--text-display-1-leading": "1.1667",
@@ -84,7 +84,7 @@ export const popcornTheme = {
     "--duration-slow": "600ms",
     "--duration-slow-max": "750ms",
     "--font-family-body": "Inter, system-ui, sans-serif",
-    "--font-family-heading": "\"Helvetica Neue\", Inter, system-ui, sans-serif",
+    "--font-family-heading": "Inter, system-ui, sans-serif",
     "--font-family-code": "ui-monospace, \"SF Mono\", Menlo, Consolas, \"Liberation Mono\", monospace",
     "--color-syntax-keyword": "light-dark(#6b187c, #efa8ff)",
     "--color-syntax-string": "light-dark(#0b5615, #a4d6a3)",
@@ -324,20 +324,21 @@ export const popcornTheme = {
         "fontSize": "var(--text-heading-1-size)",
         "fontWeight": "var(--text-heading-1-weight)",
         "lineHeight": "var(--text-heading-1-leading)",
-        "letterSpacing": "-0.022em"
+        "letterSpacing": "-0.035em"
       },
       "level:2": {
         "fontFamily": "var(--font-family-heading)",
         "fontSize": "var(--text-heading-2-size)",
         "fontWeight": "var(--text-heading-2-weight)",
         "lineHeight": "var(--text-heading-2-leading)",
-        "letterSpacing": "-0.018em"
+        "letterSpacing": "-0.025em"
       },
       "level:3": {
         "fontFamily": "var(--font-family-heading)",
         "fontSize": "var(--text-heading-3-size)",
         "fontWeight": "var(--text-heading-3-weight)",
-        "lineHeight": "var(--text-heading-3-leading)"
+        "lineHeight": "var(--text-heading-3-leading)",
+        "letterSpacing": "-0.015em"
       },
       "level:4": {
         "fontFamily": "var(--font-family-heading)",
@@ -430,7 +431,7 @@ export const popcornTheme = {
         "--color-overlay-pressed": "var(--popcorn-accent-pressed)"
       },
       "variant:secondary": {
-        "backgroundColor": "var(--kozu-subtle)",
+        "backgroundColor": "var(--popcorn-control-well)",
         "color": "var(--color-text-primary)"
       },
       "variant:ghost": {
@@ -543,7 +544,9 @@ export const popcornTheme = {
         "height": "calc(var(--size-element-lg) - 8px)"
       },
       "selected": {
-        "boxShadow": "none"
+        "boxShadow": "none",
+        "backgroundColor": "var(--kozu-action)",
+        "color": "var(--kozu-on-action)"
       }
     },
     "banner": {
@@ -630,19 +633,19 @@ export const popcornTheme = {
     },
     "text-input": {
       "base": {
-        "--color-background-surface": "var(--kozu-subtle)",
+        "--color-background-surface": "var(--popcorn-control-well)",
         "--color-border-emphasized": "var(--kozu-field-edge)"
       }
     },
     "text-area": {
       "base": {
-        "--color-background-surface": "var(--kozu-subtle)",
+        "--color-background-surface": "var(--popcorn-control-well)",
         "--color-border-emphasized": "var(--kozu-field-edge)"
       }
     },
     "selector": {
       "variant:input": {
-        "--color-background-surface": "var(--kozu-subtle)",
+        "--color-background-surface": "var(--popcorn-control-well)",
         "--color-border-emphasized": "var(--kozu-field-edge)"
       }
     },
@@ -652,14 +655,19 @@ export const popcornTheme = {
         "fontWeight": "500"
       },
       "selected": {
-        "color": "var(--popcorn-selection-ink)",
+        "color": "var(--kozu-ink)",
         "fontWeight": "600"
       }
     },
     "tab": {
-      "selected": {
-        "backgroundColor": "var(--kozu-subtle)",
+      "base": {
         "borderRadius": "var(--kozu-radius-control)"
+      },
+      "selected": {
+        "backgroundColor": "var(--kozu-action)",
+        "color": "var(--kozu-on-action)",
+        "--color-overlay-hover": "var(--popcorn-accent-hover)",
+        "--color-overlay-pressed": "var(--popcorn-accent-pressed)"
       }
     },
     "tab-indicator": {
@@ -771,8 +779,8 @@ export const popcornTheme = {
         "fallbacks": "system-ui, sans-serif"
       },
       "heading": {
-        "family": "Helvetica Neue",
-        "fallbacks": "Inter, system-ui, sans-serif",
+        "family": "Inter",
+        "fallbacks": "system-ui, sans-serif",
         "weight": "semibold"
       },
       "code": {

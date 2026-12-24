@@ -26,10 +26,10 @@ const styles = stylex.create({
   panel: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 20,
-    paddingBlock: {default: 24, '@media (max-width: 559px)': 18},
-    paddingInline: {default: 28, '@media (max-width: 559px)': 16},
-    borderRadius: 'var(--radius-container)',
+    gap: 16,
+    padding: {default: 24, '@media (max-width: 559px)': 16},
+    borderRadius: 'var(--kozu-radius-sheet)',
+    '--popcorn-control-well': 'var(--kozu-surface)',
     backgroundColor: 'var(--kozu-subtle)',
     marginBottom: 40,
   },
@@ -37,8 +37,8 @@ const styles = stylex.create({
     display: 'grid',
     gridTemplateColumns: {default: 'minmax(0, 3fr) minmax(0, 2fr) auto', '@media (max-width: 999px)': 'minmax(0, 1fr)'},
     alignItems: 'start',
-    columnGap: 8,
-    rowGap: 8,
+    columnGap: 12,
+    rowGap: 16,
   },
   field: {
     minWidth: 0,
@@ -74,25 +74,15 @@ const styles = stylex.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
-    paddingTop: 20,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   otherButton: {
-    flex: {default: '0 0 auto', '@media (max-width: 559px)': '1 1 140px'},
+    flex: {default: '0 0 auto', '@media (max-width: 559px)': '1 1 auto'},
   },
   dropHint: {
     // Touch screens cannot drop files.
     display: {default: 'inline', '@media (pointer: coarse)': 'none'},
     marginInlineStart: {default: 8, '@media (max-width: 559px)': 0},
     flexBasis: {default: 'auto', '@media (max-width: 559px)': '100%'},
-  },
-  vpn: {
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   hiddenInput: {
     display: 'none',
@@ -278,7 +268,7 @@ export function AddPanel({
         </div>
         <div {...stylex.props(styles.otherButton)}>
           <Button
-            label="Add a .torrent file"
+            label="Add .torrent"
             variant="secondary"
             icon={<FileUp size={16} strokeWidth={1.75} />}
             isLoading={isAddingTorrents}
@@ -287,12 +277,12 @@ export function AddPanel({
           />
         </div>
         <Text type="supporting" color="secondary" xstyle={styles.dropHint}>
-          Or drop files anywhere on this page.
+          Or drop files anywhere
         </Text>
       </div>
 
       {showsVpnLine(vpnStatus, vpnUnavailable, isServerQuiet) ? (
-        <div {...stylex.props(styles.vpn)}>
+        <div>
           <VpnLine status={vpnStatus} isUnavailable={vpnUnavailable} isOwner={isOwner} />
         </div>
       ) : null}

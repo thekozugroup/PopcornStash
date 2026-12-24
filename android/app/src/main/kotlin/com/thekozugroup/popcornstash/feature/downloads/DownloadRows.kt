@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -48,23 +49,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.data.api.Download
 import com.thekozugroup.popcornstash.data.api.DownloadKind
 import com.thekozugroup.popcornstash.data.api.DownloadState
 import com.thekozugroup.popcornstash.share.UploadBatchProgress
-import com.thekozugroup.popcornstash.ui.components.SecondaryButton
 import com.thekozugroup.popcornstash.ui.icons.LibraryIcons
 import com.thekozugroup.popcornstash.ui.icons.LucideGlyph
 import com.thekozugroup.popcornstash.ui.icons.LucideGlyphs
 import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
-
-// The rows of the Downloads tab (android/DESIGN.md, Downloads and Rows): flat rows on the
-// page, 1dp rules between them, a name, a metadata strip, trailing 48dp actions.
 
 /** A section's heading: its title, the count beside it, and at most one quiet action. */
 @Composable
@@ -107,7 +104,7 @@ fun RowRule(start: androidx.compose.ui.unit.Dp = Popcorn.spacing.gutter) {
 }
 
 /**
- * A 4dp progress bar: Action Blue on `progressTrack` while it moves (3:1 or more in both
+ * A 4dp progress bar: ink on `progressTrack` while it moves (3:1 or more in both
  * themes), the muted text colour while it waits or is paused. [fraction] null draws the empty
  * track (size not known yet); nothing loops.
  */
@@ -210,7 +207,7 @@ fun RowMoreMenu(name: String, choices: List<MenuChoice>, enabled: Boolean = true
 fun VpnLineRow(line: VpnLine, onOpenSettings: (() -> Unit)?, modifier: Modifier = Modifier) {
     val colors = Popcorn.colors
     val (dot, words) = when (line.tone) {
-        VpnTone.Connected -> colors.connectedDot to colors.connected
+        VpnTone.Connected -> colors.connectedDot to colors.text
         VpnTone.Warning -> colors.warningDot to colors.warning
         VpnTone.Error -> colors.errorDot to colors.error
         VpnTone.Neutral -> colors.textMuted to colors.textMuted
@@ -235,7 +232,7 @@ fun VpnLineRow(line: VpnLine, onOpenSettings: (() -> Unit)?, modifier: Modifier 
         Box(Modifier.padding(top = 6.dp).size(8.dp).background(dot, Popcorn.shapes.avatar))
         Spacer(Modifier.width(Popcorn.spacing.s))
         Column(Modifier.weight(1f)) {
-            Text(line.label, style = Popcorn.type.item, color = words)
+            Text(line.label, style = Popcorn.type.action, color = words)
             if (line.detail.isNotEmpty()) Text(line.detail, style = Popcorn.type.metadata, color = colors.textMuted)
         }
         if (opens) {
@@ -247,42 +244,54 @@ fun VpnLineRow(line: VpnLine, onOpenSettings: (() -> Unit)?, modifier: Modifier 
 
 // ---------------------------------------------------------------- transfers ----
 
-/** The common shape of an in-progress row: name, bar, facts, trailing actions. */
+/** Keep the status beside its name and let the metrics and bar use both page gutters. */
 @Composable
 private fun TransferRowLayout(
     name: String,
+    glyph: LucideGlyph,
     fraction: Double?,
     moving: Boolean,
-    facts: List<String>,
-    factsAreSentence: Boolean,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
+    supporting: @Composable () -> Unit,
+    nameLines: Int = 1,
+    metrics: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(start = Popcorn.spacing.gutter, end = Popcorn.spacing.xxs, top = Popcorn.spacing.s, bottom = Popcorn.spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
+    val space = Popcorn.spacing
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    Column(
+        modifier.fillMaxWidth().padding(start = space.gutter, end = space.xxs, top = space.s, bottom = space.s),
+        verticalArrangement = Arrangement.spacedBy(space.xs),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                breakableName(name),
-                style = Popcorn.type.item,
-                color = Popcorn.colors.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(Popcorn.spacing.xs))
-            ThinProgress(fraction, moving, label = "$name progress")
-            Spacer(Modifier.height(6.dp))
-            if (factsAreSentence) {
-                Text(facts.joinToString(" "), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-            } else {
-                FactsStrip(facts)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(space.minTouch).background(Popcorn.colors.subtle, Popcorn.shapes.media),
+                contentAlignment = Alignment.Center,
+            ) {
+                LucideIcon(glyph, contentDescription = null, size = 24.dp, tint = Popcorn.colors.textMuted)
             }
+            Spacer(Modifier.width(space.s))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(space.xxs)) {
+                Text(
+                    if (nameLines > 1) breakableName(name) else name,
+                    style = Popcorn.type.action,
+                    color = Popcorn.colors.text,
+                    maxLines = nameLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!largeText) supporting()
+            }
+            Spacer(Modifier.width(space.xxs))
+            actions()
         }
-        Spacer(Modifier.width(Popcorn.spacing.xxs))
-        actions()
+        Column(
+            Modifier.fillMaxWidth().padding(end = space.gutter - space.xxs),
+            verticalArrangement = Arrangement.spacedBy(space.xs),
+        ) {
+            if (largeText) supporting()
+            metrics?.invoke()
+            ThinProgress(fraction, moving, label = "$name progress")
+        }
     }
 }
 
@@ -297,42 +306,34 @@ fun DownloadRow(
     onChooseFiles: () -> Unit = {},
 ) {
     val resumable = download.canResume()
-    Row(
-        modifier.testTag("download ${download.id}").fillMaxWidth()
-            .padding(start = Popcorn.spacing.gutter, end = Popcorn.spacing.xxs, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(48.dp).background(Popcorn.colors.subtle, Popcorn.shapes.tag), contentAlignment = Alignment.Center) {
-            LucideIcon(if (download.kind == DownloadKind.Torrent) LucideGlyphs.Magnet else PopcornIcons.Link, contentDescription = null, size = 24.dp, tint = Popcorn.colors.textMuted)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(download.name, style = Popcorn.type.item, color = Popcorn.colors.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(Popcorn.spacing.xxs))
-                if (resumable || download.canPause()) {
-                    RowIconButton(
-                        glyph = if (resumable) PopcornIcons.Play else PopcornIcons.Pause,
-                        label = if (download.error == "Ready to choose files.") "Review files" else if (resumable) "Resume" else "Pause",
-                        description = "${if (resumable) "Resume" else "Pause"} ${download.name}",
-                        onClick = onPauseOrResume,
-                        busy = busy,
-                    )
-                }
-                val choices = buildList {
-                    if (download.canChooseTorrentFiles()) {
-                        val label = if (download.error == "Ready to choose files.") "Choose files" else "Files and progress"
-                        add(MenuChoice(label, onClick = onChooseFiles))
-                    }
-                    add(MenuChoice("Remove", destructive = true, onClick = onRemove))
-                }
-                RowMoreMenu(download.name, choices, enabled = !busy)
-            }
+    TransferRowLayout(
+        name = download.name,
+        glyph = if (download.kind == DownloadKind.Torrent) LucideGlyphs.Magnet else PopcornIcons.Link,
+        fraction = download.knownProgress(),
+        moving = download.state == DownloadState.Downloading || download.state == DownloadState.Seeding,
+        modifier = modifier.testTag("download ${download.id}"),
+        supporting = {
             Text(download.activeStatus(), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-            NetworkChips(download)
-            ThinProgress(download.knownProgress(), download.state == DownloadState.Downloading || download.state == DownloadState.Seeding, "${download.name} progress")
+        },
+        metrics = { NetworkChips(download) },
+    ) {
+        if (resumable || download.canPause()) {
+            RowIconButton(
+                glyph = if (resumable) PopcornIcons.Play else PopcornIcons.Pause,
+                label = if (download.error == "Ready to choose files.") "Review files" else if (resumable) "Resume" else "Pause",
+                description = "${if (resumable) "Resume" else "Pause"} ${download.name}",
+                onClick = onPauseOrResume,
+                busy = busy,
+            )
         }
+        val choices = buildList {
+            if (download.canChooseTorrentFiles()) {
+                val label = if (download.error == "Ready to choose files.") "Choose files" else "Files and progress"
+                add(MenuChoice(label, onClick = onChooseFiles))
+            }
+            add(MenuChoice("Remove", destructive = true, onClick = onRemove))
+        }
+        RowMoreMenu(download.name, choices, enabled = !busy)
     }
 }
 
@@ -341,7 +342,7 @@ fun DownloadRow(
 private fun NetworkChips(download: Download) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         download.knownProgress()?.let {
-            NetworkChip(formatPercent(it), null, Popcorn.colors.textMuted, "Progress")
+            NetworkChip(formatPercent(it), null, Popcorn.colors.text, "Progress")
         }
         NetworkChip("${formatBytes(download.downBps)}/s", LucideGlyphs.ArrowDown,
             if (download.downBps > 0) Popcorn.colors.connected else Popcorn.colors.textMuted, "Download speed")
@@ -357,12 +358,13 @@ private fun NetworkChips(download: Download) {
 @Composable
 private fun NetworkChip(text: String, icon: LucideGlyph?, tint: Color, description: String) {
     Row(
-        Modifier.background(tint.copy(alpha = 0.10f), Popcorn.shapes.tag).padding(horizontal = 6.dp, vertical = 3.dp)
+        Modifier.background(Popcorn.colors.subtle, Popcorn.shapes.tag).padding(horizontal = 8.dp, vertical = 4.dp)
             .clearAndSetSemantics { contentDescription = "$description: $text" },
-        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) LucideIcon(icon, contentDescription = null, size = 12.dp, tint = tint)
-        Text(text, style = Popcorn.type.metadata, color = tint, maxLines = 1)
+        Text(text, style = Popcorn.type.metadata, color = tint,
+            fontWeight = if (icon == null) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
@@ -380,11 +382,12 @@ fun UploadRow(upload: UploadBatchProgress, onStop: () -> Unit, modifier: Modifie
     }
     TransferRowLayout(
         name = upload.label,
+        glyph = LucideGlyphs.ArrowUp,
         fraction = upload.fraction,
         moving = !upload.waiting,
-        facts = facts,
-        factsAreSentence = upload.waiting,
         modifier = modifier.testTag("upload ${upload.id}"),
+        supporting = { FactsStrip(facts) },
+        nameLines = 2,
     ) {
         RowMoreMenu(upload.label, listOf(MenuChoice("Stop uploading", destructive = true, onClick = onStop)))
     }
@@ -418,7 +421,7 @@ fun FinishedRowView(
         Column(Modifier.weight(1f)) {
             Text(
                 breakableName(download.name),
-                style = Popcorn.type.item,
+                style = Popcorn.type.action,
                 color = Popcorn.colors.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -508,11 +511,10 @@ fun DownloadsPlaceholder(modifier: Modifier = Modifier) {
             Column(Modifier.padding(horizontal = Popcorn.spacing.gutter, vertical = Popcorn.spacing.s)) {
                 Bar(widthFraction = if (index == 1) 0.5f else 0.72f, height = 14.dp)
                 Spacer(Modifier.height(Popcorn.spacing.s))
-                Bar(widthFraction = 1f, height = Popcorn.media.progressHeight)
-                Spacer(Modifier.height(Popcorn.spacing.xs))
                 Bar(widthFraction = 0.4f, height = 12.dp)
+                Spacer(Modifier.height(Popcorn.spacing.xs))
+                Bar(widthFraction = 1f, height = Popcorn.media.progressHeight)
             }
-            if (index < 2) RowRule()
         }
     }
 }

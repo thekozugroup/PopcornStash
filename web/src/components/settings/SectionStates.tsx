@@ -15,6 +15,7 @@ import {errorMessage} from '../../lib/errors';
 
 const styles = stylex.create({
   panel: {
+    backgroundColor: colorVars['--color-background-muted'],
     borderRadius: 'var(--radius-container)',
     minWidth: 0,
     overflow: 'hidden',
@@ -23,11 +24,8 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     gap: 16,
-    paddingBlock: 18,
+    paddingBlock: 20,
     paddingInline: 20,
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   skeletonText: {
     display: 'flex',
@@ -37,7 +35,7 @@ const styles = stylex.create({
     minWidth: 0,
   },
   list: {
-    paddingBlock: 2,
+    paddingBlock: 4,
   },
   wrap: {
     overflowWrap: 'anywhere',
@@ -61,11 +59,11 @@ export function RowsPanel({children, label}: {children: ReactNode; label?: strin
   );
 }
 
-/** Rows (Astryx ListItem) with dividers inside a flat panel. */
+/** Rows (Astryx ListItem) inside a flat panel. */
 export function PanelList({children, density = 'spacious'}: {children: ReactNode; density?: 'balanced' | 'spacious'}) {
   return (
     <RowsPanel>
-      <List hasDividers density={density} xstyle={styles.list}>
+      <List density={density} xstyle={styles.list}>
         {children}
       </List>
     </RowsPanel>

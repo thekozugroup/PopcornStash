@@ -78,3 +78,16 @@ textarea {
 .astryx-checkbox-input > [data-astryx-pressable] {
   min-height: var(--kozu-touch-target);
 }
+
+/* Keep Astryx's scroll arrows and keyboard navigation without fading labels. */
+.astryx-tab-list .astryx-tab-strip {
+  mask-image: none;
+}
+
+/* Text filters share the selected tab treatment. Icon toggles keep their own states. */
+.popcorn-filter[aria-pressed='true'] {
+  background-color: var(--kozu-action);
+  color: var(--kozu-on-action);
+  --color-overlay-hover: var(--popcorn-accent-hover);
+  --color-overlay-pressed: var(--popcorn-accent-pressed);
+}

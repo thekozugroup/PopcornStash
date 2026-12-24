@@ -33,9 +33,8 @@ const alpha = (hex: string, opacity: number) =>
 
 const systemSans = 'system-ui, sans-serif';
 const bodyFont = `Inter, ${systemSans}`;
-const headingFont = `"Helvetica Neue", ${bodyFont}`;
 const fieldTokens = {
-  '--color-background-surface': 'var(--kozu-subtle)',
+  '--color-background-surface': 'var(--popcorn-control-well)',
   '--color-border-emphasized': 'var(--kozu-field-edge)',
 };
 
@@ -108,7 +107,7 @@ export const popcornTheme = defineTheme({
   typography: {
     scale: {base: 14, ratio: 1.2},
     body: {family: 'Inter', fallbacks: systemSans},
-    heading: {family: 'Helvetica Neue', fallbacks: bodyFont, weight: 'semibold'},
+    heading: {family: 'Inter', fallbacks: systemSans, weight: 'semibold'},
     code: {family: 'ui-monospace', fallbacks: '"SF Mono", Menlo, Consolas, "Liberation Mono", monospace'},
   },
   motion: {fast: 160, medium: 200, slow: 600, ratio: 0.8},
@@ -177,7 +176,7 @@ export const popcornTheme = defineTheme({
     '--focus-outline-offset': '3px',
 
     '--font-family-body': bodyFont,
-    '--font-family-heading': headingFont,
+    '--font-family-heading': bodyFont,
     '--text-display-1-size': '3rem',
     '--text-display-1-leading': '1.1667',
     '--text-display-2-size': '2rem',
@@ -186,14 +185,14 @@ export const popcornTheme = defineTheme({
     '--text-display-3-weight': '600',
     '--text-display-3-leading': '1.1875',
     '--text-heading-1-size': '2rem',
-    '--text-heading-1-weight': '500',
+    '--text-heading-1-weight': '680',
     '--text-heading-1-leading': '1.1875',
     '--text-heading-2-size': '1.5rem',
-    '--text-heading-2-weight': '500',
+    '--text-heading-2-weight': '650',
     '--text-heading-2-leading': '1.16',
     '--text-heading-3-size': '1.1875rem',
-    '--text-heading-3-weight': '550',
-    '--text-heading-3-leading': '1.4118',
+    '--text-heading-3-weight': '620',
+    '--text-heading-3-leading': '1.3',
     '--text-heading-4-size': '0.875rem',
     '--text-heading-4-weight': '600',
     '--text-heading-4-leading': '1.4286',
@@ -204,8 +203,8 @@ export const popcornTheme = defineTheme({
     '--text-label-size': '0.875rem',
     '--text-label-weight': '550',
     '--text-label-leading': '1.4286',
-    '--text-supporting-size': '0.75rem',
-    '--text-supporting-leading': '1.16',
+    '--text-supporting-size': '0.8125rem',
+    '--text-supporting-leading': '1.385',
     '--text-code-size': '0.75rem',
     '--text-code-leading': '1.5',
 
@@ -214,8 +213,9 @@ export const popcornTheme = defineTheme({
 
   components: {
     heading: {
-      'level:1': {letterSpacing: '-0.022em'},
-      'level:2': {letterSpacing: '-0.018em'},
+      'level:1': {letterSpacing: '-0.035em'},
+      'level:2': {letterSpacing: '-0.025em'},
+      'level:3': {letterSpacing: '-0.015em'},
     },
     button: {
       base: {fontWeight: '600'},
@@ -224,7 +224,7 @@ export const popcornTheme = defineTheme({
         '--color-overlay-pressed': 'var(--popcorn-accent-pressed)',
       },
       'variant:secondary': {
-        backgroundColor: 'var(--kozu-subtle)',
+        backgroundColor: 'var(--popcorn-control-well)',
         color: 'var(--color-text-primary)',
       },
       'variant:ghost': {color: 'var(--color-text-primary)'},
@@ -238,10 +238,19 @@ export const popcornTheme = defineTheme({
     selector: {'variant:input': fieldTokens},
     'side-nav-item': {
       base: {color: 'var(--color-text-secondary)', fontWeight: '500'},
-      selected: {color: 'var(--popcorn-selection-ink)', fontWeight: '600'},
+      selected: {color: 'var(--kozu-ink)', fontWeight: '600'},
     },
     tab: {
-      selected: {backgroundColor: 'var(--kozu-subtle)', borderRadius: 'var(--kozu-radius-control)'},
+      base: {borderRadius: 'var(--kozu-radius-control)'},
+      selected: {
+        backgroundColor: 'var(--kozu-action)',
+        color: 'var(--kozu-on-action)',
+        '--color-overlay-hover': 'var(--popcorn-accent-hover)',
+        '--color-overlay-pressed': 'var(--popcorn-accent-pressed)',
+      },
+    },
+    'segmented-control-item': {
+      selected: {backgroundColor: 'var(--kozu-action)', color: 'var(--kozu-on-action)'},
     },
     'tab-indicator': {
       selected: {backgroundColor: 'transparent'},

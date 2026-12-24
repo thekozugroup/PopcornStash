@@ -23,7 +23,7 @@ const styles = stylex.create({
   actions: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 12,
+    gap: 20,
   },
   hint: {
     lineHeight: 1.6,
@@ -83,9 +83,11 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      title="Sign in to PopcornStash"
-      subtitle={idleExpired ? "Locked after 15 minutes without activity. Use your passkey to continue." : "Use the passkey saved on this device, or scan the code your browser shows with your phone."}
-      footnote="Private and self-hosted. Your videos and photos stay on your server.">
+      title={idleExpired ? 'Stash locked' : 'Sign in'}
+      subtitle={idleExpired
+        ? 'Your stash locked after 15 minutes of inactivity. Use your passkey to continue.'
+        : 'Use a passkey on this device or scan the code in your browser with your phone.'}
+      footnote="Your videos and photos stay on your server.">
       <PasskeyNotice availability={availability} />
       {error ? (
         <Banner status="error" title="Sign-in did not finish" description={error} collapsible={false} />
@@ -93,15 +95,15 @@ export default function LoginPage() {
       <div {...stylex.props(styles.actions)}>
         <Button
           variant="primary"
-          label="Sign in with a passkey"
+          label={idleExpired ? 'Unlock with a passkey' : 'Sign in with a passkey'}
           onClick={() => void signIn()}
           isLoading={isBusy}
           isDisabled={!availability.ok}
           width="100%"
         />
         <Text as="p" type="supporting" color="secondary" xstyle={styles.hint}>
-          New here? Ask the owner for an invite link. Lost every passkey? The owner can print a recovery link from the
-          server.
+          {!idleExpired && 'New here? Ask the owner for an invite link. '}
+          Lost all your passkeys? The owner can print a recovery link from the server.
         </Text>
       </div>
     </AuthLayout>

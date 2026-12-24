@@ -17,9 +17,6 @@ const styles = stylex.create({
     maxWidth: 760,
     paddingBlock: {default: 32, '@media (max-width: 520px)': 24},
     paddingInline: {default: 32, '@media (max-width: 520px)': 20},
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colorVars['--color-border'],
     borderRadius: 'var(--radius-container)',
     backgroundColor: colorVars['--color-background-surface'],
   },
@@ -34,6 +31,8 @@ const styles = stylex.create({
   },
   ways: {
     listStyle: 'none',
+    display: 'grid',
+    gap: 20,
     margin: 0,
     padding: 0,
   },
@@ -42,10 +41,6 @@ const styles = stylex.create({
     gridTemplateColumns: '40px minmax(0, 1fr)',
     columnGap: 16,
     alignItems: 'start',
-    paddingBlock: 16,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
   },
   icon: {
     display: 'grid',
@@ -82,18 +77,18 @@ const styles = stylex.create({
 const WAYS: {icon: LucideIcon; title: string; body: string}[] = [
   {
     icon: Upload,
-    title: 'Drop files anywhere in this window',
-    body: 'They upload to Downloads first, then move into the library that takes them.',
+    title: 'Upload files in Downloads',
+    body: 'Choose files or drop them anywhere in this window.',
   },
   {
     icon: FolderInput,
-    title: 'Copy files into the Inbox folder on the server',
-    body: 'Inbox sits inside your PopcornStash folder. Files there are sorted once they finish copying.',
+    title: 'Copy files to Inbox',
+    body: 'Use the Inbox folder on your server. Sorting starts when copying finishes.',
   },
   {
     icon: Link2,
-    title: 'Add a link or magnet in Downloads',
-    body: 'Paste a web link, a magnet link or a .torrent file. Torrents only run through the VPN.',
+    title: 'Add a link in Downloads',
+    body: 'Paste a link or add a .torrent file. Torrents only run through the VPN.',
   },
 ];
 
@@ -105,7 +100,7 @@ export function FirstRunPanel() {
           Bring in your first videos and photos
         </Heading>
         <Text as="p" color="secondary" xstyle={styles.lead}>
-          PopcornStash sorts everything for you. Anything it is unsure about waits in Inbox for a quick look.
+          PopcornStash sorts your files. Check Inbox for anything that needs review.
         </Text>
       </div>
       <ul {...stylex.props(styles.ways)}>

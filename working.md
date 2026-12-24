@@ -1,6 +1,10 @@
+## Glass popcorn and quieter controls
+
+The owner selected sculpted glass on deep blue for the icon and a restrained refresh for both clients. Keep screen backgrounds neutral, preserve the icon-only dock and frosted header controls, and group download status and activity for scanning. Update the Android lock and sign-in screens, transfer sheets and transcoding dashboard. Use the existing biometric gate and server contracts. No data migration.
+
 ## Android unlock investigation
 
-The owner reported a fingerprint prompt returning silently to the locked screen. The 197 emulator unlocked normally on a clean enrollment. A regression test reproduced a silent return on rejected verification. The change keeps strong biometric proof mandatory, renews only the app-lock key on retry after a failed key operation, handles transient sensor availability and prevents stale prompt callbacks from finishing another attempt. Verify a real 197 upgrade with changed enrollment, cancellation, incorrect fingerprints, background relocking and successful Keystore authentication. No server deployment or library changes.
+The owner reported a fingerprint prompt returning silently to the locked screen. The 197 emulator unlocked normally on a clean enrollment. A regression test reproduced a silent return on rejected verification. The change keeps strong biometric proof mandatory, renews only the app-lock key on retry after a failed key operation, handles transient sensor availability and prevents stale prompt callbacks from finishing another attempt. [Manual build 199](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-199) from `80811f74610aafdca34ef3c5d6dcd13a52654200` matched the published SHA-256 `cb7a6b2e9f4e3aa56c8ecd01b55bf58d2586a7a92f55348ce8c2bd8785c0c020`. An Android 37 emulator upgraded from the published 197 after a change in enrollment. App identity and private data survived. Verified cancellation, rejection of an unenrolled fingerprint, background relocking and successful Keystore authentication. The physical device was unavailable.
 
 ## Native transcoding, MKV and collection cleanup
 

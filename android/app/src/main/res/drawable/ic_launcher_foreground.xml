@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Default appearance exported by Apple Icon Composer; material and lighting are flattened. -->
+<!-- Glass artwork exported by Icon Composer. The launcher supplies its own mask. -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/ic_launcher_flat" android:gravity="fill" android:filter="true" />
+    android:src="@drawable/ic_launcher_mark" android:gravity="fill" android:filter="true" />

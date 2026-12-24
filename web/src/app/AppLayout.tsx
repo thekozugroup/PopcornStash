@@ -106,10 +106,6 @@ const styles = stylex.create({
     outlineColor: 'var(--kozu-focus, var(--color-accent))',
     outlineOffset: -2,
   },
-  quickLinkActive: {
-    color: 'var(--popcorn-selection-ink)',
-    backgroundColor: colorVars['--color-accent-muted'],
-  },
   navIcon: {
     flexShrink: 0,
   },
@@ -143,7 +139,7 @@ function QuickNav({place}: {place: NavPlace | null}) {
             aria-label={destination.label}
             title={destination.label}
             aria-current={active ? 'page' : undefined}
-            {...stylex.props(styles.quickLink, active && styles.quickLinkActive)}>
+            {...stylex.props(styles.quickLink)}>
             <NavIcon icon={destination.icon} size={22} />
           </Link>
         );

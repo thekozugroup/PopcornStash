@@ -93,27 +93,27 @@ private sealed class Entry(val key: String) {
     data object Empty : Entry("empty")
     data class InProgressHeader(val count: Int) : Entry("in progress")
     data class LibraryGroup(val scope: String, val id: String?, val title: String) : Entry("group $scope ${id ?: "automatic"}")
-    data class Upload(val upload: UploadBatchProgress, val ruled: Boolean) : Entry("upload ${upload.id}")
-    data class Transfer(val download: Download, val ruled: Boolean) : Entry("download ${download.id}")
+    data class Upload(val upload: UploadBatchProgress) : Entry("upload ${upload.id}")
+    data class Transfer(val download: Download) : Entry("download ${download.id}")
     data class ImportsHeader(val count: Int, val acceptAll: Boolean) : Entry("imports")
     data class ImportsFailed(val message: String) : Entry("imports failed")
     data class Import(val row: ImportRow, val first: Boolean, val ruled: Boolean) : Entry("import ${row.item.id}")
     data class IgnoredToggle(val count: Int) : Entry("ignored")
     data class Ignored(val row: ImportRow) : Entry("ignored ${row.item.id}")
     data object FinishedHeader : Entry("finished")
-    data class Finished(val row: FinishedRow, val ruled: Boolean) : Entry("finished ${row.download.id}")
+    data class Finished(val row: FinishedRow) : Entry("finished ${row.download.id}")
     data object More : Entry("more finished")
 }
 
 private fun entries(state: DownloadsUiState, ignoredOpen: Boolean, groupByLibrary: Boolean): List<Entry> = buildList {
     val libraries = state.destinationLibraries.associateBy { it.id }
-    fun <T> addGroups(scope: String, rows: List<T>, libraryId: (T) -> String?, entry: (T, Boolean) -> Entry) {
+    fun <T> addGroups(scope: String, rows: List<T>, libraryId: (T) -> String?, entry: (T) -> Entry) {
         val groups = rows.groupBy { row -> libraryId(row)?.let { id -> if (id in libraries) id else "" } }
         for (id in libraries.keys.toList() + listOf(null, "")) {
             val group = groups[id] ?: continue
             val title = if (id == null) "Automatic sorting" else libraries[id]?.name ?: "Library unavailable"
             add(Entry.LibraryGroup(scope, id, title))
-            group.forEachIndexed { index, row -> add(entry(row, index > 0)) }
+            group.forEach { add(entry(it)) }
         }
     }
     if (state.connectionLost) add(Entry.Connection)
@@ -127,19 +127,11 @@ private fun entries(state: DownloadsUiState, ignoredOpen: Boolean, groupByLibrar
             if (inProgress > 0) {
                 add(Entry.InProgressHeader(inProgress))
                 if (groupByLibrary) {
-                    val transfers = state.uploads.map { Entry.Upload(it, false) } + state.inProgress.map { Entry.Transfer(it, false) }
-                    addGroups("active", transfers, { (it as? Entry.Transfer)?.download?.libraryId }) { row, ruled ->
-                        when (row) {
-                            is Entry.Upload -> row.copy(ruled = ruled)
-                            is Entry.Transfer -> row.copy(ruled = ruled)
-                            else -> row
-                        }
-                    }
+                    val transfers = state.uploads.map { Entry.Upload(it) } + state.inProgress.map { Entry.Transfer(it) }
+                    addGroups("active", transfers, { (it as? Entry.Transfer)?.download?.libraryId }) { it }
                 } else {
-                    state.uploads.forEachIndexed { index, upload -> add(Entry.Upload(upload, ruled = index > 0)) }
-                    state.inProgress.forEachIndexed { index, download ->
-                        add(Entry.Transfer(download, ruled = index > 0 || state.uploads.isNotEmpty()))
-                    }
+                    state.uploads.forEach { add(Entry.Upload(it)) }
+                    state.inProgress.forEach { add(Entry.Transfer(it)) }
                 }
             }
             if (state.imports.isNotEmpty() || state.ignored.isNotEmpty() || state.importsError != null) {
@@ -153,8 +145,8 @@ private fun entries(state: DownloadsUiState, ignoredOpen: Boolean, groupByLibrar
             }
             if (state.finished.isNotEmpty()) {
                 add(Entry.FinishedHeader)
-                if (groupByLibrary) addGroups("finished", state.finished, { it.download.libraryId }, { row, ruled -> Entry.Finished(row, ruled) })
-                else state.finished.forEachIndexed { index, row -> add(Entry.Finished(row, ruled = index > 0)) }
+                if (groupByLibrary) addGroups("finished", state.finished, { it.download.libraryId }) { Entry.Finished(it) }
+                else state.finished.forEach { add(Entry.Finished(it)) }
                 if (state.moreFinished) add(Entry.More)
             }
         }
@@ -306,14 +298,12 @@ private fun EntryView(
             action = { PrimaryButton("Add a link", onClick = actions.onOpenAdd, glyph = PopcornIcons.Add) },
         )
         is Entry.InProgressHeader -> DownloadsSectionHeader("In progress", entry.count)
-        is Entry.LibraryGroup -> Text(entry.title, style = Popcorn.type.item, color = Popcorn.colors.text,
+        is Entry.LibraryGroup -> Text(entry.title, style = Popcorn.type.section, color = Popcorn.colors.text,
             modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter, vertical = Popcorn.spacing.s).semantics { heading() })
         is Entry.Upload -> {
-            if (entry.ruled) RowRule()
             UploadRow(entry.upload, onStop = { actions.onStopUpload(entry.upload.id) })
         }
         is Entry.Transfer -> {
-            if (entry.ruled) RowRule()
             DownloadRow(
                 entry.download,
                 busy = entry.download.id in state.busyDownloads,
@@ -356,7 +346,6 @@ private fun EntryView(
         }
         Entry.FinishedHeader -> DownloadsSectionHeader("Finished", null)
         is Entry.Finished -> {
-            if (entry.ruled) RowRule()
             FinishedRowView(
                 row = entry.row,
                 nowSeconds = nowSeconds,

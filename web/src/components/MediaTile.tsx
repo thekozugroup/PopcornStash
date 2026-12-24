@@ -43,7 +43,7 @@ const styles = stylex.create({
   tile: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 10,
+    gap: 12,
     minWidth: 0,
     color: colorVars['--color-text-primary'],
     textDecoration: 'none',
@@ -130,7 +130,7 @@ const styles = stylex.create({
     overflow: 'hidden',
     fontSize: 14,
     lineHeight: 1.4286,
-    fontWeight: fontWeightVars['--font-weight-medium'],
+    fontWeight: fontWeightVars['--font-weight-semibold'],
     overflowWrap: 'anywhere',
   },
   meta: {

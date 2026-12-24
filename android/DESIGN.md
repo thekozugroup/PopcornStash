@@ -1,6 +1,6 @@
 # PopcornStash for Android: design system
 
-The native app adapts Kozu Helm 33 to Material 3. Paper and charcoal frame the library’s imagery, with lavender for selection and focus. The app uses bundled Inter, a filled selection, and frosted navigation. Reading surfaces, including settings and file pickers, stay opaque. Material components own sheet behavior, safe areas, system Back, focus, and accessibility.
+The native app adapts Kozu Helm 33 to Material 3. Paper and charcoal frame the library’s imagery, with lavender for navigation and focus. The app uses bundled Inter, a filled selection, and frosted navigation. Reading surfaces, including settings and file pickers, stay opaque. Material components own sheet behavior, safe areas, system Back, focus, and accessibility.
 
 The shared tokens live in `app/src/main/kotlin/com/thekozugroup/popcornstash/ui/theme/`. Record changes with `./gradlew recordRoborazziDebug` and inspect `app/src/test/screenshots/`.
 
@@ -60,6 +60,14 @@ Flat. Pages, panels and tiles have no shadow; use spacing and tonal changes for 
 | `push` | 30dp horizontal shift with a fade, `pageSpring` | opening and closing a page inside a tab (a library, a show, an item, the library editor) |
 
 When the system's "Remove animations" setting is on (`LocalReduceMotion`), tabs and pushed pages crossfade instead of sliding, and the carousel snaps without gliding. Nothing loops.
+
+### Glass and contrast
+
+Keep headings and primary actions in ink. A selected filter gets an ink fill and a visible check. Group transfer status, metrics and progress together. Let space separate adjacent downloads. Give storage totals one quiet background and place activity on the page. Keep the top actions and the dock frosted. Use opaque fallbacks when the system requires them.
+
+The launcher is the only blue canvas. The source is `brand/stash-mark.svg`, split into three layers in `brand/PopcornStash.icon`. Run `scripts/render-stash-icon.sh` on macOS to flatten the lighting and regenerate Android and installed web artwork. The adaptive mark and themed silhouette share coordinates inside the central 66dp. The web header keeps its standalone glyph.
+
+Review informed by [Unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and [Code with Beto’s mobile and icon guidance](https://github.com/code-with-beto/skills). The layout adapts the supplied references for a private media library.
 
 ### Touch and icons
 

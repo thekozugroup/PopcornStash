@@ -190,6 +190,15 @@ describe.each(['light', 'dark'] as const)('Popcorn roles in %s', scheme => {
     expect(contrast(onAccent, accent)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('keeps selected tab and segment labels legible on the action fill', () => {
+    for (const component of ['tab', 'segmented-control-item']) {
+      const selected = rule(`.astryx-${component}[data-selected="selected"]`);
+      const fill = color(selected.get('background-color') ?? '', scheme);
+      expect(fill).toEqual(accent);
+      expect(contrast(color(selected.get('color') ?? '', scheme), fill)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('keeps a primary button label at 4.5:1 or more on hover and press, going darker', () => {
     const primary = [tokens, rule('.astryx-button[data-variant="primary"]')];
     for (const state of ['--color-overlay-hover', '--color-overlay-pressed']) {

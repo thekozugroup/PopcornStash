@@ -4,12 +4,15 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -55,9 +58,18 @@ class AdaptiveScreenshotTest {
         compose.setContent {
             PopcornTheme(darkTheme = false) {
                 Box(Modifier.fillMaxSize().background(Popcorn.colors.page), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(216.dp).clip(RoundedCornerShape(48.dp))) {
-                        Box(Modifier.fillMaxSize().background(Color(0xFF0088FF)))
-                        Image(painterResource(R.drawable.ic_launcher_flat), null, Modifier.fillMaxSize())
+                    Row {
+                        repeat(3) { index ->
+                            val themed = index == 2
+                            val background = if (themed) listOf(Popcorn.colors.text, Popcorn.colors.text)
+                                else listOf(Color(0xFF3A50B4), Color(0xFF0C227C))
+                            val mark = if (themed) R.drawable.ic_launcher_monochrome else R.drawable.ic_launcher_mark
+                            Box(Modifier.size(96.dp).clip(RoundedCornerShape(if (index == 1) 22.dp else 48.dp))
+                                .background(Brush.verticalGradient(background))) {
+                                // Launchers show the central 72dp of the 108dp layer.
+                                Image(painterResource(mark), null, Modifier.fillMaxSize().scale(1.5f))
+                            }
+                        }
                     }
                 }
             }

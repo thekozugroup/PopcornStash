@@ -215,7 +215,6 @@ internal fun LibraryConversionPage(
                 if (view.jobs.isEmpty()) Text("No recent activity.", color = Popcorn.colors.textMuted)
                 view.jobs.forEach { job ->
                     ActivityRow(job, gutter = 0.dp)
-                    HorizontalDivider(color = Popcorn.colors.divider)
                 }
                 if (view.retryable > 0 || view.jobs.any { it.state == "failed" || it.state == "cancelled" }) SecondaryButton("Retry stopped conversions", onClick = onRetry, enabled = !state.busy && state.loadError == null && view.policy.enabled)
             }

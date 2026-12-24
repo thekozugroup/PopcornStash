@@ -10,7 +10,7 @@ It is new. It has been tested on the build machine (unit tests, Compose UI tests
 
 Home opens first. The floating navigation has three icons for Downloads, Home and Search. Tap the gear at the top right to open Settings. Phones and narrow split windows use a bottom bar. Tablets and unfolded windows at least 600dp wide and 480dp tall use a 72dp rail centered vertically on the leading edge, with a separate content gutter. A filled background identifies the current tab. Hold an icon to see its name. Transitions follow the bar's axis and fade when Remove animations is on. Android 12 and later blurs the content underneath the bar. Android 9–11 and higher system contrast settings use an opaque surface.
 
-The app uses paper and charcoal surfaces with lavender selection and bundled Inter for headings, controls and body text. The blue popcorn launcher icon retains its flattened Apple Icon Composer gradient.
+Paper and charcoal surfaces keep the focus on your media. Checked filters use a solid fill and a checkmark. The glass popcorn icon uses a deep blue background with separate layers for Android’s launcher shapes and themed icons.
 
 On a foldable in tabletop mode (a horizontal, half-open hinge), playback shows the picture above the hinge and persistent media controls below. Both panes avoid the hinge bounds. Opening flat returns to the normal player. The device must report its fold through Android's WindowManager API.
 
@@ -35,7 +35,7 @@ Screenshots, screen recording, casting to insecure displays and Recents previews
 
 ## Download the current test APK
 
-[GitHub test build 199](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-199) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. This prerelease is distributed as a manual update.
+[GitHub test build 200](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-200) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. This prerelease is distributed as a manual update.
 
 ## Build the app
 

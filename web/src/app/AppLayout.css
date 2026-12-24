@@ -8,8 +8,8 @@
 .popcorn-side-navigation .popcorn-settings-button,
 .astryx-app-shell-header button[aria-controls][aria-expanded] {
   background-color: var(--kozu-surface);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kozu-ink) 17%, transparent),
-    inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 8px rgb(22 21 23 / 11%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 2px 6px rgb(22 21 23 / 8%), 0 6px 20px rgb(22 21 23 / 8%);
 }
 
 .popcorn-side-navigation .popcorn-settings-button,
@@ -21,8 +21,7 @@
   color: var(--kozu-ink);
 }
 
-/* Paint the header material on a sibling layer. The band softens detail in
-   the gaps between actions, with a stronger tint behind the wordmark. */
+/* Keep the header frost separate so each round control can sample its backdrop. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
     .astryx-app-shell-header:has(.popcorn-settings-button) {
@@ -35,22 +34,17 @@
       inset: 0;
       z-index: -1;
       pointer-events: none;
-      --tint-direction: to right;
-      background: linear-gradient(var(--tint-direction), var(--kozu-overlay-glass) 48%, transparent 86%);
+      background: var(--kozu-overlay-glass);
       -webkit-backdrop-filter: blur(var(--kozu-control-blur));
       backdrop-filter: blur(var(--kozu-control-blur));
-    }
-
-    .astryx-app-shell-header:dir(rtl):has(.popcorn-settings-button)::before {
-      --tint-direction: to left;
     }
 
     [data-kozu-dock],
     .popcorn-side-navigation .popcorn-settings-button,
     .astryx-app-shell-header button[aria-controls][aria-expanded] {
       background-color: var(--kozu-control-glass);
-      -webkit-backdrop-filter: blur(var(--kozu-control-blur)) saturate(1.15) contrast(.62);
-      backdrop-filter: blur(var(--kozu-control-blur)) saturate(1.15) contrast(.62);
+      -webkit-backdrop-filter: blur(var(--kozu-control-blur)) saturate(1.08) contrast(.8);
+      backdrop-filter: blur(var(--kozu-control-blur)) saturate(1.08) contrast(.8);
     }
 
     [data-kozu-dock] {
@@ -71,8 +65,14 @@
   }
 }
 
-.popcorn-side-navigation a[aria-current='page'] {
-  background: var(--color-accent-muted);
+.popcorn-side-navigation .astryx-side-nav-item[aria-current='page'] {
+  background: var(--kozu-surface);
+  border-radius: var(--kozu-radius-control);
+}
+
+[data-kozu-dock] a[aria-current='page'] svg,
+.popcorn-settings-button[aria-current='page'] svg {
+  stroke-width: 2.4;
 }
 
 [data-kozu-dock] a:focus-visible,

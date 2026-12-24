@@ -24,7 +24,7 @@ const styles = stylex.create({
     flexDirection: 'column',
   },
   brand: {
-    marginBottom: {default: 44, '@media (max-width: 520px)': 32},
+    marginBottom: {default: 40, '@media (max-width: 520px)': 32},
   },
   intro: {
     display: 'flex',
@@ -33,7 +33,8 @@ const styles = stylex.create({
     marginBottom: 32,
   },
   subtitle: {
-    lineHeight: 1.6,
+    textWrap: 'pretty',
+    lineHeight: 1.5,
   },
   body: {
     display: 'flex',
@@ -41,7 +42,7 @@ const styles = stylex.create({
     gap: 20,
   },
   footnote: {
-    marginTop: 32,
+    marginTop: 24,
     lineHeight: 1.6,
   },
 });

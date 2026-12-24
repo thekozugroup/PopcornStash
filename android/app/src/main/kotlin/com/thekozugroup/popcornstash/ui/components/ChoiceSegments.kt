@@ -1,30 +1,44 @@
 package com.thekozugroup.popcornstash.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.SegmentedButtonColors
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SingleChoiceSegmentedButtonRowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
-// Segmented choices (seasons, "A movie" or "A camera video") in the app's neutral choice style
-// (android/DESIGN.md, Choices and confirmations). Which segment is chosen never rests on a tint
-// alone: the chosen one carries a check and a `text` edge, both far above 3:1 against the page,
-// and every segment's edge is `fieldOutline` (3:1 or more in both themes).
-
-/** The colours of a segmented choice on [background] (`page` on a page, `surface` in a sheet). */
+/** One continuous track. The selected segment keeps its check as a non-colour cue. */
 @Composable
-fun choiceSegmentColors(background: Color): SegmentedButtonColors {
+internal fun ChoiceSegments(content: @Composable SingleChoiceSegmentedButtonRowScope.() -> Unit) {
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth().background(Popcorn.colors.subtle, Popcorn.shapes.control),
+        space = 0.dp,
+        content = content,
+    )
+}
+
+@Composable
+fun choiceSegmentColors(background: Color = Popcorn.colors.subtle): SegmentedButtonColors {
     val colors = Popcorn.colors
     return SegmentedButtonDefaults.colors(
-        activeContainerColor = colors.subtle,
-        activeContentColor = colors.text,
-        activeBorderColor = colors.text,
+        activeContainerColor = colors.accent,
+        activeContentColor = colors.onAccent,
+        activeBorderColor = Color.Transparent,
         inactiveContainerColor = background,
         inactiveContentColor = colors.textMuted,
-        inactiveBorderColor = colors.fieldOutline,
+        inactiveBorderColor = Color.Transparent,
+        disabledActiveContainerColor = colors.divider,
+        disabledActiveContentColor = colors.textMuted,
+        disabledActiveBorderColor = Color.Transparent,
+        disabledInactiveContainerColor = background,
+        disabledInactiveBorderColor = Color.Transparent,
     )
 }
 

@@ -18,11 +18,6 @@ export const rowStyles = stylex.create({
     padding: 0,
     listStyle: 'none',
   },
-  item: {
-    borderTopWidth: {default: 1, ':first-child': 0},
-    borderTopStyle: 'solid',
-    borderTopColor: colorVars['--color-border'],
-  },
 });
 
 const styles = stylex.create({
@@ -32,7 +27,7 @@ const styles = stylex.create({
     columnGap: {default: 12, '@media (max-width: 559px)': 8},
     rowGap: 4,
     alignItems: 'center',
-    paddingBlock: 12,
+    paddingBlock: 16,
     paddingInline: {default: 20, '@media (max-width: 559px)': 16},
   },
   icon: {
@@ -42,7 +37,7 @@ const styles = stylex.create({
     width: {default: 64, '@media (max-width: 559px)': 40},
     height: {default: 64, '@media (max-width: 559px)': 40},
     borderRadius: 'var(--popcorn-radius-glyph)',
-    backgroundColor: colorVars['--color-background-muted'],
+    backgroundColor: colorVars['--color-background-surface'],
     color: colorVars['--color-icon-secondary'],
   },
   title: {
@@ -52,7 +47,7 @@ const styles = stylex.create({
   body: {
     display: {default: 'flex', '@media (max-width: 559px)': 'contents'},
     flexDirection: 'column',
-    gap: 6,
+    gap: 8,
     minWidth: 0,
   },
   stateLine: {
@@ -155,7 +150,7 @@ export function TransferRow({icon: Icon, name, stateText, progress, tone = 'acti
       </span>
       <div {...stylex.props(styles.body)} title={detail}>
         <div {...stylex.props(styles.titleLine)} title={name}>
-          <Text type="label" as="p" maxLines={2} wordBreak="break-word" xstyle={styles.title}>{name}</Text>
+          <Text type="label" weight="semibold" as="p" maxLines={2} wordBreak="break-word" xstyle={styles.title}>{name}</Text>
         </div>
         <div {...stylex.props(styles.stateLine)}>
           <Text type="supporting" color="secondary" xstyle={styles.stateText}>

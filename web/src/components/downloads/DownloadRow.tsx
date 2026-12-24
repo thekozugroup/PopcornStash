@@ -72,9 +72,9 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
       note={waiting ? 'PopcornStash will keep looking for peers.' : undefined}
       telemetry={
         <>
-          <span role="img" aria-label={`Download speed: ${down}`}><Badge variant={download.down_bps > 0 ? 'green' : 'neutral'} icon={<ArrowDown size={12} />} label={down} /></span>
+          <span role="img" aria-label={`Download speed: ${down}`}><Badge variant="neutral" icon={<ArrowDown size={12} />} label={down} /></span>
           {download.kind === 'torrent' ? <>
-            <span role="img" aria-label={`Upload speed: ${up}`}><Badge variant={download.up_bps > 0 ? 'blue' : 'neutral'} icon={<ArrowUp size={12} />} label={up} /></span>
+            <span role="img" aria-label={`Upload speed: ${up}`}><Badge variant="neutral" icon={<ArrowUp size={12} />} label={up} /></span>
             <span role="img" aria-label={download.peers === null ? 'Connected peers: not reported yet' : `${peers} connected`}><Badge variant="neutral" icon={<Users size={12} />} label={peers} /></span>
           </> : null}
         </>

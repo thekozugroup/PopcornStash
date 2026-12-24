@@ -15,15 +15,14 @@ const styles = stylex.create({
     display: 'grid',
     gridTemplateColumns: {default: 'minmax(0, 1fr)', [WIDE]: 'minmax(200px, 260px) minmax(0, 1fr)'},
     columnGap: 48,
-    rowGap: 20,
-    paddingBlock: {default: 36, '@media (max-width: 520px)': 26},
-    paddingBlockStart: {default: 32, ':first-child': 8},
+    rowGap: 16,
+    paddingBlockEnd: {default: 48, '@media (max-width: 520px)': 40},
     minWidth: 0,
   },
   intro: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 6,
+    gap: 8,
     minWidth: 0,
   },
   description: {
@@ -35,7 +34,7 @@ const styles = stylex.create({
     display: 'flex',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 10,
+    marginTop: 8,
   },
   stacked: {
     gridTemplateColumns: 'minmax(0, 1fr)',
