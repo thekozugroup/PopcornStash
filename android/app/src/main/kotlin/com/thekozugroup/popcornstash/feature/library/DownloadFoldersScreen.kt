@@ -173,8 +173,13 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
             item("view", span = { GridItemSpan(maxLineSpan) }) {
                 Column(gutter, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(query, { query = it; selected = emptyList(); loading = true }, label = { Text(if (key.isEmpty()) "Find a download folder" else "Search this folder") }, singleLine = true,
-                        enabled = !busy, colors = popcornFieldColors(), shape = Popcorn.shapes.control, modifier = Modifier.weight(1f))
+                        SearchField(
+                            value = query,
+                            onValueChange = { query = it; selected = emptyList(); loading = true },
+                            label = if (key.isEmpty()) "Find a download folder" else "Search this folder",
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                        )
                     Box {
                         QuietButton(if (sort == "size") "Largest first" else if (sort == "added") "Recently added" else "Name", { sortMenu = true }, enabled = !busy)
                         DropdownMenu(sortMenu, { sortMenu = false }, shape = Popcorn.shapes.panel, containerColor = Popcorn.colors.surface) {

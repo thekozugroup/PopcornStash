@@ -58,6 +58,7 @@ import com.thekozugroup.popcornstash.feature.settings.CheckRow
 import com.thekozugroup.popcornstash.feature.settings.FieldError
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.QuietButton
+import com.thekozugroup.popcornstash.ui.components.SearchField
 import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
@@ -224,7 +225,7 @@ fun TorrentFilesContent(
                 Spacer(Modifier.height(Popcorn.spacing.s))
                 LazyColumn(Modifier.weight(1f, fill = false).testTag("torrent file list")) {
                     item(key = "find") {
-                        RuleField("Find files in this torrent", search, { search = it }, !state.busy)
+                        SearchField(search, { search = it }, "Find files in this torrent", enabled = !state.busy)
                         Spacer(Modifier.height(Popcorn.spacing.xs))
                     }
                     item(key = "filters") {

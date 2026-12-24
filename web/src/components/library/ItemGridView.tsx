@@ -50,6 +50,8 @@ export interface ItemGridConfig {
   scope: PagedItemsScope;
   /** The grid's accessible name (the library's name, "Other files"). */
   label: string;
+  /** Global search keeps the scope picker available even in an empty library. */
+  searchScope?: ReactNode;
   shape: MediaShape;
   /** Plural noun in sentences: "videos", "files". */
   noun: string;
@@ -159,9 +161,10 @@ export function ItemGridView({config}: {config: ItemGridConfig}) {
 
   return (
     <>
-      {hasItems ? (
+      {hasItems || config.searchScope ? (
         <LibraryToolbar
-          searchLabel={`Search ${config.label}`}
+          searchLabel={config.searchScope ? 'Search titles and filenames' : `Search ${config.label}`}
+          searchScope={config.searchScope}
           query={q}
           onQueryChange={onQueryChange}
           sort={sort}

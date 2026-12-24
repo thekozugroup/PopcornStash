@@ -141,18 +141,13 @@ fun FileBrowserScreen(
     }) { top ->
         LazyColumn(contentPadding = PaddingValues(top = top, bottom = bottomClearance)) {
             item("search") {
-                OutlinedTextField(value = query, onValueChange = { query = it; selected = emptyList(); loading = true }, label = { Text(if (canOrganize) "Search this folder and subfolders" else "Search titles and filenames") },
-                    singleLine = true, enabled = !busy, colors = popcornFieldColors(), shape = Popcorn.shapes.control,
-                    modifier = gutter.fillMaxWidth())
-            }
-            if (libraryId == null && !inbox) item("scope") {
-                Box(gutter) {
-                    SecondaryButton(libraries.valueOrNull?.firstOrNull { it.id == scopeId }?.name ?: "All libraries and Inbox", { scopeMenu = true }, enabled = !busy)
-                    DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }, shape = Popcorn.shapes.panel, containerColor = Popcorn.colors.surface) {
-                        PopcornMenuItem(text = { Text("All libraries and Inbox") }, onClick = { if (scopeId != null) { scopeId = null; selected = emptyList(); loading = true }; scopeMenu = false })
-                        libraries.valueOrNull.orEmpty().forEach { library -> PopcornMenuItem(text = { Text(library.name) }, onClick = { if (scopeId != library.id) { scopeId = library.id; selected = emptyList(); loading = true }; scopeMenu = false }) }
-                    }
-                }
+                SearchField(
+                    value = query,
+                    onValueChange = { query = it; selected = emptyList(); loading = true },
+                    label = if (canOrganize) "Search this folder and subfolders" else "Search titles and filenames",
+                    enabled = !busy,
+                    modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter).padding(top = Popcorn.spacing.xs),
+                )
             }
             if (canOrganize) {
                 item("folder") {
@@ -168,10 +163,24 @@ fun FileBrowserScreen(
             }
             item("filters") {
                 Column(gutter, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box {
-                        QuietButton(types.first { it.first == kind }.second, { typeMenu = true }, enabled = !busy)
-                        DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }, shape = Popcorn.shapes.panel, containerColor = Popcorn.colors.surface) {
-                            types.forEach { (value, label) -> PopcornMenuItem(text = { Text(label) }, onClick = { kind = value; selected = emptyList(); typeMenu = false }) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs)) {
+                        if (libraryId == null && !inbox) {
+                            Box {
+                                FileFilterButton(
+                                    libraries.valueOrNull?.firstOrNull { it.id == scopeId }?.name ?: "All libraries and Inbox",
+                                    enabled = !busy,
+                                ) { scopeMenu = true }
+                                DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }, shape = Popcorn.shapes.panel, containerColor = Popcorn.colors.surface) {
+                                    PopcornMenuItem(text = { Text("All libraries and Inbox") }, onClick = { if (scopeId != null) { scopeId = null; selected = emptyList(); loading = true }; scopeMenu = false })
+                                    libraries.valueOrNull.orEmpty().forEach { library -> PopcornMenuItem(text = { Text(library.name) }, onClick = { if (scopeId != library.id) { scopeId = library.id; selected = emptyList(); loading = true }; scopeMenu = false }) }
+                                }
+                            }
+                        }
+                        Box {
+                            FileFilterButton(types.first { it.first == kind }.second, enabled = !busy) { typeMenu = true }
+                            DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }, shape = Popcorn.shapes.panel, containerColor = Popcorn.colors.surface) {
+                                types.forEach { (value, label) -> PopcornMenuItem(text = { Text(label) }, onClick = { kind = value; selected = emptyList(); typeMenu = false }) }
+                            }
                         }
                     }
                     if (isOwner && (canOrganize || inbox)) {
@@ -241,6 +250,22 @@ private fun FolderDestination(api: ApiClient, id: String, folder: String, choose
             error?.let { Text(it, color = Popcorn.colors.error) }
             if (folders == null && error == null) Text("Reading folders…")
         }
+    }
+}
+
+@Composable
+private fun FileFilterButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = Popcorn.colors
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = Popcorn.shapes.control,
+        contentPadding = PaddingValues(horizontal = Popcorn.spacing.s, vertical = Popcorn.spacing.xs),
+        colors = ButtonDefaults.buttonColors(containerColor = colors.subtle, contentColor = colors.text),
+    ) {
+        Text(label, Modifier.weight(1f, fill = false), style = Popcorn.type.action)
+        Spacer(Modifier.width(Popcorn.spacing.xs))
+        LucideIcon(PopcornIcons.Expand, contentDescription = null, size = 16.dp)
     }
 }
 

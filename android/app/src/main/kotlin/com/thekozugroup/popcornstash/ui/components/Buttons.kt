@@ -1,6 +1,5 @@
 package com.thekozugroup.popcornstash.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +10,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalRippleConfiguration
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,7 +25,7 @@ import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.theme.OnAccentRipple
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
-private val ButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+private val ButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
 
 /**
  * The main action uses the action and on-action colours, with a 48dp target.
@@ -57,7 +55,6 @@ fun PrimaryButton(
             ),
             contentPadding = ButtonPadding,
             modifier = modifier
-                .defaultMinSize(minHeight = 48.dp)
                 .semantics { if (busy) stateDescription = "Working" },
         ) {
             ButtonContent(text, glyph, busy, colors.onAccent)
@@ -65,7 +62,7 @@ fun PrimaryButton(
     }
 }
 
-/** A second choice beside the primary one: outlined in the divider colour, text in the text colour. */
+/** Secondary actions use a quiet fill and the same minimum interactive area as primary actions. */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -76,14 +73,18 @@ fun SecondaryButton(
     glyph: LucideGlyph? = null,
 ) {
     val colors = Popcorn.colors
-    OutlinedButton(
+    Button(
         onClick = { if (!busy) onClick() },
         enabled = enabled,
         shape = Popcorn.shapes.control,
-        border = BorderStroke(1.dp, colors.outline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text, disabledContentColor = colors.textMuted),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.subtle,
+            contentColor = colors.text,
+            disabledContainerColor = colors.subtle,
+            disabledContentColor = colors.textMuted,
+        ),
         contentPadding = ButtonPadding,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        modifier = modifier,
     ) {
         ButtonContent(text, glyph, busy, colors.text)
     }

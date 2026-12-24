@@ -3,11 +3,12 @@
  * for a short pause in typing before it asks the server.
  */
 import * as stylex from '@stylexjs/stylex';
+import {HStack} from '@astryxdesign/core/Layout';
 import {Selector} from '@astryxdesign/core/Selector';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {ToggleButton} from '@astryxdesign/core/ToggleButton';
 import {Search, Star} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 
 const styles = stylex.create({
   bar: {
@@ -15,11 +16,19 @@ const styles = stylex.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 28,
+    marginBottom: 20,
   },
   search: {
     flex: '1 1 260px',
     maxWidth: {default: 400, '@media (max-width: 640px)': 'none'},
+    minWidth: 0,
+  },
+  scopedSearch: {
+    maxWidth: 'none',
+    flexBasis: {default: 240, '@media (max-width: 639px)': '100%'},
+  },
+  scope: {
+    flex: {default: '0 1 232px', '@media (max-width: 639px)': '1 1 100%'},
     minWidth: 0,
   },
   controls: {
@@ -42,6 +51,7 @@ export interface SortOption<T extends string> {
 
 export interface LibraryToolbarProps<T extends string> {
   searchLabel: string;
+  searchScope?: ReactNode;
   query: string;
   onQueryChange: (query: string) => void;
   sort: T;
@@ -54,6 +64,7 @@ export interface LibraryToolbarProps<T extends string> {
 
 export function LibraryToolbar<T extends string>({
   searchLabel,
+  searchScope,
   query,
   onQueryChange,
   sort,
@@ -86,7 +97,7 @@ export function LibraryToolbar<T extends string>({
 
   return (
     <div role="search" {...stylex.props(styles.bar)}>
-      <div {...stylex.props(styles.search)}>
+      <div {...stylex.props(styles.search, Boolean(searchScope) && styles.scopedSearch)}>
         <TextInput
           label={searchLabel}
           isLabelHidden
@@ -103,6 +114,7 @@ export function LibraryToolbar<T extends string>({
           autoComplete="off"
         />
       </div>
+      {searchScope ? <HStack xstyle={styles.scope}>{searchScope}</HStack> : null}
       <div {...stylex.props(styles.controls)}>
         <Selector
           label="Sort by"

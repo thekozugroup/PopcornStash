@@ -57,6 +57,22 @@ textarea {
   outline-color: var(--focus-outline-color, var(--color-accent));
 }
 
+/* Compact single-line controls without resizing navigation, list items,
+   or the player. Astryx uses this token for both height and selector padding. */
+:is(.astryx-text-input, .astryx-selector, .astryx-button)[data-size='md'] {
+  --size-element-md: var(--popcorn-control-height);
+}
+
+/* Extend the pressable edge to 48px. These wrappers are already positioned.
+   Keep the extra area behind the input, clear action and selector trigger. */
+:is(.astryx-text-input, .astryx-selector, .astryx-button)[data-size='md']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block: min(0px, (100% - var(--kozu-touch-target)) / 2);
+  inset-inline: min(0px, (100% - var(--kozu-touch-target)) / 2);
+}
+
 /* Let the inset fill define resting fields. Keep Astryx's status, hover,
    high-contrast and forced-colour edges, including the space for the border. */
 @media (forced-colors: none) and (prefers-contrast: no-preference) {

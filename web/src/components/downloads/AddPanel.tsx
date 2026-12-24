@@ -28,7 +28,7 @@ const styles = stylex.create({
     flexDirection: 'column',
     gap: 12,
     padding: {default: 24, '@media (max-width: 559px)': 16},
-    borderRadius: 'var(--kozu-radius-sheet)',
+    borderRadius: 'var(--radius-container)',
     '--popcorn-control-well': 'var(--kozu-surface)',
     backgroundColor: 'var(--kozu-subtle)',
     marginBottom: {default: 32, '@media (max-width: 559px)': 24},

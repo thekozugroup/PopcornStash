@@ -86,7 +86,7 @@ const styles = stylex.create({
     insetInline: 0,
     marginInline: 'auto',
     bottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
-    borderRadius: 'var(--kozu-radius-sheet)',
+    borderRadius: 'var(--radius-full)',
     padding: 4,
   },
   quickLink: {

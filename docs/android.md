@@ -35,7 +35,7 @@ Screenshots, screen recording, casting to insecure displays and Recents previews
 
 ## Download the current test APK
 
-[GitHub test build 202](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-202) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. This prerelease is distributed as a manual update.
+[GitHub test build 203](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-203) includes the signed test APK and its SHA-256 checksum. Open the APK on Android and choose **Update**, or use `adb install -r popcornstash-debug.apk`. Install over the existing test build to preserve app data. This prerelease is distributed as a manual update.
 
 ## Build the app
 

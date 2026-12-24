@@ -1,3 +1,7 @@
+## Compact search and controls
+
+Reduced the curvature and visible height of search and common actions in both clients. Use 12 for controls, 16 for panels and 24 for sheets. Preserve circular glass header actions. Android search supports clearing the current query and wraps filters as needed. Cover enabled and disabled clearing, restored hints and full touch heights. Web places library scope with the other search controls. Recheck large text, mobile widths, focus and both themes using sample data.
+
 ## Android biometric retry and design review
 
 The Pixel owner reported repeated key rejection after scanning and retrying in build 200. The first challenge now uses a per-scan Keystore signature. Its proof is bound to one operation and one fresh challenge. A retry uses an independent biometric-only cipher with a new prompt. Both checks fail closed. No passkey, device-credential or session storage policy changes. The owner also requested closer alignment with the supplied type, icon proportions and borderless layers on both clients. Compare both builds using synthetic screens only.
