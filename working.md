@@ -1,3 +1,13 @@
+## Verified Android test build 207
+
+[Build 207 and checksum](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-207) came from clean main at `04c914acb091469baf35352837f3f2846ceb6ce3`. The tag, release target and commit matched. The APK downloaded from the public release matched the installed and local build, 53,423,580 bytes with SHA-256 `aaa9b1146c3e76dd008b3de461787a5350743363ed06ad013d52ec8d3ec16d75`. The production key and pinned certificate were unavailable. This manual prerelease retains the test signing identity and stays outside production updates.
+
+On an Android 17 foldable emulator, installing over the published 206 preserved the UID, first-install time and an app-private 0600 marker. Verified rejection of an unknown fingerprint, acceptance of an enrolled one, locking on leaving, cancellation and retry. With no server configured the next screen was Sign in. The owner's phone and the production update path were not tested.
+
+With synthetic data, Back lost a folder search on 206 and restored it on 207 in both themes. A keyboard filter changed three choices to one. The manual override submitted just the two expected indices. At 200% text in landscape, the selected count changed at the bottom of the list with the actions still visible. A horizontal half-open hinge put the player above the controls. Flat playback retained the overlay. This used the emulator hinge sensor and a software-decoded clip.
+
+The signed build's icon dock reduced a 96-level stripe contrast to zero. The Settings circle reduced it to about three, with both surfaces responding to scrolling. Tint-only controls retained 46 to 63 levels. This checks the Android 17 emulator rendering path. Removed the test installation, disposable emulator, its disks and isolated tools. The running server and web code remain identical to the verified build 206 deployment.
+
 ## Android folder navigation and file review
 
 Returning from a collection restores the folder query, sort and scroll position. A collection has its own video search. Keyboard users can follow Filter to the first matching checkbox, or return to Find files when the search hides all rows. Smaller windows retain a count beside the action buttons. Long paths can expand without triggering Skip. Filter guidance now names the button and explains which parts of a path are matched.

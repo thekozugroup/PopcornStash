@@ -18,14 +18,14 @@ Removing a library keeps its files by default. An owner who chooses **Also remov
 
 ## Download the current test APK
 
-[Download the signed test APK](https://github.com/thekozugroup/PopcornStash/releases/download/test-build-android-206/popcornstash-debug.apk) · [Build 206 and checksum](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-206)
+[Download the signed test APK](https://github.com/thekozugroup/PopcornStash/releases/download/test-build-android-207/popcornstash-debug.apk) · [Build 207 and checksum](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-207)
 
 1. Download the APK and its `.sha256` file from the same GitHub release. Check the APK’s SHA-256 digest against the one in the checksum file. On a Mac, run `shasum -a 256 -c popcornstash-debug.apk.sha256` in the download folder. On Linux, use `sha256sum -c popcornstash-debug.apk.sha256`. Both should report `OK`. Stop if the values differ.
 2. Open the verified APK in Files on your Android device. If prompted, allow this source to install apps only for the installation. Keep [Play Protect](https://support.google.com/googleplay/answer/2812853) enabled. If it flags the app, stop and check the release.
 3. Choose **Install** for the first copy or **Update** to keep your data when upgrading a test build signed with the same key. If Android rejects the signature, keep your existing installation while you check which build you have.
 4. Open the app and complete the biometric check. If you see the sign-in screen, [pair with a code](#pair-with-a-code).
 
-**Already on build 205?** If the app closes after pairing or opening a library, install 206 over your existing copy. This fixes a crash while loading replies from the server. If Home opens after you unlock, your pairing is still active.
+**Already on build 205?** If the app closes after pairing or opening a library, install the current test APK over your existing copy. It includes the fix for loading server replies. If Home opens after you unlock, your pairing is still active.
 
 For a USB upgrade, use `adb install -r popcornstash-debug.apk`. This prerelease requires a manual update. The in-app updater is for production-signed releases.
 
