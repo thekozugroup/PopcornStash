@@ -286,6 +286,42 @@ test('a parked upload survives reload with a status check and no second transfer
   expect(await page.evaluate(() => localStorage.getItem('popcornstash.uploads.v1') ?? '')).not.toContain('parked');
 });
 
+test('another same-size completion leaves the original upload visible until its own receipt confirms it', async ({page}) => {
+  const name = 'Awaiting.txt';
+  const requests: string[] = [];
+  let state = 'publishing';
+  await page.route(/\/api\/uploads(?:\/.*)?$/, route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.slice('/api/uploads'.length) + url.search;
+    requests.push(`${req.method()} ${url.pathname}${url.search}`);
+    if (!path) return route.fulfill({json: {id: 'original', chunk_size: 16777216, received: 0}});
+    if (path === '/original?offset=0') return route.fulfill({json: {received: 4}});
+    if (path === '/original/complete') return route.fulfill({
+      json: {id: 'other', name, kind: 'upload', state: 'sorted', total_bytes: 4, done_bytes: 4},
+    });
+    if (path === '/original' && req.method() === 'GET') return route.fulfill({
+      json: {id: 'original', filename: name, size: 4, received: 4, state},
+    });
+    return route.abort();
+  });
+  await page.goto('/downloads');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', {name: 'Upload files'}).click();
+  await (await chooser).setFiles({name, mimeType: 'text/plain', buffer: Buffer.from('test')});
+  const row = uploadRow(page, 'In progress', name);
+  await expect(row.getByText('Finishing upload')).toBeVisible();
+  await expect(uploadRow(page, 'Finished', name)).toHaveCount(0);
+  state = 'complete';
+  await row.getByRole('button', {name: 'Check status of ' + name}).click();
+  await expect(row).toHaveCount(0);
+  expect(requests.filter(path => !path.startsWith('GET'))).toEqual([
+    'POST /api/uploads', 'PUT /api/uploads/original?offset=0', 'POST /api/uploads/original/complete',
+  ]);
+  expect(requests.filter(path => path === 'GET /api/uploads/original').length).toBeGreaterThanOrEqual(2);
+  expect(requests.some(path => path.includes('other'))).toBe(false);
+});
+
 test('an uncertain chosen upload moves immediately after interruption while automatic sorting remains available', async ({page}) => {
   await page.goto('/downloads');
   const made = await page.request.post('/api/libraries', {headers: {Origin: new URL(env.publicUrl).origin}, data: {

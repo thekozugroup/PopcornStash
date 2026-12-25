@@ -318,7 +318,8 @@ export class ResumableUpload {
     );
     try {
       const created = await this.creating;
-      if (!created?.id || created.received !== 0 || !Number.isSafeInteger(created.chunk_size) || created.chunk_size < 1) {
+      if (typeof created?.id !== 'string' || !created.id.trim() || created.received !== 0
+        || !Number.isSafeInteger(created.chunk_size) || created.chunk_size < 1) {
         throw new ApiError('conflict', 'The server did not confirm a new upload.', 409);
       }
       this.uploadId = created.id;
@@ -403,7 +404,8 @@ export class ResumableUpload {
       try {
         this.finishingAttempted = true;
         download = await uploads.complete(uploadId);
-        if (typeof download?.id !== 'string' || !download.id.trim() || download.kind !== 'upload'
+        // Older servers used a different download ID. Only the original receipt can confirm that case.
+        if (download?.id !== uploadId || download.kind !== 'upload'
           || !['completed', 'sorting', 'sorted'].includes(download.state)
           || download.done_bytes !== this.file.size || download.total_bytes !== this.file.size) {
           throw new ApiError('network', 'The server did not confirm the upload. Check Downloads before trying again.', 0);

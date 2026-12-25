@@ -18,7 +18,7 @@ Removing a library keeps its files by default. An owner who chooses **Also remov
 
 ## Download the current test APK
 
-[Download the signed test APK](https://github.com/thekozugroup/PopcornStash/releases/download/test-build-android-203/popcornstash-debug.apk) · [Build 203 and checksum](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-203)
+[Download the signed test APK](https://github.com/thekozugroup/PopcornStash/releases/download/test-build-android-205/popcornstash-debug.apk) · [Build 205 and checksum](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-205)
 
 1. Download the APK and its `.sha256` file from the same GitHub release. Check the APK’s SHA-256 digest against the one in the checksum file. On a Mac, run `shasum -a 256 -c popcornstash-debug.apk.sha256` in the download folder. On Linux, use `sha256sum -c popcornstash-debug.apk.sha256`. Both should report `OK`. Stop if the values differ.
 2. Open the verified APK in Files on your Android device. If prompted, allow this source to install apps only for the installation. Keep [Play Protect](https://support.google.com/googleplay/answer/2812853) enabled. If it flags the app, stop and check the release.
@@ -157,7 +157,7 @@ Then remove the old phone entry from **Settings → Devices** on the web. Future
 
 ## What is not done yet
 
-- **Device coverage is limited.** The Android 17 emulator verified strong biometric enrollment, blocked entry without enrollment, an unrecognized fingerprint, cancellation, successful Keystore unlock and relocking after Home. Earlier checks cover restored drafts, incoming-share protection and blocked screen capture. Real media decoding, photo zoom, rotation, background uploads and a real passkey prompt still need device testing. Picture-in-picture is disabled for privacy.
+- **Device coverage is limited.** The Android 17 emulator verified strong biometric enrollment, blocked entry without enrollment, an unrecognized fingerprint, cancellation, successful Keystore unlock and relocking after Home. An in-place update from test build 203 to 205 retained a private test file, the app’s user ID and its original installation time. A sample video played in portrait, landscape and a simulated tabletop layout using the emulator’s software decoder. Earlier checks cover restored drafts, incoming-share protection and blocked screen capture. Hardware playback, a physical foldable, photo zoom, rotation, background uploads and a real passkey prompt still need device testing. Picture-in-picture is disabled for privacy.
 - **The frosted toolbar on Android 17 QPR2 has not run.** From Android 17 QPR2 (SDK 37.2) the platform blurs the window behind the bar itself (`RenderNode.setBackdropRenderEffect`). That code compiles and passes lint, but there was no 37.2 phone or emulator image to run it on, and Robolectric runs Android 16, so it has never drawn. The same goes for how the bar fades in and out there: without a layer of its own (`CompositingStrategy.ModulateAlpha`), because the platform would otherwise blur that empty layer instead of the pages. The glass on Android 12 to 17.1 (the app records the pages and blurs them; most phones show this until Android 17 QPR2 reaches Pixels in December 2026) is covered by screenshots and pixel checks, and the opaque bar on Android 9 to 11 by a screenshot.
 - **No lock screen or headset controls** (no media session), **no subtitles**, and no background playback.
 - **A shared `.torrent` file is uploaded as a file**, not added as a download.

@@ -562,6 +562,30 @@ class UploadRunnerTest {
     }
 
     @Test
+    fun anotherUploadsSuccessCannotFinishOrDeleteThisFile() = runBlocking {
+        store.save(batch.copy(files = batch.files.take(1)))
+        fake.override("POST", "/api/uploads/u1/complete", differentDownload())
+        assertTrue(runner().run(batch.id) {} is UploadOutcome.Failed)
+        assertEquals("receiving", fake.uploads.getValue("u1").state)
+        assertEquals(listOf("POST", "PUT", "PUT", "PUT", "POST", "GET"), fake.requests.map { it.method })
+        assertEquals("/api/uploads/u1", fake.requests.last().url.encodedPath)
+    }
+
+    @Test
+    fun olderServerCanConfirmADifferentDownloadIdThroughTheOriginalReceipt() = runBlocking {
+        store.save(batch.copy(files = batch.files.take(1)))
+        fake.override("POST", "/api/uploads/u1/complete", differentDownload())
+        fake.override("GET", "/api/uploads/u1", uploadStatus("u1", "complete"))
+        assertEquals(UploadOutcome.Done(1), runner().run(batch.id) {})
+        assertEquals(listOf("POST", "PUT", "PUT", "PUT", "POST", "GET"), fake.requests.map { it.method })
+        assertEquals("/api/uploads/u1", fake.requests.last().url.encodedPath)
+    }
+
+    private fun differentDownload() = MockResponse.Builder()
+        .body("""{"id":"other","kind":"upload","name":"first.txt","state":"completed","total_bytes":10,"done_bytes":10}""")
+        .build()
+
+    @Test
     fun unreadableFinishReplyChecksTheSameUploadOnce() = runBlocking {
         store.save(batch.copy(files = batch.files.take(1)))
         fake.override("POST", "/api/uploads/u1/complete", MockResponse.Builder().body("{").build())

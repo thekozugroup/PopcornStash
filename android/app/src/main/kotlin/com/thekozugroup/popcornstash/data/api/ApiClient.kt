@@ -17,7 +17,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
@@ -45,7 +44,7 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
      */
     suspend fun appPasskeyProblem(packageName: String, signingFingerprints: Set<String>): String? {
         val body = try {
-            send(request("/.well-known/assetlinks.json").get().build(), allowEmpty = true)
+            send(request("/.well-known/assetlinks.json").get().build(), allowEmpty = true) { it }
         } catch (_: ApiException) {
             return "The server's app verification file could not be opened. Pair with a code instead."
         }
@@ -61,12 +60,10 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
      */
     suspend fun pollPairing(pairingId: String, pollSecret: String): PairingPollAnswer {
         val body = json.encodeToString(PairingPollRequest.serializer(), PairingPollRequest(pairingId, pollSecret))
-        val response = execute(request("/api/pairing/poll").post(body.toRequestBody(JSON)).build())
-        response.use {
-            val text = it.text()
-            return when (it.code) {
-                200, 202, 410 -> decode(PairingPollAnswer.serializer(), text, it.code)
-                else -> throw errorFrom(it.code, text, json)
+        return execute(request("/api/pairing/poll").post(body.toRequestBody(JSON)).build()) { code, text ->
+            when (code) {
+                200, 202, 410 -> decode(PairingPollAnswer.serializer(), text, code)
+                else -> throw errorFrom(code, text, json)
             }
         }
     }
@@ -343,18 +340,22 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
         return send(request, UploadReceived.serializer())
     }
 
-    suspend fun uploadStatus(id: String): UploadStatus {
-        val body = get("/api/uploads/${seg(id)}", JsonObject.serializer())
-        // The model defaults missing counts to zero. Those defaults cannot prove completion.
-        for (key in listOf("size", "received")) {
+    /** A missing count must not confirm even a zero-byte file through a model default. */
+    private fun <T> uploadReceipt(body: JsonObject, decoder: KSerializer<T>, vararg byteCounts: String): T {
+        for (key in byteCounts) {
             val count = body[key] as? JsonPrimitive ?: throw ApiException.unexpected(200)
             if (count.isString || count.longOrNull == null) throw ApiException.unexpected(200)
         }
-        val status = try {
-            json.decodeFromJsonElement(UploadStatus.serializer(), body)
+        return try {
+            json.decodeFromJsonElement(decoder, body)
         } catch (_: IllegalArgumentException) {
             throw ApiException.unexpected(200)
         }
+    }
+
+    suspend fun uploadStatus(id: String): UploadStatus {
+        val body = get("/api/uploads/${seg(id)}", JsonObject.serializer())
+        val status = uploadReceipt(body, UploadStatus.serializer(), "size", "received")
         if (status.id != id || status.received !in 0L..status.size ||
             ((status.state == "complete" || status.state == "publishing") && status.received != status.size)
         ) throw ApiException.unexpected(200)
@@ -376,8 +377,10 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
         }
     }
 
-    suspend fun completeUpload(id: String): Download =
-        send(request("/api/uploads/${seg(id)}/complete").post(EMPTY_JSON).build(), Download.serializer())
+    suspend fun completeUpload(id: String): Download {
+        val body = send(request("/api/uploads/${seg(id)}/complete").post(EMPTY_JSON).build(), JsonObject.serializer())
+        return uploadReceipt(body, Download.serializer(), "total_bytes", "done_bytes")
+    }
 
     suspend fun cancelUpload(id: String) = sendEmpty(request("/api/uploads/${seg(id)}").delete().build())
 
@@ -403,37 +406,23 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
     private suspend fun <B, T> post(path: String, body: B, encoder: KSerializer<B>, decoder: DeserializationStrategy<T>): T =
         send(request(path).post(json.encodeToString(encoder, body).toRequestBody(JSON)).build(), decoder)
 
-    private suspend fun <T> send(request: Request, decoder: DeserializationStrategy<T>): T {
-        val text = send(request, allowEmpty = false)
-        return decode(decoder, text, 200)
-    }
+    private suspend fun <T> send(request: Request, decoder: DeserializationStrategy<T>): T =
+        send(request, allowEmpty = false) { decode(decoder, it, 200) }
 
     private suspend fun sendEmpty(request: Request) {
-        send(request, allowEmpty = true)
+        send(request, allowEmpty = true) {}
     }
 
-    /** Sends [request] and returns the body of a 2xx answer; anything else is an [ApiException]. */
-    private suspend fun send(request: Request, allowEmpty: Boolean): String {
-        execute(request).use { response ->
-            val text = response.text()
-            if (!response.isSuccessful) throw errorFrom(response.code, text, json)
-            if (text.isEmpty() && !allowEmpty) throw ApiException.unexpected(response.code)
-            return text
+    private suspend fun <T> send(request: Request, allowEmpty: Boolean, parse: (String) -> T): T =
+        execute(request) { code, text ->
+            if (code !in 200..299) throw errorFrom(code, text, json)
+            if (text.isEmpty() && !allowEmpty) throw ApiException.unexpected(code)
+            parse(text)
         }
-    }
 
-    private suspend fun execute(request: Request) = try {
-        http.newCall(request).await()
-    } catch (_: IOException) {
-        throw ApiException.network()
-    }
-
-    /**
-     * The whole body of an answer. A connection that breaks while the body arrives is a network
-     * failure like one that never answered, never an exception a caller does not expect.
-     */
-    private fun Response.text(): String = try {
-        body.string()
+    /** Both connection failures and interrupted response bodies are network errors. */
+    private suspend fun <T> execute(request: Request, parse: (Int, String) -> T): T = try {
+        http.newCall(request).awaitBody { parse(it.code, it.body.string()) }
     } catch (_: IOException) {
         throw ApiException.network()
     }

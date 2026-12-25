@@ -11,12 +11,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(['lost', 'inconsistent'])('checks a %s completion reply by upload id without replaying it or inventing a download', async reply => {
+it.each(['lost', 'inconsistent', 'legacy ID'])('checks a %s completion reply by upload id without replaying it or inventing a download', async reply => {
   vi.spyOn(uploads, 'verify').mockResolvedValue({matches: true});
   const fetcher = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({...complete, state: 'receiving'}));
   if (reply === 'lost') fetcher.mockRejectedValueOnce(new TypeError('connection lost'));
-  else fetcher.mockResolvedValueOnce(Response.json({id: 'download', kind: 'upload', done_bytes: 2, total_bytes: 4}));
+  else fetcher.mockResolvedValueOnce(Response.json({
+    id: reply === 'legacy ID' ? 'other' : complete.id, kind: 'upload', state: 'sorted',
+    done_bytes: reply === 'legacy ID' ? 4 : 2, total_bytes: 4,
+  }));
   fetcher.mockResolvedValueOnce(Response.json(complete));
   vi.stubGlobal('fetch', fetcher);
   await expect(resume().start()).resolves.toBeNull();
@@ -41,13 +44,13 @@ it('rejects a short byte count after losing the completion reply and keeps the s
   expect(fetcher.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'POST', 'GET', 'GET']);
 });
 
-it.each([{done_bytes: 2}, {total_bytes: 10}, {total_bytes: null}, {done_bytes: undefined}, {kind: 'http'}, {state: 'queued'}])(
+it.each([{id: 'other'}, {done_bytes: 2}, {total_bytes: 10}, {total_bytes: null}, {done_bytes: undefined}, {kind: 'http'}, {state: 'queued'}])(
   'keeps the session when a successful completion has inconsistent fields %j', async change => {
     vi.spyOn(uploads, 'verify').mockResolvedValue({matches: true});
     const receiving = {...complete, state: 'receiving'};
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(receiving))
-      .mockResolvedValueOnce(Response.json({id: 'download', kind: 'upload', state: 'sorting', done_bytes: 4, total_bytes: 4, ...change}))
+      .mockResolvedValueOnce(Response.json({id: complete.id, kind: 'upload', state: 'sorting', done_bytes: 4, total_bytes: 4, ...change}))
       .mockResolvedValueOnce(Response.json(receiving))
       .mockResolvedValueOnce(Response.json(complete));
     vi.stubGlobal('fetch', fetcher);
@@ -88,10 +91,10 @@ it('uses GET instead of the stalled PUT hint and finishes only the missing bytes
   const status = vi.spyOn(uploads, 'status').mockResolvedValueOnce(partial)
     .mockResolvedValueOnce({...partial, received: 2});
   const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
-    id: 'download', kind: 'upload', state: 'sorting', done_bytes: 4, total_bytes: 4,
+    id: complete.id, kind: 'upload', state: 'sorting', done_bytes: 4, total_bytes: 4,
   }));
   vi.stubGlobal('fetch', fetcher);
-  await expect(resume().start()).resolves.toMatchObject({id: 'download'});
+  await expect(resume().start()).resolves.toMatchObject({id: complete.id});
   expect(verify).toHaveBeenCalledWith('session', expect.objectContaining({offset: 0, received: 2}), expect.any(AbortSignal));
   expect(status).toHaveBeenCalledTimes(2);
   expect(calls).toEqual(['/api/uploads/session?offset=0', '/api/uploads/session?offset=2']);
@@ -263,15 +266,45 @@ it.each([{id: 'other'}, {size: 5}, {state: 'completed'}])('rejects unverified co
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
+it.each([{done_bytes: undefined}, {total_bytes: undefined}, {done_bytes: '0'}, {total_bytes: null}])(
+  'requires explicit numeric byte counts for empty files %j', async change => {
+    const empty = new File([], 'empty.bin');
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({id: 'zero', chunk_size: 1024, received: 0}))
+      .mockResolvedValueOnce(Response.json({
+        id: 'zero', kind: 'upload', state: 'completed', done_bytes: 0, total_bytes: 0, ...change,
+      }))
+      .mockResolvedValueOnce(Response.json({id: 'zero', state: 'receiving', size: 0, received: 0}));
+    vi.stubGlobal('fetch', fetcher);
+    const upload = new ResumableUpload(empty);
+    await expect(upload.start()).rejects.toThrow(/confirm/);
+    expect(upload.id).toBe('zero');
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/uploads', '/api/uploads/zero/complete', '/api/uploads/zero',
+    ]);
+  },
+);
+
+it.each(['   ', 41])('refuses a malformed new upload ID %j before sending the file', async id => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({id, chunk_size: 1024, received: 0}));
+  const calls = chunkReplies([]);
+  vi.stubGlobal('fetch', fetcher);
+  const upload = new ResumableUpload(file);
+  await expect(upload.start()).rejects.toThrow(/confirm a new upload/);
+  expect(upload.id).toBeNull();
+  expect(calls).toEqual([]);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 it.each([404, 410])('allows a replacement for a missing session (%i)', async status => {
   const fetcher = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(null, {status}))
     .mockResolvedValueOnce(Response.json({id: 'replacement', chunk_size: 16777216, received: 0}))
-    .mockResolvedValueOnce(Response.json({id: 'download', kind: 'upload', state: 'sorting', done_bytes: 0, total_bytes: 0}));
+    .mockResolvedValueOnce(Response.json({id: 'replacement', kind: 'upload', state: 'sorting', done_bytes: 0, total_bytes: 0}));
   vi.stubGlobal('fetch', fetcher);
   const empty = new File([], 'empty.bin');
   const upload = new ResumableUpload(empty, {resumeId: 'expired', expectedUserId: 'first'});
-  await expect(upload.start()).resolves.toMatchObject({id: 'download'});
+  await expect(upload.start()).resolves.toMatchObject({id: 'replacement'});
   expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toMatchObject({expected_user_id: 'first'});
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
     '/api/uploads/expired', '/api/uploads', '/api/uploads/replacement/complete',

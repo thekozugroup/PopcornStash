@@ -47,6 +47,7 @@ class UploaderTest {
         assertEquals(listOf(0L, 5L, 10L, 15L), puts())
         assertEquals(4, source.value.reads)
         assertTrue(fake.requests.none { it.url.encodedPath.endsWith("/verify") })
+        assertTrue(fake.requests.none { it.method == "GET" })
         assertArrayEquals(bytes, fake.uploads.getValue("u1").body.readByteArray())
         assertEquals(bytes.size.toLong(), sent.last())
         val create = fake.createBodies.single()

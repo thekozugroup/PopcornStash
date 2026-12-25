@@ -7,7 +7,12 @@ import com.thekozugroup.popcornstash.testing.next
 import com.thekozugroup.popcornstash.testing.path
 import com.thekozugroup.popcornstash.testing.respond
 import com.thekozugroup.popcornstash.testing.respondEmpty
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -15,6 +20,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
@@ -25,6 +32,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** Every call the app makes, against MockWebServer: method, path, query, body, token, and how the answer reads. */
 class ApiClientTest {
@@ -121,6 +130,47 @@ class ApiClientTest {
     }
 
     // ------------------------------------------------------------ public ----
+
+    @Test
+    fun responseBodiesStayOffTheCallingThreadIncludingPairingAndErrors() = runTest {
+        val caller = Thread.currentThread()
+        val reads = mutableListOf<Thread>()
+        val http = baseHttpClient("test").newBuilder().eventListener(object : EventListener() {
+            override fun responseBodyStart(call: Call) {
+                reads.add(Thread.currentThread())
+            }
+        }).build()
+        val client = ApiClient(server.url("/"), http)
+        server.enqueue(MockResponse.Builder().body(Fixtures.home()).bodyDelay(30, TimeUnit.MILLISECONDS).build())
+        server.respond("""{"status":"pending"}""", code = 202)
+        server.respond("unavailable", code = 503)
+        client.home()
+        assertEquals("pending", client.pollPairing("id", "secret").status)
+        assertEquals(503, expectApiError { client.logout() }.status)
+        assertEquals(3, reads.size)
+        assertFalse("A body was consumed on the caller's thread", reads.contains(caller))
+    }
+
+    @Test
+    fun cancellingAfterHeadersStopsAStalledBody() = runBlocking {
+        val reading = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val terminated = CompletableDeferred<Unit>()
+        val http = baseHttpClient("test").newBuilder().eventListener(object : EventListener() {
+            override fun responseBodyStart(call: Call) { reading.complete(Unit) }
+            override fun canceled(call: Call) { cancelled.complete(Unit) }
+            override fun callFailed(call: Call, ioe: IOException) { terminated.complete(Unit) }
+            override fun callEnd(call: Call) { terminated.complete(Unit) }
+        }).build()
+        server.enqueue(MockResponse.Builder().body(Fixtures.home()).throttleBody(8, 1, TimeUnit.SECONDS).build())
+        withTimeout(5_000) {
+            val request = launch { ApiClient(server.url("/"), http).home() }
+            reading.await()
+            request.cancelAndJoin()
+            cancelled.await()
+            terminated.await()
+        }
+    }
 
     @Test
     fun health() = runTest {
@@ -583,6 +633,22 @@ class ApiClientTest {
                 assertEquals(ApiException.CODE_UNEXPECTED, e.code)
             }
         }
+    }
+
+    @Test
+    fun emptyFileNeedsExplicitNumericCountsInTheCompletionReply() = runTest {
+        val valid = """{"id":"up-1","kind":"upload","name":"empty.bin","state":"completed","total_bytes":0,"done_bytes":0}"""
+        for (reply in listOf(
+            valid.replace(",\"done_bytes\":0", ""),
+            valid.replace(",\"total_bytes\":0", ""),
+            valid.replace("\"done_bytes\":0", "\"done_bytes\":\"0\""),
+            valid.replace("\"total_bytes\":0", "\"total_bytes\":null"),
+        )) {
+            server.respond(reply)
+            assertEquals(ApiException.CODE_UNEXPECTED, expectApiError { api.completeUpload("up-1") }.code)
+        }
+        server.respond(valid)
+        assertEquals(0L, api.completeUpload("up-1").doneBytes)
     }
 
     @Test

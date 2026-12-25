@@ -7,7 +7,7 @@ Changes to PopcornStash, newest first. Version numbers follow [Semantic Versioni
 - Review torrent files before the transfer starts. Choose file types, sizes and names, then press **Filter**. Search leaves the selection alone. Check individual progress and finish just the verified files if a transfer stalls.
 - Home and video libraries have resume shelves, local suggestions and collections. Folder tools stay in the library menu.
 - The web and Android apps have more compact controls, frosted navigation, stronger keyboard focus and improved layouts for short screens and larger text.
-- Resuming an upload checks the bytes already received, even if two files have the same name and size. A pending save remains visible until the server confirms it. Upload notifications keep file names private.
+- Resuming an upload checks the bytes already received, even if two files have the same name and size. Both apps check the original upload before showing success. A pending save stays visible until the server confirms it. Upload notifications keep file names private.
 - Review bulk imports and deletions before committing them. New arrivals stay out of an existing approval, and failed files remain available to retry.
 - A [new getting-started guide](README.md#quick-start) and [illustrated tour](docs/tour.md) cover setup, playback, downloads and storage savings.
 - Shared web header rows align with the brand; compact checkbox marks retain comfortable press targets.

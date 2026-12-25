@@ -218,7 +218,8 @@ class Uploader(
         check()
         try {
             val saved = api.completeUpload(uploadId)
-            if (saved.kind != DownloadKind.Upload || saved.doneBytes != size || saved.totalBytes != size ||
+            // Older servers assigned a separate download ID. Resolve those through the original receipt below.
+            if (saved.id != uploadId || saved.kind != DownloadKind.Upload || saved.doneBytes != size || saved.totalBytes != size ||
                 saved.state !in setOf(DownloadState.Completed, DownloadState.Sorting, DownloadState.Sorted)
             ) throw ApiException.unexpected(200)
             return size

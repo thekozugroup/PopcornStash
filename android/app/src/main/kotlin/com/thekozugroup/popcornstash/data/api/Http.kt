@@ -12,7 +12,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** JSON as the server writes it: snake_case names, unknown fields and enum words tolerated. */
@@ -62,18 +61,32 @@ class AuthInterceptor(
 
 fun sameOrigin(a: HttpUrl, b: HttpUrl): Boolean = a.scheme == b.scheme && a.host == b.host && a.port == b.port
 
-/** Runs the call on OkHttp's threads and cancels it when the coroutine is cancelled. */
-suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
-    continuation.invokeOnCancellation { cancel() }
-    enqueue(
-        object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                continuation.resumeWithException(e)
-            }
+/** Streaming callers take ownership of the response and must consume and close it on an IO thread. */
+suspend fun Call.await(): Response = awaitResult(read = { it }, discard = { it.close() })
 
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response) { _, value, _ -> value.close() }
-            }
-        },
-    )
-}
+/**
+ * Consume and close an API reply on the OkHttp thread. Receiving headers doesn't mean the body
+ * has arrived. Keep cancellation connected to the socket until the whole reply has been read.
+ */
+internal suspend fun <T> Call.awaitBody(read: (Response) -> T): T =
+    awaitResult(read = { response -> response.use(read) }, discard = {})
+
+private suspend fun <T> Call.awaitResult(read: (Response) -> T, discard: (T) -> Unit): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { read(response) }
+                    result.fold(
+                        onSuccess = { continuation.resume(it) { _, value, _ -> discard(value) } },
+                        onFailure = { continuation.resumeWithException(it) },
+                    )
+                }
+            },
+        )
+    }

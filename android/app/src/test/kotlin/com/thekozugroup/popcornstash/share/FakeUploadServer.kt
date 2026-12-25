@@ -87,7 +87,7 @@ class FakeUploadServer(private val chunkSize: Int = 5) : Dispatcher() {
                 }
                 upload.state = "complete"
                 json(
-                    """{"id":"d-${upload.id}","kind":"upload","name":"${upload.filename}","state":"completed","progress":1.0,
+                    """{"id":"${upload.id}","kind":"upload","name":"${upload.filename}","state":"completed","progress":1.0,
                     "total_bytes":${upload.size},"done_bytes":${upload.size},"down_bps":0,"up_bps":0,"created_at":1,"item_ids":[],"destinations":[]}""",
                 )
             }
