@@ -8,6 +8,8 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -37,9 +39,19 @@ fun isShareableUri(context: Context, uri: Uri): Boolean {
 
 /** Reads a shared file's name, size, type and last change from its provider. */
 fun describeSharedFile(resolver: ContentResolver, uri: Uri, fallbackName: String): SharedFile {
+    val metadata = querySharedFile(resolver, uri, fallbackName)
+    val size = metadata.size ?: runCatching {
+        resolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { length -> length >= 0 } }
+    }.getOrNull()
+    return metadata.copy(size = size, mime = runCatching { resolver.getType(uri) }.getOrNull())
+}
+
+/** A metadata check must not open a second stream from a one-shot provider. */
+private fun querySharedFile(resolver: ContentResolver, uri: Uri, fallbackName: String): SharedFile {
     var name: String? = null
     var size: Long? = null
     var modified: Long? = null
+    var generation: Long? = null
     runCatching {
         resolver.query(uri, null, null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
@@ -49,18 +61,18 @@ fun describeSharedFile(resolver: ContentResolver, uri: Uri, fallbackName: String
                 // Documents say milliseconds; MediaStore says seconds.
                 modified = column(DocumentsContract.Document.COLUMN_LAST_MODIFIED)?.let { cursor.getLong(it) / 1000 }
                     ?: column(MediaStore.MediaColumns.DATE_MODIFIED)?.let { cursor.getLong(it) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    generation = column(MediaStore.MediaColumns.GENERATION_MODIFIED)?.let { cursor.getLong(it) }
+                }
             }
         }
-    }
-    if (size == null) {
-        size = runCatching { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { length -> length >= 0 } } }.getOrNull()
     }
     return SharedFile(
         uri = uri.toString(),
         name = cleanFileName(name ?: uri.lastPathSegment ?: fallbackName, fallbackName),
         size = size,
-        mime = runCatching { resolver.getType(uri) }.getOrNull(),
         lastModified = modified?.takeIf { it > 0 },
+        providerGeneration = generation,
     )
 }
 
@@ -72,14 +84,31 @@ fun cleanFileName(raw: String, fallback: String): String {
 }
 
 /**
- * A shared file read through its provider: one open stream read forwards, re-opened only
- * when an upload goes back (a resume from an earlier offset). A real file descriptor seeks.
+ * Keep one handle from the first prefix check through the last PUT. A path replacement
+ * cannot redirect an open descriptor. For regular files also detect in-place edits.
  */
-class ContentChunkSource(private val resolver: ContentResolver, private val uri: Uri) : ChunkSource {
+class ContentChunkSource(
+    private val resolver: ContentResolver,
+    private val uri: Uri,
+    private val expected: SharedFile? = null,
+) : ChunkSource {
     private var stream: InputStream? = null
     private var position = 0L
+    private var stamp: FileStamp? = null
+
+    private data class FileStamp(val size: Long, val seconds: Long, val nanos: Long)
+
+    private fun stampOf(input: InputStream): FileStamp? {
+        if (input !is FileInputStream) return null
+        return runCatching {
+            val stat = Os.fstat(input.fd)
+            if (OsConstants.S_ISREG(stat.st_mode)) FileStamp(stat.st_size, stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec) else null
+        }.getOrNull()
+    }
 
     override fun read(offset: Long, length: Int): ByteArray {
+        // A transfer must consume the verified stream in order, never seek past an unchecked prefix.
+        if (expected != null && offset != position) throw SourceChangedException()
         val input = positionAt(offset)
         val buffer = ByteArray(length)
         var filled = 0
@@ -89,6 +118,8 @@ class ContentChunkSource(private val resolver: ContentResolver, private val uri:
             filled += count
         }
         position += filled
+        if (stamp != null && stampOf(input) != stamp) throw SourceChangedException()
+        if (position == expected?.size && input.read() != -1) throw SourceChangedException()
         return if (filled == length) buffer else buffer.copyOf(filled)
     }
 
@@ -97,11 +128,12 @@ class ContentChunkSource(private val resolver: ContentResolver, private val uri:
         if (current != null && offset == position) return current
         if (current is FileInputStream) {
             try {
-                current.channel.position(offset)
+                // A provider may expose a slice beginning at a nonzero file offset.
+                current.channel.position(current.channel.position() - position + offset)
                 position = offset
                 return current
             } catch (_: IOException) {
-                // A pipe cannot seek: open it again below.
+                // A pipe can only move forwards.
             }
         }
         if (current != null && offset > position) {
@@ -109,9 +141,17 @@ class ContentChunkSource(private val resolver: ContentResolver, private val uri:
             position = offset
             return current
         }
-        close()
+        if (current != null) throw SourceChangedException()
+        if (expected != null) {
+            val now = querySharedFile(resolver, uri, expected.name)
+            if ((now.size != null && expected.size != null && now.size != expected.size) ||
+                (now.providerGeneration != null && expected.providerGeneration != null && now.providerGeneration != expected.providerGeneration) ||
+                (now.lastModified != null && expected.lastModified != null && now.lastModified != expected.lastModified)
+            ) throw SourceChangedException()
+        }
         val opened = open()
         stream = opened
+        stamp = stampOf(opened)
         position = 0
         skipFully(opened, offset)
         position = offset
@@ -127,6 +167,7 @@ class ContentChunkSource(private val resolver: ContentResolver, private val uri:
     }
 
     private fun skipFully(input: InputStream, bytes: Long) {
+        if (bytes == 0L) return
         var left = bytes
         val scratch = ByteArray(64 * 1024)
         while (left > 0) {
@@ -160,6 +201,7 @@ class ContentChunkSource(private val resolver: ContentResolver, private val uri:
     override fun close() {
         runCatching { stream?.close() }
         stream = null
+        stamp = null
         position = 0
     }
 }

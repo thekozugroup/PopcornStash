@@ -5,10 +5,26 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {expect, test} from '@playwright/test';
+import {expect, test, type Page} from '@playwright/test';
 import {LIBRARY, apiJson, env, exists, expectFile, findItem, libraryPath, stashPath, type ItemSummary} from '../helpers/env';
 
 test.use({storageState: async ({}, use) => use(env.ownerState)});
+
+// A movie can appear on several shelves. Wait for a known tile before testing absence.
+async function openMovies(page: Page) {
+  await page.goto(libraryPath(LIBRARY.movies));
+  await expect(page.getByRole('heading', {level: 1, name: 'Movies', exact: true})).toBeVisible();
+  const recent = page.getByRole('list', {name: 'Recently added', exact: true});
+  await expect(recent.getByRole('link', {name: /^Paper Boats 2011/})).toBeVisible();
+  return recent;
+}
+
+async function showAllMovies(page: Page) {
+  await page.getByRole('link', {name: 'See all, Recently added', exact: true}).click();
+  const grid = page.getByRole('list', {name: 'Movies', exact: true});
+  await expect(grid.getByRole('link', {name: /^Paper Boats 2011/})).toBeVisible();
+  return grid;
+}
 
 test('the startup scan moved the Inbox files into the library with tidy names', async ({page}) => {
   const moves: [string, string][] = [
@@ -60,9 +76,9 @@ test('the ambiguous file waits in Inbox, and Accept with an edited title moves i
 
   // Movies is open in another tab; the accepted file should appear there by itself.
   const moviesPage = await context.newPage();
-  await moviesPage.goto(libraryPath(LIBRARY.movies));
-  const movies = moviesPage.getByRole('list', {name: 'Movies'});
-  await expect(movies.getByRole('link', {name: /^Paper Boats/})).toBeVisible();
+  const recent = await openMovies(moviesPage);
+  await expect(recent.getByRole('link', {name: /^Final Cut/})).toHaveCount(0);
+  const movies = await showAllMovies(moviesPage);
   await expect(movies.getByRole('link', {name: /^Final Cut/})).toHaveCount(0);
 
   await page.goto('/inbox');
@@ -106,18 +122,24 @@ test('the ambiguous file waits in Inbox, and Accept with an edited title moves i
   expect((await apiJson<{items: unknown[]}>(page.request, '/api/inbox')).items).toHaveLength(0);
 });
 
-test('a video copied into Inbox while the server runs is sorted once stable, and Movies updates by itself', async ({page}) => {
+test('a video copied into Inbox while the server runs is sorted once stable, and Movies updates by itself', async ({page, context}) => {
   test.setTimeout(90_000);
-  await page.goto(libraryPath(LIBRARY.movies));
-  const grid = page.getByRole('list', {name: 'Movies'});
-  await expect(grid.getByRole('link', {name: /^Paper Boats/})).toBeVisible();
+  // Keep both views open so navigating after the copy cannot mask a missed live update.
+  const recent = await openMovies(page);
+  await expect(recent.getByRole('link', {name: /^Copper Trail/})).toHaveCount(0);
+  const gridPage = await context.newPage();
+  await openMovies(gridPage);
+  const grid = await showAllMovies(gridPage);
   await expect(grid.getByRole('link', {name: /^Copper Trail/})).toHaveCount(0);
 
   const name = 'Copper.Trail.2018.720p.WEB.mp4';
   fs.copyFileSync(path.join(env.files, name), stashPath(`Inbox/${name}`));
 
   // The watcher waits until the file has stopped changing (10 s), then sorts it.
-  await expect(grid.getByRole('link', {name: /^Copper Trail 2018/})).toBeVisible({timeout: 60_000});
+  await Promise.all([recent, grid].map(view =>
+    expect(view.getByRole('link', {name: /^Copper Trail 2018/})).toBeVisible({timeout: 60_000}),
+  ));
+  await gridPage.close();
   await expectFile('Movies/Copper Trail (2018)/Copper Trail (2018).mp4');
   expect(exists(`Inbox/${name}`)).toBe(false);
 });
@@ -180,9 +202,10 @@ test('an item moved to Trash leaves the library and can be restored to its place
   const trashDir = stashPath('.popcornstash/Trash');
   const trashed = fs.readdirSync(trashDir, {recursive: true}).map(String).filter(name => name.endsWith('.mp4'));
   expect(trashed.some(name => name.includes('Copper Trail'))).toBe(true);
-  await page.goto(libraryPath(LIBRARY.movies));
-  await expect(page.getByRole('heading', {level: 1, name: 'Movies'})).toBeVisible();
-  await expect(page.getByRole('list', {name: 'Movies'}).getByRole('link', {name: /^Copper Trail/})).toHaveCount(0);
+  const recent = await openMovies(page);
+  await expect(recent.getByRole('link', {name: /^Copper Trail/})).toHaveCount(0);
+  const grid = await showAllMovies(page);
+  await expect(grid.getByRole('link', {name: /^Copper Trail/})).toHaveCount(0);
 
   await page.goto('/settings/libraries');
   const row = page.getByRole('listitem').filter({hasText: 'Copper Trail'});

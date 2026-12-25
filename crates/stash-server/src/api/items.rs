@@ -1085,6 +1085,13 @@ mod tests {
         assert!(!ids.contains(&gone.as_str()));
         assert!(json.get("next_cursor").is_some());
 
+        let (status, filtered) = app.json("/api/items?file_type=photo&limit=1", &token).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(filtered["items"][0]["id"], b);
+        assert!(filtered["next_cursor"].is_null());
+        let (status, _) = app.json("/api/items?file_type=invalid", &token).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
         let (status, json) = app
             .json("/api/items?category=photo&category=", &token)
             .await;

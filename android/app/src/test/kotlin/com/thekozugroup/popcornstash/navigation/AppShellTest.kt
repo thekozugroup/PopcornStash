@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -158,6 +160,30 @@ class AppShellTest {
                 info?.rowCount == Tab.dock.size && info.columnCount == 1 && it.config.contains(SemanticsProperties.SelectableGroup)
             },
         )
+    }
+
+    @Test
+    fun toolbarGapsShieldUnderlyingContentWithoutBlockingThePageAroundThem() {
+        var taps = 0
+        compose.setContent {
+            PopcornTheme(reduceMotion = true) {
+                AppShell { Box(Modifier.fillMaxSize().clickable { taps++ }) }
+            }
+        }
+        val first = tab(Tab.Downloads).fetchSemanticsNode().boundsInRoot
+        val second = tab(Tab.Home).fetchSemanticsNode().boundsInRoot
+        val center = (first.center + second.center) / 2f
+        val bar = compose.onNodeWithTag("toolbar").fetchSemanticsNode().boundsInRoot
+        compose.onRoot().performTouchInput {
+            click(center)
+            click(Offset(bar.left + 3f, bar.center.y))
+        }
+        compose.runOnIdle { assertEquals(0, taps) }
+        tab(Tab.Home).assertIsSelected()
+        compose.onRoot().performTouchInput { click(Offset(bar.right + 8f, bar.center.y)) }
+        compose.runOnIdle { assertEquals(1, taps) }
+        compose.onRoot().performTouchInput { click(first.center) }
+        tab(Tab.Downloads).assertIsSelected()
     }
 
     @Test

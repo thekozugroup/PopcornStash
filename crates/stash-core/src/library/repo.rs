@@ -35,6 +35,42 @@ pub enum SortOrder {
     Desc,
 }
 
+/// The file browser separates indexed subtitles from other non-media files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemFileType {
+    Video,
+    Photo,
+    Audio,
+    Subtitle,
+    Other,
+}
+
+impl ItemFileType {
+    fn apply(self, query: &mut QueryBuilder<'_, Sqlite>) {
+        query.push(" AND i.kind = ").push_bind(match self {
+            Self::Video => "video",
+            Self::Photo => "photo",
+            Self::Audio => "audio",
+            Self::Subtitle | Self::Other => "other",
+        });
+        if matches!(self, Self::Subtitle | Self::Other) {
+            query.push(if self == Self::Subtitle {
+                " AND ("
+            } else {
+                " AND NOT ("
+            });
+            let mut extensions = query.separated(" OR ");
+            for ext in super::cleanup::SUBTITLE_EXTENSIONS {
+                extensions
+                    .push("i.rel_path LIKE ")
+                    .push_bind_unseparated(format!("%.{ext}"));
+            }
+            query.push(")");
+        }
+    }
+}
+
 /// `GET /api/items` query string.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -49,6 +85,7 @@ pub struct ItemQuery {
     pub download_folder: Option<String>,
     /// Search includes waiting Inbox files, never missing or trashed ones.
     pub include_inbox: bool,
+    pub file_type: Option<ItemFileType>,
     pub place: Option<Place>,
     pub category: Option<Category>,
     pub q: Option<String>,
@@ -534,6 +571,9 @@ pub async fn list(db: &Db, query: &ItemQuery, viewer: &Viewer) -> Result<Page<It
     }
     if let Some(category) = query.category {
         qb.push(" AND i.category = ").push_bind(category.as_str());
+    }
+    if let Some(file_type) = query.file_type {
+        file_type.apply(&mut qb);
     }
     if let Some(favorite) = query.favorite {
         qb.push(" AND i.favorite = ").push_bind(favorite);
@@ -1594,6 +1634,53 @@ pub(crate) mod tests {
             list(&db, &bad, &owner("u")).await,
             Err(CoreError::Invalid(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn file_type_filters_the_whole_visible_query_before_pagination() {
+        let db = crate::db::open_memory().await.unwrap();
+        for (id, path, kind) in [
+            ("a", "a.mp4", MediaKind::Video),
+            ("b", "b.ass.txt", MediaKind::Other),
+            ("c", "c.SRT", MediaKind::Other),
+            ("d", "d.TtmL", MediaKind::Other),
+            ("e", "e.mp3", MediaKind::Audio),
+            ("f", "f.png", MediaKind::Photo),
+            ("g", "g.idx", MediaKind::Other),
+        ] {
+            let mut item = row(id, path);
+            item.rel_path = format!("Movies/{path}");
+            item.kind = kind;
+            if id == "g" {
+                item.status = ItemStatus::NeedsReview;
+            }
+            insert(&db, &item).await;
+        }
+        let viewer = owner("u");
+        for (kind, expected) in [
+            ("video", "a"),
+            ("photo", "f"),
+            ("audio", "e"),
+            ("other", "b"),
+            ("subtitle", "cd"),
+        ] {
+            let mut query: ItemQuery = serde_json::from_value(serde_json::json!({
+                "file_type":kind, "sort":"title", "order":"asc", "limit":1
+            }))
+            .unwrap();
+            let mut ids = String::new();
+            loop {
+                let page = list(&db, &query, &viewer).await.unwrap();
+                assert_eq!(page.items.len(), 1);
+                ids.push_str(&page.items[0].id);
+                let Some(cursor) = page.next_cursor else {
+                    break;
+                };
+                query.cursor = Some(cursor);
+            }
+            assert_eq!(ids, expected);
+        }
+        assert!(serde_json::from_str::<ItemQuery>(r#"{"file_type":"invalid"}"#).is_err());
     }
 
     #[tokio::test]

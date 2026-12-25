@@ -47,13 +47,15 @@ These are out of scope: someone with a shell on the host or access to Docker, ro
 
 - Every path is resolved under the stash root and refused if it leaves it. This fails closed: a link to a missing target, or a path that cannot be resolved, is refused too.
 - Files are served from the opened file descriptor, so a file swapped for a link after the check cannot escape.
-- The indexer and the sorter never follow links. Only `Inbox/` and `Downloads/Completed/` are moved automatically, and nothing is ever overwritten. Anything else in `Downloads/` (another download client's folders) is neither moved nor indexed.
+- The indexer and sorter never follow links. Automatic sorting moves files from `Inbox/` and `Downloads/Completed/` and chooses a free name on collision. Other download clients’ folders in `Downloads/` are left alone.
+- Automatic conversion is a separate, opt-in operation. It replaces library originals with smaller, verified files. Keep an independent backup before enabling it. Turning it off cannot recover an original that has already been replaced.
 - The torrent engine may write only `Downloads/In Progress`, so nothing the web server writes for itself lives there:
   - Partial browser uploads are kept in `.popcornstash/uploads/` (folder 0700, files 0600).
   - A web download's `.part` file is 0600. It is only resumed, written or moved on while it is a regular file the web server owns.
 - The database, the caches (thumbnails, photo renditions, live transcodes), `secrets/`, the VPN files and waiting torrents are private to the web server's user. The engine shares its group but cannot open them, even without Landlock.
-- Files shared from Android are kept in the browser's Cache Storage on that device until they are uploaded or cancelled, and for at most 7 days. Any site could post a share to `/share`, but nothing is uploaded until the signed-in person confirms on the share page, the same as a shared link.
-- On a device that several people use, an upload never carries over from one person to the next. An interrupted upload continues by itself only for the person who started it. When someone else signs in, or the session ends, the uploads on the page stop. **Sign out** also deletes what the person left on the device: the files kept from shares, the uploads remembered for them, and their partial uploads on the server.
+- **Sharing to the web app** keeps file copies in the browser’s Cache Storage. A site can submit a share to `/share`. The signed-in person must confirm it before anything uploads. Uploaded or cancelled copies are removed. Unfinished shares expire after seven days. Cleanup runs when the browser handles shares, so expired bytes can remain until the next cleanup or until you clear site data.
+- **Sharing to the Android app** keeps file references and upload progress in private app storage excluded from backup. Android grants access to read the originals. The app releases its grants when the batch ends. [Upload recovery](android.md#resume-an-upload) requires the same server and account.
+- On a device that several people use, an upload never carries over from one person to the next. An interrupted upload continues by itself only for the person who started it. When someone else signs in, or the session ends, the uploads on the page stop. **Sign out** clears the departing person’s saved shares, unclaimed device shares and their remembered uploads. Shares claimed by someone else stay available to that person. The app asks the server to remove partial uploads. If it cannot reach the server, ordinary abandoned partials expire after a week.
 
 ### Media from strangers
 

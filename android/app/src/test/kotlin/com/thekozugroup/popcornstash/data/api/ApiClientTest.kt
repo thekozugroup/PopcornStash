@@ -542,6 +542,50 @@ class ApiClientTest {
     // ------------------------------------------------------------ uploads ----
 
     @Test
+    fun uploadVerificationSendsOnlyTheReceiptRangeAndDigestAndRequiresABoolean() = runTest {
+        val hash = "ab".repeat(32)
+        server.respond("""{"matches":true}""")
+        assertTrue(api.verifyUpload("up-1", 16_777_216, 16_777_220, hash))
+        val request = server.next()
+        assertEquals("POST /api/uploads/up-1/verify", "${request.method} ${request.path}")
+        assertEquals(json("""{"offset":16777216,"received":16777220,"sha256":"$hash"}"""), json(request.bodyText))
+        server.respond("""{"matches":false}""")
+        assertFalse(api.verifyUpload("up-1", 0, 12, hash))
+        for (body in listOf("{}", """{"matches":"true"}""", """{"matches":1}""", """{"matches":null}""")) {
+            server.respond(body)
+            try {
+                api.verifyUpload("up-1", 0, 12, hash)
+                fail("Malformed verification accepted")
+            } catch (e: ApiException) {
+                assertEquals(ApiException.CODE_UNEXPECTED, e.code)
+            }
+        }
+    }
+
+    @Test
+    fun publishingStatusMayIncludeRecoveryGuidance() = runTest {
+        server.respond("""{"id":"up-1","state":"publishing","size":3,"received":3,"error":"Check write permissions."}""")
+        assertEquals("Check write permissions.", api.uploadStatus("up-1").error)
+    }
+
+    @Test
+    fun completeStatusRequiresBothByteCounts() = runTest {
+        for (body in listOf(
+            """{"id":"up-1","state":"complete","size":0}""",
+            """{"id":"up-1","state":"complete","received":0}""",
+            """{"id":"up-1","state":"complete","size":0,"received":null}""",
+        )) {
+            server.respond(body)
+            try {
+                api.uploadStatus("up-1")
+                fail("Missing counts cannot prove completion")
+            } catch (e: ApiException) {
+                assertEquals(ApiException.CODE_UNEXPECTED, e.code)
+            }
+        }
+    }
+
+    @Test
     fun resumableUpload() = runTest {
         server.respond("""{"id":"up-1","chunk_size":16777216,"received":0}""")
         server.respond("""{"received":5}""")
@@ -553,8 +597,13 @@ class ApiClientTest {
         assertEquals(16_777_216L, started.chunkSize)
         val octets = "application/octet-stream".toMediaType()
         assertEquals(5L, api.uploadChunk("up-1", 0, "hello".toByteArray().toRequestBody(octets)).received)
-        // The server already holds more than this offset: carry on from what it has.
-        assertEquals(10L, api.uploadChunk("up-1", 5, "world".toByteArray().toRequestBody(octets)).received)
+        // An offset on a conflict is not an acknowledgement. Check the session first.
+        try {
+            api.uploadChunk("up-1", 5, "world".toByteArray().toRequestBody(octets))
+            fail("Expected a conflict")
+        } catch (e: ApiException) {
+            assertEquals(409, e.status)
+        }
         assertEquals(10L, api.uploadStatus("up-1").received)
         assertEquals(DownloadKind.Upload, api.completeUpload("up-1").kind)
         api.cancelUpload("up-1")

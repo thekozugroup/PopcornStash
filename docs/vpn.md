@@ -1,16 +1,16 @@
 # Torrents and your VPN
 
-PopcornStash only downloads torrents through a VPN. If the VPN is not connected, torrents wait. They never fall back to your home connection.
+With the default settings, torrents wait for the VPN and pause if it drops. [Web downloads](#web-downloads) use the VPN when available and can use your normal connection.
 
 ## How torrent traffic is kept inside the VPN
 
 Everything runs in one container, as three programs:
 
 - **The supervisor** starts first, as root. It sets up the VPN tunnel and the rules below, then starts the other two programs and watches them. It does not serve web pages or download anything.
-- **The web app** runs as your `PUID:PGID` user. It holds your library, sign-in and web downloads, and it uses your normal connection, so you can always reach PopcornStash on your network, whatever the VPN is doing.
-- **The torrent engine** runs as its own user (`STASH_TORRENT_UID`, 6881 by default). It is the only program whose traffic goes into the VPN.
+- **The web app** runs as `PUID:PGID`. Sign-in, browsing and playback stay on your normal network. The app can send web downloads through the torrent engine’s VPN connection.
+- **The torrent engine** runs as its own user (`STASH_TORRENT_UID`, 6881 by default). This lets PopcornStash route its traffic through the tunnel separately.
 
-Several independent protections keep the engine's traffic in the tunnel. Any one of them is enough to stop a leak.
+The following protections work together to isolate the engine and its traffic.
 
 1. **Its own user.** The engine runs without any special permissions. It cannot read the database, your passkeys or the VPN files.
 2. **Routing by user.** Every packet from the engine user is sent to a separate routing table that contains only the tunnel (`psw0`). When the tunnel is down that table is empty, and the engine has no route anywhere.
@@ -21,13 +21,25 @@ Several independent protections keep the engine's traffic in the tunnel. Any one
 
 Traffic coming in through the VPN can only reach the engine's listening port. Nothing on the VPN side can reach the web app.
 
-The supervisor needs the `NET_ADMIN` capability and the `/dev/net/tun` device to do this. Both are set in `compose.yaml` and in the Unraid template. Without them PopcornStash still runs, and torrents are switched off. The same files also set `net.ipv4.conf.all.rp_filter=2` for the container, so replies that come back through the tunnel are accepted on hosts that filter incoming traffic strictly. It only affects the container's own network.
+The supervisor needs `NET_ADMIN` and `/dev/net/tun` for the built-in VPN. The supplied Compose file and Unraid template request both. If the Docker host lacks the device, Docker blocks startup. Follow [Running without torrents](deployment.md#running-without-torrents) to remove the mapping and start the web app.
+
+Both configurations set `net.ipv4.conf.all.rp_filter=2` inside the container so it accepts replies through the tunnel on hosts with strict network filtering.
 
 WireGuard uses the host's kernel module when it exists (Unraid has it built in). Otherwise PopcornStash uses a bundled userspace WireGuard (boringtun). Nothing needs to be installed on the host.
 
 ### Web downloads
 
-Web links can also go through the VPN. The web downloads setting has three choices: through the VPN when it is connected (the default), always through the VPN, or never. With **Always**, a web download fails while the VPN is down instead of using your home connection, and only ordinary web addresses (ports 80 and 443) can be downloaded.
+To require the VPN for web downloads, open **Settings → VPN → Web downloads**, choose **Always** and select **Save changes**.
+
+| Setting | How a web download starts |
+|---|---|
+| **When it is connected** (default) | Uses the VPN when available for links on ports 80 and 443. Uses your normal connection when the VPN is unavailable or the link uses another port. |
+| **Always** | Requires a working VPN and port 80 or 443. Otherwise the download fails. |
+| **Never** | Uses your normal connection. |
+
+These choices also apply when fetching a `.torrent` file from a web link. The torrent engine then handles the transfer between peers through the tunnel. A web download already using the VPN fails if a redirect leads to a port other than 80 or 443.
+
+The web app checks a link’s destination using the server’s DNS settings before it connects. That lookup can happen outside the tunnel even with **Always** selected.
 
 ## NordVPN quick setup (access token)
 
@@ -89,6 +101,8 @@ docker exec popcornstash ip rule show
 - **Settings**, then **VPN**, shows the error. An owner can also reconnect from there.
 
 ## Running without a VPN
+
+If you only want the library, playback and uploads, follow [Running without torrents](deployment.md#running-without-torrents). Leave `STASH_ALLOW_NO_VPN` unset.
 
 `STASH_ALLOW_NO_VPN=true` runs the torrent engine without a tunnel, routing rules or kill switch. It exists only for networks where the router already sends all traffic through a VPN.
 

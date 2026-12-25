@@ -132,10 +132,25 @@ class DownloadsTextTest {
     }
 
     @Test
+    fun missingHttpFilesNeedANewLink() {
+        val missing = FinishedOutcome.Note("Failed. The file isn’t at this address. Add a new link.", NoteTone.Error)
+        for (error in listOf(
+            s.failed.error,
+            "The file is not on the server any more (404).",
+            "The file is not on the server any more (410).",
+        )) {
+            val file = s.failed.copy(error = error)
+            assertEquals(missing, file.finishedOutcome(s.libraries, isOwner = false))
+            assertFalse(file.canRetry())
+        }
+    }
+
+    @Test
     fun failuresAndWaitsSayWhatHappened() {
+        val reason = "The server refused the download (403). The link may have expired or need a sign-in."
         assertEquals(
-            FinishedOutcome.Note("Failed. The server answered 404: the file is not there.", NoteTone.Error),
-            s.failed.finishedOutcome(s.libraries, isOwner = true),
+            FinishedOutcome.Note("Failed. $reason", NoteTone.Error),
+            s.failed.copy(error = reason).finishedOutcome(s.libraries, isOwner = true),
         )
         val completed = s.sorted.copy(state = DownloadState.Completed)
         assertEquals("Finished. Waiting in Downloads/Completed to be sorted.", completed.finishedOutcome(s.libraries, true).text())
@@ -146,9 +161,11 @@ class DownloadsTextTest {
 
     @Test
     fun onlyLinksAndMagnetsThatCanBeFetchedAgainAreRetried() {
-        assertTrue(s.failed.canRetry())
-        assertFalse(s.failed.copy(kind = DownloadKind.Upload).canRetry())
-        assertFalse(s.failed.copy(source = "https://example.org/x#redacted").canRetry())
+        val interrupted = s.failed.copy(error = "The connection closed after 404 bytes.")
+        assertTrue(interrupted.canRetry())
+        assertTrue(s.downloading.copy(state = DownloadState.Failed).canRetry())
+        assertFalse(interrupted.copy(kind = DownloadKind.Upload).canRetry())
+        assertFalse(interrupted.copy(source = "https://example.org/x#redacted").canRetry())
         assertFalse(s.sorted.canRetry())
     }
 

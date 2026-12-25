@@ -133,6 +133,10 @@ On Android 12 and later, the page body can be recorded once and replayed through
 
 ## Pages
 
+### Focus and short windows
+
+Keep the focused element and its error between the header and the dock. In the library editor, scroll to the error beside a rejected icon and preserve the draft. In a short window, Retry and Edit library stay reachable by scrolling. On a narrow library screen, move secondary actions into the menu to keep the title readable. A keyboard outline around the seek thumb sits outside its measured size, so focusing the slider leaves the playback position unchanged.
+
 ### Home
 
 On expanded screens, Continue watching frames use a maximum width of 440dp so the next card remains in reach. A single card uses the standard trailing gutter.
@@ -324,6 +328,10 @@ same height and vertical center as rates and peers. It sits below the filename, 
 between the filename and its action buttons. Wrap whole chips for narrow windows or large
 text, preserving all 48dp action targets. The VPN settings web view exposes the owner's
 public-tracker switch with the same behavior as the browser.
+
+## Reviewing changes
+
+A bulk confirmation refers to the exact items and proposed destinations on screen. A changed proposal needs a fresh decision. Keep a failed edit open with its contents intact. Before leaving an unsaved library edit, offer to keep editing or discard it.
 
 ## Private app lock
 

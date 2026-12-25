@@ -6,7 +6,7 @@
 //! probed.
 
 use axum::extract::{Path, State};
-use axum::http::{StatusCode, Uri};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -528,6 +528,7 @@ struct TranscodingLibrary {
     id: String,
     name: String,
     policy: stash_core::library::conversion::Policy,
+    policy_token: String,
     pending: i64,
     savings: stash_core::library::conversion::Savings,
 }
@@ -568,13 +569,14 @@ async fn transcoding(
             .jobs
             .extend(view.jobs.into_iter().map(|job| TranscodingJob {
                 library_id: library.id.clone(),
-                library_name: library.name.clone(),
+                library_name: view.library_name.clone(),
                 job,
             }));
         result.libraries.push(TranscodingLibrary {
             id: library.id,
-            name: library.name,
+            name: view.library_name,
             policy: view.policy,
+            policy_token: view.policy_token,
             pending: view.pending,
             savings: view.savings,
         });
@@ -636,15 +638,40 @@ async fn conversion(
         stash_core::library::conversion::view(&state.library, &id).await?,
     ))
 }
+
+fn reviewed_policy_token(headers: &HeaderMap) -> ApiResult<Option<&str>> {
+    let mut values = headers.get_all("x-stash-policy-token").into_iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    let invalid = || {
+        ApiError::bad_request("The conversion settings token is invalid. Refresh and try again.")
+    };
+    let token = value.to_str().map_err(|_| invalid())?;
+    if values.next().is_some()
+        || token.len() != 64
+        || !token
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Err(invalid());
+    }
+    Ok(Some(token))
+}
+
 async fn save_conversion(
     State(state): State<AppState>,
     user: AuthUser,
     ip: ClientIp,
     Path(id): Path<String>,
+    headers: HeaderMap,
     JsonBody(body): JsonBody<stash_core::library::conversion::Policy>,
 ) -> ApiResult<Json<stash_core::library::conversion::View>> {
     conversion_access(&state, &user, &id).await?;
-    let view = stash_core::library::conversion::save(&state.library, &id, body).await?;
+    let expected = reviewed_policy_token(&headers)?;
+    let view =
+        stash_core::library::conversion::save_if_current(&state.library, &id, body, expected)
+            .await?;
     state
         .auth
         .audit(
@@ -660,10 +687,12 @@ async fn retry_conversion(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
+    headers: HeaderMap,
 ) -> ApiResult<Json<stash_core::library::conversion::View>> {
     conversion_access(&state, &user, &id).await?;
+    let expected = reviewed_policy_token(&headers)?;
     Ok(Json(
-        stash_core::library::conversion::retry(&state.library, &id).await?,
+        stash_core::library::conversion::retry_if_current(&state.library, &id, expected).await?,
     ))
 }
 
@@ -824,6 +853,12 @@ mod tests {
         )
         .await;
         assert_eq!(app.get(&path, Some(&member)).await.0, StatusCode::NOT_FOUND);
+        for policy in [Some(&json["policy"]), None] {
+            assert_eq!(
+                conversion_write(&app, &member, policy, &[b"bad"]).await.0,
+                StatusCode::NOT_FOUND
+            );
+        }
         assert_eq!(
             app.send_json(
                 "POST",
@@ -834,6 +869,181 @@ mod tests {
             .await
             .0,
             StatusCode::NOT_FOUND
+        );
+    }
+
+    async fn conversion_write(
+        app: &TestApp,
+        owner: &str,
+        policy: Option<&serde_json::Value>,
+        tokens: &[&[u8]],
+    ) -> (StatusCode, serde_json::Value) {
+        let path = format!("/api/libraries/{STARTING_MOVIES}/conversion");
+        let mut req = match policy {
+            Some(p) => request("PUT", &path, Some(owner), Some(p.clone())),
+            None => request("POST", &format!("{path}/retry"), Some(owner), None),
+        };
+        for token in tokens {
+            req.headers_mut().append(
+                "x-stash-policy-token",
+                axum::http::HeaderValue::from_bytes(token).unwrap(),
+            );
+        }
+        let (status, _, bytes) = app.send(req).await;
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    async fn assert_stale_conversion_writes(
+        app: &TestApp,
+        owner: &str,
+        enabled: &serde_json::Value,
+        stale: &[u8],
+    ) {
+        for policy in [Some(enabled), None] {
+            let (status, body) = conversion_write(app, owner, policy, &[stale]).await;
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert_eq!(body["error"]["code"], "conflict");
+            assert!(
+                body["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Refresh")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn conversion_writes_require_the_reviewed_policy_and_library_name() {
+        let app = TestApp::new().await;
+        let (_, owner) = app.user("owner").await;
+        let library = format!("/api/libraries/{STARTING_MOVIES}");
+        let path = format!("{library}/conversion");
+        let (status, original) = app.json(&path, &owner).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(original["library_name"], "Movies");
+        let token = original["policy_token"].as_str().unwrap();
+        assert_eq!(token.len(), 64);
+        assert!(
+            token
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        );
+        let mut enabled = original["policy"].clone();
+        enabled["enabled"] = true.into();
+        let (status, saved) =
+            conversion_write(&app, &owner, Some(&enabled), &[token.as_bytes()]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved["library_name"], "Movies");
+        assert_eq!(saved["policy"], enabled);
+        assert_ne!(saved["policy_token"], token);
+        let saved_token = saved["policy_token"].as_str().unwrap().as_bytes();
+        let (status, unchanged) =
+            conversion_write(&app, &owner, Some(&enabled), &[saved_token]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(unchanged["policy_token"], saved["policy_token"]);
+
+        sqlx::query("INSERT INTO conversion_jobs(id,library_id,revision,source_version,source_path,target_path,state,created_at,updated_at) VALUES('failed',?,1,'10:1:hash','Movies/test.rm','Movies/test.mkv','failed',1,1)")
+            .bind(STARTING_MOVIES).execute(&app.state.db).await.unwrap();
+        // A legacy save disables conversion while another owner is reviewing it.
+        let (status, disabled) =
+            conversion_write(&app, &owner, Some(&original["policy"]), &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(disabled["policy"], original["policy"]);
+        assert_ne!(disabled["policy_token"], original["policy_token"]);
+        let disabled_token = disabled["policy_token"].as_str().unwrap().as_bytes();
+        assert_stale_conversion_writes(&app, &owner, &enabled, saved_token).await;
+        let (_, current) = app.json(&path, &owner).await;
+        assert_eq!(current["policy_token"], disabled["policy_token"]);
+        assert_eq!(current["retryable"], 1);
+
+        let (status, _) = app
+            .send_json(
+                "PATCH",
+                &library,
+                &owner,
+                serde_json::json!({"name":"Family films"}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_stale_conversion_writes(&app, &owner, &enabled, disabled_token).await;
+        let (_, renamed) = app.json(&path, &owner).await;
+        assert_eq!(renamed["library_name"], "Family films");
+        assert_eq!(renamed["policy"], original["policy"]);
+        assert_eq!(renamed["retryable"], 1);
+        assert_ne!(renamed["policy_token"], disabled["policy_token"]);
+        let (_, overview) = app.json("/api/transcoding", &owner).await;
+        let row = overview["libraries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["id"] == STARTING_MOVIES)
+            .unwrap();
+        assert_eq!(row["name"], renamed["library_name"]);
+        assert_eq!(row["policy"], renamed["policy"]);
+        assert_eq!(row["policy_token"], renamed["policy_token"]);
+        assert_eq!(overview["jobs"][0]["library_name"], row["name"]);
+        let (status, cleared) = app
+            .send_json(
+                "POST",
+                &format!("{path}/clear"),
+                &owner,
+                serde_json::json!({}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(cleared["policy_token"], row["policy_token"]);
+        assert_eq!(cleared["library_name"], row["name"]);
+        assert_eq!(cleared["retryable"], 1);
+        let fresh = row["policy_token"].as_str().unwrap().as_bytes();
+        let (status, retried) = conversion_write(&app, &owner, None, &[fresh]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(retried["retryable"], 0);
+        assert_eq!(retried["policy_token"], row["policy_token"]);
+        assert_eq!(retried["library_name"], row["name"]);
+        assert_eq!(
+            conversion_write(&app, &owner, None, &[]).await.0,
+            StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
+    async fn malformed_and_duplicate_policy_headers_never_use_legacy_writes() {
+        let app = TestApp::new().await;
+        let (_, owner) = app.user("owner").await;
+        let (_, member) = app.user("member").await;
+        let path = format!("/api/libraries/{STARTING_MOVIES}/conversion");
+        let (_, original) = app.json(&path, &owner).await;
+        let valid = original["policy_token"].as_str().unwrap().as_bytes();
+        let mut enabled = original["policy"].clone();
+        enabled["enabled"] = true.into();
+        for policy in [Some(&enabled), None] {
+            for invalid in [
+                b"".as_slice(),
+                b"short",
+                &[b'A'; 64],
+                &[b'g'; 64],
+                &[0xff; 64],
+                &[b'0'; 65],
+            ] {
+                assert_eq!(
+                    conversion_write(&app, &owner, policy, &[invalid]).await.0,
+                    StatusCode::BAD_REQUEST
+                );
+            }
+            assert_eq!(
+                conversion_write(&app, &owner, policy, &[valid, valid])
+                    .await
+                    .0,
+                StatusCode::BAD_REQUEST
+            );
+            assert_eq!(
+                conversion_write(&app, &member, policy, &[b"bad"]).await.0,
+                StatusCode::FORBIDDEN
+            );
+        }
+        assert_eq!(
+            app.json(&path, &owner).await.1["policy_token"],
+            original["policy_token"]
         );
     }
 

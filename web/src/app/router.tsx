@@ -4,8 +4,9 @@
  * the player (hls.js) and other heavy pages do not weigh down sign-in.
  */
 import type {ComponentType} from 'react';
-import {Navigate, createBrowserRouter, type RouteObject} from 'react-router';
+import {Navigate, Outlet, createBrowserRouter, type RouteObject} from 'react-router';
 import type * as Redirects from '../pages/LegacyLibraryRedirect';
+import {AuthProvider} from '../auth/AuthProvider';
 import {FullPageSpinner, RequireSession} from '../auth/RequireSession';
 import LoginPage from '../pages/LoginPage';
 import SetupPage from '../pages/SetupPage';
@@ -26,6 +27,7 @@ function legacy(pick: (module: typeof Redirects) => ComponentType): Pick<RouteOb
 
 export const routes: RouteObject[] = [
   {
+    element: <AuthProvider><Outlet /></AuthProvider>,
     errorElement: <RouteError />,
     hydrateFallbackElement: <FullPageSpinner />,
     children: [

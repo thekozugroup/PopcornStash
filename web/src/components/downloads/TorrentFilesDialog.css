@@ -1,0 +1,192 @@
+/* The source and filenames scroll with the list. Keep room for it even when
+   large text or a short keyboard viewport makes the actions taller. */
+.torrent-review,
+.torrent-finish {
+  overflow-wrap: anywhere;
+}
+
+.torrent-review .astryx-layout-footer {
+  container-type: inline-size;
+  max-block-size: 40dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.torrent-review .astryx-layout-header {
+  max-block-size: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.torrent-review .astryx-dialog-header-title-block {
+  margin-block: 0;
+  container-type: inline-size;
+}
+
+.torrent-selection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.torrent-review .torrent-selection .astryx-button {
+  min-width: var(--kozu-touch-target);
+  padding-inline: 8px;
+}
+
+/* The dot sits in the gap before its value. At the start of a wrapped
+   line the gap is outside the summary, even when the footer is wide. */
+.torrent-review .torrent-summary {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.8em;
+  overflow: clip;
+}
+
+.torrent-separator {
+  display: inline-block;
+  width: 0.8em;
+  margin-inline-start: -0.8em;
+  text-align: center;
+  white-space: normal;
+}
+
+.torrent-total {
+  white-space: nowrap;
+}
+
+.torrent-compact,
+.torrent-filter-icon {
+  display: none;
+}
+
+@container (width < 24rem) {
+  .torrent-selection .torrent-summary {
+    overflow: visible;
+  }
+
+  .torrent-selection .torrent-separator {
+    display: none;
+  }
+
+  .torrent-selection .torrent-total {
+    flex-basis: 100%;
+  }
+}
+
+@container (width < 20rem) {
+  .torrent-selection .torrent-filter-icon {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  .torrent-selection .torrent-filter-icon + span {
+    display: none;
+  }
+}
+
+/* Keep the full heading and count for screen readers. At large text sizes
+   reclaim a line from each fixed edge without shrinking type or targets. */
+@container (width < 13rem) {
+  .astryx-dialog-header-title-block .torrent-detail,
+  .torrent-selection .torrent-detail {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .torrent-selection {
+    grid-template-columns: minmax(0, 1fr) var(--kozu-touch-target) 3rem;
+  }
+
+  .torrent-review .torrent-selection .astryx-button {
+    padding: 0;
+  }
+
+  .torrent-selection .torrent-compact {
+    display: inline-block;
+    vertical-align: middle;
+  }
+}
+
+/* Fractional row origins can cost a pixel at the shared hit-test edge. */
+.torrent-review .astryx-checkbox-input > [data-astryx-pressable] {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(var(--kozu-touch-target) + 1px);
+}
+
+/* The row gives press feedback. Extend the native label into its empty
+   space, behind the selectable filename, description and checkbox. */
+.torrent-review .astryx-checkbox-input > [data-astryx-pressable] .astryx-checkbox-label::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.torrent-size-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Leave the full Unit target above the footer at 320 × 568. */
+  gap: 4px 8px;
+}
+
+/* Keep Astryx's input-to-error association. Only share rows when both
+   labels and the unit fit. Stacked fields keep errors below their inputs. */
+@container (width >= 20rem) {
+  .torrent-size-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 5.5rem;
+  }
+
+  .torrent-size-fields > .astryx-field {
+    display: contents;
+  }
+
+  .torrent-size-fields > .astryx-field > .astryx-field-label {
+    grid-row: 1;
+  }
+
+  .torrent-size-fields .astryx-field-status {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+}
+
+.torrent-review li:has(input:enabled) .astryx-checkbox-label {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.torrent-review :is(.astryx-layout-content, .astryx-layout-footer) .astryx-button {
+  min-height: var(--kozu-touch-target);
+  height: auto;
+  white-space: normal;
+}
+
+.torrent-review :is(.astryx-text-input, .astryx-selector) {
+  min-height: max(var(--kozu-touch-target), 1.75rem);
+}
+
+.torrent-filter-result:focus-visible,
+.torrent-review .torrent-recovery:focus {
+  outline: 2px solid var(--kozu-focus);
+  outline-offset: 2px;
+}
+
+.torrent-review .torrent-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex-grow: 1;
+}
+
+@media (max-width: 559px) {
+  .torrent-review .torrent-actions .astryx-button {
+    width: 100%;
+  }
+}

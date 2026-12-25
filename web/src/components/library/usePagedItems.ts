@@ -7,6 +7,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {items as itemsApi} from '../../api/client';
 import type {Item, ItemPlace, ItemSort, SortOrder} from '../../api/types';
+import {useRestoreBrowsePosition} from '../../app/browsePosition';
 import {newestAddedFirst, newestTakenFirst, placeInOrder} from '../../lib/order';
 import {useLibraryEvents} from './useLibraryEvents';
 
@@ -22,6 +23,7 @@ export type PagedItemsQuery = PagedItemsScope & {
 
 interface PagedState {
   key: string;
+  scope?: string;
   items: Item[];
   cursor: string | null;
   error: unknown;
@@ -56,13 +58,15 @@ export interface PagedItems {
 export function usePagedItems(query: PagedItemsQuery): PagedItems {
   const {library_id: libraryId, place, include_inbox: includeInbox = false, download_group: downloadGroup, download_folder: downloadFolder, q = '', sort, order, favorite = false} = query;
   const [nonce, setNonce] = useState(0);
-  const key = JSON.stringify([libraryId, place, includeInbox, downloadGroup, downloadFolder, q, sort, order, favorite, nonce]);
+  const scope = JSON.stringify([libraryId, place, includeInbox, downloadGroup, downloadFolder]);
+  const key = JSON.stringify([scope, q, sort, order, favorite, nonce]);
   /** Whether an item still belongs on this page after a live update. */
   const belongs = (item: Item) =>
     (item.status === 'ready' || (includeInbox && item.status === 'needs_review')) && (!libraryId || item.library_id === libraryId) && (!place || item.place === place);
   const [state, setState] = useState<PagedState>(EMPTY);
   const [versions, setVersions] = useState<Record<string, number>>({});
   const loadingMore = useRef(false);
+  const scopeRequests = useRef<AbortController | null>(null);
   const stateRef = useRef(state);
 
   useEffect(() => {
@@ -71,6 +75,7 @@ export function usePagedItems(query: PagedItemsQuery): PagedItems {
 
   useEffect(() => {
     const controller = new AbortController();
+    scopeRequests.current = controller;
     loadingMore.current = false;
     itemsApi
       .list(
@@ -78,14 +83,14 @@ export function usePagedItems(query: PagedItemsQuery): PagedItems {
         controller.signal,
       )
       .then(
-        page => setState({...EMPTY, key, items: page.items, cursor: page.next_cursor}),
+        page => { if (!controller.signal.aborted) setState({...EMPTY, key, scope, items: page.items, cursor: page.next_cursor}); },
         (error: unknown) => {
           if (controller.signal.aborted) return;
           setState({...EMPTY, key, error});
         },
       );
     return () => controller.abort();
-  }, [key, libraryId, place, includeInbox, downloadGroup, downloadFolder, q, sort, order, favorite]);
+  }, [key, scope, libraryId, place, includeInbox, downloadGroup, downloadFolder, q, sort, order, favorite]);
 
   const isCurrent = state.key === key;
 
@@ -123,6 +128,7 @@ export function usePagedItems(query: PagedItemsQuery): PagedItems {
   }, [key, libraryId, place, includeInbox, downloadGroup, downloadFolder, q, sort, order, favorite]);
 
   const retry = useCallback(() => setNonce(n => n + 1), []);
+  useRestoreBrowsePosition(isCurrent && !state.isLoadingMore, state.cursor && !state.loadMoreError ? loadMore : undefined);
 
   /** Brings in new arrivals at the top of a newest-first list. */
   const mergeNewest = () => {
@@ -143,10 +149,15 @@ export function usePagedItems(query: PagedItemsQuery): PagedItems {
     onChanged: ids => {
       if (downloadGroup) { retry(); return; }
       const shown = new Set(stateRef.current.items.map(item => item.id));
+      const signal = scopeRequests.current?.signal;
+      if (!signal || signal.aborted) return;
       for (const id of ids.filter(candidate => shown.has(candidate)).slice(0, 24)) {
-        itemsApi.get(id).then(
+        itemsApi.get(id, signal).then(
           detail => {
+            // A live response from a previous scope cannot evict a valid match in this one.
+            if (signal.aborted) return;
             setState(s => {
+              if (s.key !== key) return s;
               const current = s.items.find(item => item.id === id);
               if (!current) return s;
               const fresh = {...current, ...pickItem(detail)};
@@ -175,12 +186,15 @@ export function usePagedItems(query: PagedItemsQuery): PagedItems {
     },
   });
 
+  // Keep the search field (including an unsent draft) and selector mounted. Only
+  // a change within the same scope can show dimmed results from the previous query.
+  const visible = state.scope === scope ? state.items : EMPTY.items;
   return {
-    items: state.items,
+    items: visible,
     // Nothing on screen yet (first load, or a retry after an error): skeleton.
-    isLoading: !isCurrent && state.items.length === 0,
+    isLoading: !isCurrent && visible.length === 0,
     // Older results stay visible, dimmed, while the new query loads.
-    isStale: !isCurrent && state.items.length > 0,
+    isStale: !isCurrent && visible.length > 0,
     error: isCurrent ? state.error : null,
     hasMore: isCurrent && Boolean(state.cursor),
     isLoadingMore: isCurrent && state.isLoadingMore,

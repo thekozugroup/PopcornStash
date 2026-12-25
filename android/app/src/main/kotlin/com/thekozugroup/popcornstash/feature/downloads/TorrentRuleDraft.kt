@@ -16,15 +16,30 @@ data class TorrentRuleDraft(
     fun rules(types: List<TorrentFileKind>): TorrentFileRules? {
         if (!enabled) return null
         require(types.isNotEmpty()) { "Choose at least one file type for the rules." }
+        return selectionRules(types)
+    }
+
+    /** The local picker allows no types (select none), but still validates every other field. */
+    internal fun selectionRules(types: List<TorrentFileKind>): TorrentFileRules {
         fun names(text: String): List<String> = text.split(',').map(String::trim).filter(String::isNotEmpty).also { names ->
             require(names.size <= 32 && names.all { name ->
                 name.any(Char::isLetterOrDigit) && name.toByteArray(Charsets.UTF_8).size <= 128 && name.none(Char::isISOControl)
             }) { "Use up to 32 names per field, each up to 128 bytes and containing letters or numbers." }
         }
         fun size(text: String): Long? {
-            val value = text.trim()
-            if (value.isEmpty()) return null
-            require(Regex("(?:\\d+(?:\\.\\d*)?|\\.\\d+)").matches(value) && value.length <= 32) { "Enter a valid positive file size, or leave it blank." }
+            val input = text.trim()
+            if (input.isEmpty()) return null
+            require(input.length <= 32) { "File size is too large." }
+            // A single separator is always decimal, as on the web. Never strip grouping marks.
+            val value = buildString {
+                for (c in input) append(when (c) {
+                    ',', '\u066B' -> '.'
+                    else -> c.digitToIntOrNull()?.digitToChar() ?: c
+                })
+            }
+            require(Regex("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)").matches(value)) {
+                "Use zero or a positive size without thousands separators, or leave it blank."
+            }
             val bytes = BigDecimal(value).multiply(BigDecimal(if (gigabytes) 1_000_000_000L else 1_000_000L)).setScale(0, RoundingMode.HALF_UP)
             require(bytes <= BigDecimal(9_007_199_254_740_991L)) { "File size is too large." }
             return bytes.longValueExact()

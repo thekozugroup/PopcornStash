@@ -1,7 +1,8 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useLayoutEffect, useState} from 'react';
 import {ApiError} from '../../api/client';
-import {getTransferFiles, type TransferFiles} from '../../api/downloadFiles';
+import {getTransferFiles, skipTransferFile, type TransferFile, type TransferFiles} from '../../api/downloadFiles';
 import {errorMessage} from '../../lib/errors';
+import {canSkipFile} from './transferFiles';
 
 interface ManifestObserver {
   received: (next: TransferFiles) => void;
@@ -9,27 +10,66 @@ interface ManifestObserver {
   stale: () => void;
 }
 
-/** One request at a time for one visible dialog. Each visible period owns its abort signal. */
+/** The preflight and the subsequent write each get their own deadline. */
+export async function checkTransferFiles(id: string, signal: AbortSignal) {
+  const check = AbortSignal.any([signal, AbortSignal.timeout(9000)]);
+  const latest = await getTransferFiles(id, check);
+  check.throwIfAborted();
+  return latest;
+}
+
+/** Skip posts only an index. Recheck its identity and eligibility immediately before sending it. */
+export async function skipReviewedFile(id: string, reviewed: TransferFile, signal: AbortSignal) {
+  if (!canSkipFile(reviewed)) return false;
+  const latest = await checkTransferFiles(id, signal);
+  if (document.hidden || !latest.ready || latest.review_required !== false) return false;
+  const rows = latest.files.filter(file => file.index === reviewed.index);
+  const file = rows[0];
+  if (rows.length !== 1 || !file || file.path !== reviewed.path || file.size !== reviewed.size ||
+      !canSkipFile(file) || !latest.files.some(other => other.index !== file.index && other.selected)) {
+    return false;
+  }
+  await skipTransferFile(id, file.index, signal);
+  return true;
+}
+
+/** One request at a time. An expired request cannot revive a stale dialog. */
 export function watchTransferFiles(id: string, observer: ManifestObserver) {
   let active: AbortController | null = null;
   let poll: ReturnType<typeof setTimeout>;
   let expiry: ReturnType<typeof setTimeout>;
+  let deadline: ReturnType<typeof setTimeout>;
+  let stopped = false;
 
-  async function load(signal: AbortSignal) {
-    if (signal.aborted || document.hidden) return;
+  async function load() {
+    if (stopped || document.hidden) return;
+    const controller = new AbortController();
+    active = controller;
+    const {signal} = controller;
+    deadline = setTimeout(() => {
+      controller.abort();
+      observer.failed(new Error('File refresh timed out'));
+      poll = setTimeout(load, 3000);
+    }, 9000);
     try {
       const next = await getTransferFiles(id, signal);
       if (signal.aborted || document.hidden) return;
+      clearTimeout(deadline);
       clearTimeout(expiry);
       observer.received(next);
       // A hung refresh must expire the previous progress snapshot.
       expiry = setTimeout(observer.stale, 9000);
     } catch (cause) {
       if (signal.aborted || document.hidden) return;
+      clearTimeout(deadline);
       observer.failed(cause);
-      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return;
+      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
+        stopped = true;
+        stop();
+        return;
+      }
     }
-    poll = setTimeout(() => void load(signal), 3000);
+    poll = setTimeout(load, 3000);
   }
 
   function stop() {
@@ -37,21 +77,23 @@ export function watchTransferFiles(id: string, observer: ManifestObserver) {
     active = null;
     clearTimeout(poll);
     clearTimeout(expiry);
+    clearTimeout(deadline);
   }
 
   function syncVisibility() {
+    if (stopped) return;
     if (document.hidden) {
       stop();
       observer.stale();
     } else if (!active) {
-      active = new AbortController();
-      void load(active.signal);
+      void load();
     }
   }
 
   document.addEventListener('visibilitychange', syncVisibility);
   syncVisibility();
   return () => {
+    stopped = true;
     document.removeEventListener('visibilitychange', syncVisibility);
     stop();
   };
@@ -68,7 +110,7 @@ export function useTransferFiles(id: string, busy: boolean) {
     setRevision(value => value + 1);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (busy) return;
     return watchTransferFiles(id, {
       received: next => {

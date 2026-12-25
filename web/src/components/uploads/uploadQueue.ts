@@ -22,15 +22,14 @@
 import {useSyncExternalStore} from 'react';
 import {ApiError, uploads} from '../../api/client';
 import type {Download} from '../../api/types';
-import {ResumableUpload, type UploadProgress} from '../../api/upload';
+import {cancelSession, DifferentUploadFile, PendingPublication, PUBLICATION_NOTE, ResumableUpload, uploadStatus, type CancelResult, type UploadProgress} from '../../api/upload';
 import {errorMessage} from '../../lib/errors';
 import {
-  deleteOldShares,
-  discardAllShares,
+  discardSharesForSignOut,
   findSharedCopy,
   releaseSharedCopy,
   sharedRecordOf,
-  type SharedFileRecord,
+  setShareUser,
 } from './sharedFiles';
 
 export type UploadEntryState =
@@ -39,6 +38,7 @@ export type UploadEntryState =
   | 'uploading'
   | 'paused'
   | 'finishing'
+  | 'publishing'
   | 'failed'
   | 'interrupted';
 
@@ -48,9 +48,14 @@ export interface UploadEntry {
   key: string;
   /** name|size|lastModified, used to recognise the same file again. */
   fileKey: string;
+  /** Only this cache entry may resume the upload automatically. */
+  sharedKey?: string;
   name: string;
   size: number;
   state: UploadEntryState;
+  checking?: boolean;
+  /** Fraction checked when matching a selected file to an existing partial. */
+  verifying?: number;
   /** Bytes acknowledged plus in flight. */
   loaded: number;
   bytesPerSecond: number;
@@ -68,6 +73,7 @@ interface StoredUpload {
   /** The person who started the upload; it continues only for them. */
   userId: string;
   fileKey: string;
+  sharedKey?: string;
   uploadId: string;
   name: string;
   size: number;
@@ -96,10 +102,11 @@ const SENDING: ReadonlySet<UploadEntryState> = new Set(['waiting', 'starting', '
 let entries: UploadEntry[] = [];
 const runners = new Map<string, ResumableUpload>();
 const files = new Map<string, File>();
-/** Entries sending a file shared from Android, with the kept copy to delete once done. */
-const sharedRecords = new Map<string, SharedFileRecord>();
+/** Only a failed lookup permits a manual pick to replace a retained copy. */
+const missingCopies = new Set<string>();
 const listeners = new Set<Listener>();
 const uploadedListeners = new Set<UploadedListener>();
+const alreadyCompleteListeners = new Set<Listener>();
 let restored = false;
 let keySeed = 0;
 /** The person whose uploads the queue holds, or null before anyone has used it. */
@@ -126,6 +133,7 @@ function readAllStored(): StoredUpload[] {
         ((value as StoredUpload).libraryId === undefined || typeof (value as StoredUpload).libraryId === 'string') &&
         typeof (value as StoredUpload).userId === 'string' &&
         typeof (value as StoredUpload).fileKey === 'string' &&
+        ((value as StoredUpload).sharedKey === undefined || typeof (value as StoredUpload).sharedKey === 'string') &&
         typeof (value as StoredUpload).uploadId === 'string' &&
         typeof (value as StoredUpload).name === 'string' &&
         typeof (value as StoredUpload).size === 'number' &&
@@ -151,18 +159,24 @@ function writeStored(list: StoredUpload[]) {
   }
 }
 
-function remember(entry: UploadEntry, uploadId: string) {
+function sameSource(a: Pick<StoredUpload, 'fileKey' | 'sharedKey'>, b: Pick<StoredUpload, 'fileKey' | 'sharedKey'>) {
+  return a.fileKey === b.fileKey && a.sharedKey === b.sharedKey;
+}
+
+function remember(entry: UploadEntry, uploadId: string, previous = entry) {
   if (owner === null) return;
   const userId = owner;
-  const list = readAllStored().filter(stored => !(stored.userId === userId && stored.fileKey === entry.fileKey));
-  list.push({userId, libraryId: entry.libraryId, fileKey: entry.fileKey, uploadId, name: entry.name, size: entry.size, savedAt: Date.now()});
+  const list = readAllStored().filter(stored => !(stored.userId === userId && sameSource(stored, previous)));
+  const {libraryId, fileKey, sharedKey, name, size} = entry;
+  list.push({userId, libraryId, fileKey, sharedKey, uploadId, name, size, savedAt: Date.now()});
   writeStored(list);
 }
 
-function forget(fileKey: string) {
+function forget(entry: UploadEntry) {
   if (owner === null) return;
   const userId = owner;
-  writeStored(readAllStored().filter(stored => !(stored.userId === userId && stored.fileKey === fileKey)));
+  writeStored(readAllStored().filter(stored => !(stored.userId === userId && sameSource(stored, entry))));
+  if (entry.sharedKey) void releaseSharedCopy({key: entry.sharedKey});
 }
 
 /**
@@ -175,9 +189,9 @@ function resetQueue() {
   entries = [];
   runners.clear();
   files.clear();
-  sharedRecords.clear();
+  missingCopies.clear();
   samples.clear();
-  pendingOps.clear();
+  pendingPauses.clear();
   activeRuns.clear();
   resumeAfterRun.clear();
   restored = false;
@@ -192,6 +206,7 @@ function resetQueue() {
 export function setUploadUser(userId: string | null): void {
   if (owner !== null && owner !== userId) resetQueue();
   owner = userId;
+  setShareUser(userId);
 }
 
 /**
@@ -208,7 +223,8 @@ export async function clearUploadsForSignOut(): Promise<void> {
   resetQueue();
   if (userId !== null) writeStored(readAllStored().filter(stored => stored.userId !== userId));
   owner = null;
-  await Promise.allSettled([...[...partial].map(id => uploads.cancel(id)), discardAllShares()]);
+  setShareUser(null);
+  await Promise.allSettled([...[...partial].map(id => uploads.cancel(id)), discardSharesForSignOut(userId)]);
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +248,7 @@ function update(key: string, patch: Partial<UploadEntry>) {
 
 function removeEntry(key: string) {
   samples.delete(key);
-  sharedRecords.delete(key);
+  missingCopies.delete(key);
   entries = entries.filter(entry => entry.key !== key);
   runners.delete(key);
   files.delete(key);
@@ -304,11 +320,18 @@ function measureRate(key: string, loaded: number, sending: boolean): number {
 function onProgress(key: string, progress: UploadProgress) {
   const entry = find(key);
   if (!entry) return;
+  if (progress.phase === 'cancelled') {
+    // Another tab stopped this session. Drop its resume record and any shared copy.
+    forget(entry);
+    removeEntry(key);
+    return;
+  }
   const isPaused = entry.state === 'paused';
   // The first "uploading" event after starting carries what the server already
   // held; it only sets the baseline, so continuing an upload shows no spike.
   const sending = !isPaused && progress.phase === 'uploading' && entry.state === 'uploading';
   const patch: Partial<UploadEntry> = {
+    verifying: undefined,
     loaded: progress.loaded,
     bytesPerSecond: measureRate(key, progress.loaded, sending),
   };
@@ -324,13 +347,9 @@ function onProgress(key: string, progress: UploadProgress) {
 }
 
 /**
- * Pause and cancel requested while the upload is still being created are
- * applied once the first chunk is on its way. `ResumableUpload` only notices
- * an abort while a request is in flight, so aborting earlier would let the
- * chunks go out anyway. The microtask runs right after the chunk request is
- * opened, which is synchronous with the "uploading" progress event.
+ * A pause during creation waits for the server id so the upload can resume.
  */
-const pendingOps = new Map<ResumableUpload, 'pause' | 'cancel'>();
+const pendingPauses = new Set<ResumableUpload>();
 
 /**
  * Entries whose `run()` has not settled yet. A runner is never started twice
@@ -340,14 +359,14 @@ const pendingOps = new Map<ResumableUpload, 'pause' | 'cancel'>();
 const activeRuns = new Set<string>();
 const resumeAfterRun = new Set<string>();
 
-function applyPending(runner: ResumableUpload) {
-  const op = pendingOps.get(runner);
-  if (!op) return;
-  pendingOps.delete(runner);
-  queueMicrotask(() => {
-    if (op === 'pause') runner.pause();
-    else void runner.cancel();
-  });
+function finish(entry: UploadEntry, download: Download | null) {
+  forget(entry);
+  removeEntry(entry.key);
+  if (download) {
+    for (const listener of uploadedListeners) listener(download, entry);
+  } else {
+    for (const listener of alreadyCompleteListeners) listener();
+  }
 }
 
 async function run(key: string) {
@@ -360,16 +379,18 @@ async function run(key: string) {
     const download = await runner.start();
     if (started !== generation) return;
     const entry = find(key);
-    forget(entry?.fileKey ?? fileKeyOf(runner.file));
-    releaseShared(key);
-    if (entry) {
-      for (const listener of uploadedListeners) listener(download, entry);
-    }
-    removeEntry(key);
+    if (entry) finish(entry, download);
   } catch (error) {
     const entry = find(key);
     if (!entry) return;
-    if (error instanceof ApiError && error.code === 'aborted') {
+    if (error instanceof PendingPublication) {
+      holdForPublication(entry, error.message);
+    } else if (error instanceof DifferentUploadFile) {
+      // Keep the partial and its destination. A new picker result can still match it.
+      runners.delete(key);
+      files.delete(key);
+      update(key, {state: 'interrupted', hasFile: false, error: error.message, bytesPerSecond: 0});
+    } else if (error instanceof ApiError && error.code === 'aborted') {
       // Paused (the entry state is already set) or cancelled (already removed).
       // Resumed while this run was stopping: it starts again below.
       if (resumeAfterRun.has(key)) update(key, {state: 'waiting', bytesPerSecond: 0});
@@ -385,7 +406,7 @@ async function run(key: string) {
     if (started === generation) {
       activeRuns.delete(key);
       resumeAfterRun.delete(key);
-      pendingOps.delete(runner);
+      pendingPauses.delete(runner);
       pump();
     }
   }
@@ -402,12 +423,19 @@ function pump() {
   }
 }
 
-function makeRunner(key: string, file: File, resumeId: string | undefined, libraryId?: string): ResumableUpload {
+function makeRunner(key: string, file: File, userId: string, resumeId: string | undefined, libraryId?: string): ResumableUpload {
+  const started = generation;
   const runner: ResumableUpload = new ResumableUpload(file, {
+    expectedUserId: userId,
+    isCurrent: () => started === generation,
     resumeId,
+    reselected: !!resumeId && !sharedRecordOf(file),
     libraryId,
+    onVerify: (verified, received) => {
+      if (generation === started) update(key, {verifying: verified / received, loaded: received, bytesPerSecond: 0});
+    },
     onProgress: progress => {
-      if (progress.phase === 'uploading') applyPending(runner);
+      if (progress.phase === 'uploading' && pendingPauses.delete(runner)) runner.pause();
       onProgress(key, progress);
     },
     onCreated: uploadId => {
@@ -423,53 +451,66 @@ function makeRunner(key: string, file: File, resumeId: string | undefined, libra
   return runner;
 }
 
-/** Deletes the kept copy of a shared file once its upload is done or cancelled. */
-function releaseShared(key: string) {
-  const record = sharedRecords.get(key);
-  if (!record) return;
-  sharedRecords.delete(key);
-  void releaseSharedCopy(record);
-}
-
 /**
  * An interrupted upload of a file shared from Android continues from the copy
  * kept on this device. Resolves false when there is no such copy.
  */
 async function continueFromSharedCopy(entry: UploadEntry, userId: string): Promise<boolean> {
+  if (!entry.sharedKey) return false;
   const started = generation;
-  const file = await findSharedCopy(entry.fileKey);
-  if (!file) return false;
+  const file = await findSharedCopy(entry.sharedKey, userId, entry.fileKey);
   // Unless it was discarded or chosen again meanwhile, or someone else signed in.
-  // A server that no longer has the partial upload gets a new one (ResumableUpload
-  // starts over).
-  const current = find(entry.key);
-  if (started === generation && current && !current.hasFile) addFiles([file], userId);
+  if (started !== generation || find(entry.key) !== entry) return true;
+  if (!file) {
+    missingCopies.add(entry.key);
+    return false;
+  }
+  addFiles([file], userId);
   return true;
 }
 
-/** Asks the server whether an interrupted upload can still continue, and drops it when not. */
-function checkWithServer(entry: UploadEntry) {
-  if (!entry.uploadId) return;
-  const started = generation;
-  uploads
-    .status(entry.uploadId)
-    .then(status => {
-      if (started !== generation || find(entry.key)?.hasFile) return;
-      if (status.state !== 'receiving' || status.size !== entry.size) {
-        forget(entry.fileKey);
-        removeEntry(entry.key);
-        return;
-      }
-      update(entry.key, {loaded: status.received});
-    })
-    .catch((error: unknown) => {
-      // Gone on the server: nothing left to continue.
-      if (started !== generation || find(entry.key)?.hasFile) return;
-      if (error instanceof ApiError && (error.status === 404 || error.status === 410)) {
-        forget(entry.fileKey);
-        removeEntry(entry.key);
-      }
-    });
+// Keep the receipt and any shared copy until the server confirms publication.
+// No file handle, cancellation or further bytes are needed while it retries.
+function holdForPublication(entry: UploadEntry, message?: string) {
+  runners.delete(entry.key);
+  files.delete(entry.key);
+  update(entry.key, {
+    state: 'publishing', loaded: entry.size, bytesPerSecond: 0, verifying: undefined,
+    hasFile: false, error: message || PUBLICATION_NOTE, checking: false,
+  });
+}
+
+export async function refreshPublication(key: string) {
+  const entry = find(key);
+  if (entry?.state !== 'publishing' || entry.checking || !entry.uploadId) return;
+  update(key, {checking: true});
+  const pending = find(key);
+  try {
+    const status = await uploadStatus(entry.uploadId, entry.size);
+    if (find(key) !== pending) return;
+    if (status?.state === 'complete') return finish(entry, null);
+    if (status?.state === 'publishing') return holdForPublication(entry, status.error);
+  } catch {
+    // Preserve the original receipt while offline.
+  }
+  if (find(key) === pending) update(key, {checking: false, error: 'Couldn’t confirm the save. Check again before uploading another copy.'});
+}
+
+/** Ignore a restore result if the user changed, discarded the row or chose a file meanwhile. */
+async function checkWithServer(entry: UploadEntry) {
+  if (!entry.uploadId || find(entry.key) !== entry) return;
+  const status = await uploadStatus(entry.uploadId, entry.size);
+  if (find(entry.key) !== entry) return;
+  if (!status || status.state === 'cancelled') {
+    forget(entry);
+    removeEntry(entry.key);
+  } else if (status.state === 'publishing') {
+    holdForPublication(entry, status.error);
+  } else if (status.state === 'complete') {
+    finish(entry, null);
+  } else {
+    update(entry.key, {loaded: status.received});
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -482,19 +523,16 @@ function checkWithServer(entry: UploadEntry) {
  * continue by themselves; other people's uploads never do.
  */
 export function restoreInterrupted(userId: string): void {
-  if (typeof window === 'undefined') return;
-  setUploadUser(userId);
-  if (restored) return;
+  if (typeof window === 'undefined' || owner !== userId || restored) return;
   restored = true;
-  void deleteOldShares();
   const stored = readStored(userId);
   if (stored.length === 0) return;
-  const known = new Set(entries.map(entry => entry.fileKey));
   const fresh: UploadEntry[] = stored
-    .filter(record => !known.has(record.fileKey))
+    .filter(record => !entries.some(entry => sameSource(entry, record)))
     .map(record => ({
       key: nextKey(),
       fileKey: record.fileKey,
+      sharedKey: record.sharedKey,
       name: record.name,
       size: record.size,
       state: 'interrupted' as const,
@@ -512,7 +550,8 @@ export function restoreInterrupted(userId: string): void {
   emit();
   for (const entry of fresh) {
     void continueFromSharedCopy(entry, userId).then(continued => {
-      if (!continued) checkWithServer(entry);
+      // Keep the original session for retry if the status check failed.
+      if (!continued) void checkWithServer(entry).catch(() => undefined);
     });
   }
 }
@@ -522,26 +561,34 @@ export function restoreInterrupted(userId: string): void {
  * of theirs continue it.
  */
 export function addFiles(list: File[], userId: string, libraryId?: string): AddResult {
-  setUploadUser(userId);
   const result: AddResult = {started: 0, resumed: 0, duplicates: 0};
+  // A delayed picker or shared-file callback cannot re-open a signed-out queue.
+  if (owner !== userId) return result;
   const stored = readStored(userId);
   for (const file of list) {
     const fileKey = fileKeyOf(file);
-    const existing = entries.find(entry => entry.fileKey === fileKey);
     const sharedRecord = sharedRecordOf(file);
-    if (existing && existing.hasFile) {
-      // The same file shared again: its kept copy goes once the upload already running is done.
-      if (sharedRecord && !sharedRecords.has(existing.key)) sharedRecords.set(existing.key, sharedRecord);
+    if (sharedRecord && sharedRecord.userId !== userId) continue;
+    const source = {fileKey, sharedKey: sharedRecord?.key};
+    let existing = entries.find(entry => sameSource(entry, source));
+    // A manual pick can replace a lost copy only when the interrupted row is unambiguous.
+    const remembered = stored.find(record => sameSource(record, source));
+    if (!existing && !remembered && !sharedRecord) {
+      const matches = entries.filter(entry => entry.fileKey === fileKey && !entry.hasFile);
+      const [match] = matches;
+      if (matches.length === 1 && match && missingCopies.has(match.key)) existing = match;
+    }
+    if (existing && (existing.hasFile || existing.state === 'publishing')) {
       result.duplicates += 1;
       continue;
     }
-    const remembered = stored.find(record => record.fileKey === fileKey);
     const resumeId = existing?.uploadId ?? remembered?.uploadId;
     const key = existing?.key ?? nextKey();
     const entry: UploadEntry = {
       key,
       libraryId: existing ? existing.libraryId : remembered ? remembered.libraryId : libraryId,
       fileKey,
+      sharedKey: source.sharedKey,
       name: file.name,
       size: file.size,
       state: 'waiting',
@@ -554,9 +601,11 @@ export function addFiles(list: File[], userId: string, libraryId?: string): AddR
       hasFile: true,
       addedAt: existing?.addedAt ?? Date.now(),
     };
-    makeRunner(key, file, resumeId, entry.libraryId);
-    if (sharedRecord) sharedRecords.set(key, sharedRecord);
+    makeRunner(key, file, userId, resumeId, entry.libraryId);
     if (existing) {
+      missingCopies.delete(key);
+      // Once manually replaced, never append bytes from a cache entry that reappears later.
+      if (existing.sharedKey && !sharedRecord && resumeId) remember(entry, resumeId, existing);
       entries = entries.map(current => (current.key === key ? entry : current));
     } else {
       entries = [...entries, entry];
@@ -578,7 +627,7 @@ export function pauseUpload(key: string): void {
   resumeAfterRun.delete(key);
   update(key, {state: 'paused', bytesPerSecond: 0});
   if (!runner || wasState === 'waiting' || wasState === 'paused') return;
-  if (wasState === 'starting') pendingOps.set(runner, 'pause');
+  if (wasState === 'starting' && !runner.id) pendingPauses.add(runner);
   else runner.pause();
 }
 
@@ -588,9 +637,8 @@ export function resumeUpload(key: string): void {
   const runner = runners.get(key);
   if (!entry || !runner) return;
   if (activeRuns.has(key)) {
-    if (pendingOps.get(runner) === 'pause') {
+    if (pendingPauses.delete(runner)) {
       // Paused while the upload was still being created: simply carry on.
-      pendingOps.delete(runner);
       update(key, {state: 'starting', error: null});
     } else {
       // The earlier run is still stopping; start again once it has.
@@ -603,27 +651,39 @@ export function resumeUpload(key: string): void {
   pump();
 }
 
-/** Stops and deletes the partial file on the server. */
-export async function cancelUpload(key: string): Promise<void> {
+/** Stop locally even if the server cannot confirm cancellation. */
+export async function cancelUpload(key: string): Promise<CancelResult | undefined> {
   const entry = find(key);
-  if (!entry) return;
+  if (!entry || entry.state === 'publishing') return 'unconfirmed';
+  const started = generation;
+  const isCurrent = () => started === generation;
   const runner = runners.get(key);
-  forget(entry.fileKey);
-  releaseShared(key);
   removeEntry(key);
-  if (runner && entry.state === 'starting') {
-    // Still being created: cancel once it exists, so the server copy is deleted too.
-    pendingOps.set(runner, 'cancel');
-  } else if (runner) {
-    await runner.cancel();
-  } else if (entry.uploadId) {
-    try {
-      await uploads.cancel(entry.uploadId);
-    } catch {
-      // Already gone; nothing else to clean up.
-    }
-  }
   pump();
+  let result: CancelResult = 'stopped';
+  if (runner) result = await runner.cancel();
+  else if (entry.uploadId) result = await cancelSession(entry.uploadId, entry.size, isCurrent);
+  if (!isCurrent()) return;
+  // A server may have started publication before the cancellation arrived.
+  // Keep its receipt, but never revive an aborted file sender or a stale account.
+  if (result === 'publishing') {
+    if (!entries.some(current => sameSource(current, entry))) {
+      entries = [...entries, entry];
+      holdForPublication(entry);
+    }
+    return result;
+  }
+  if (!entries.some(current => sameSource(current, entry))) forget(entry);
+  if (result === 'complete') {
+    for (const listener of alreadyCompleteListeners) listener();
+  }
+  return result;
+}
+
+/** Completion discovered during recovery or cancellation, without a Download to insert. */
+export function onAlreadyComplete(listener: Listener): () => void {
+  alreadyCompleteListeners.add(listener);
+  return () => alreadyCompleteListeners.delete(listener);
 }
 
 /** Called with the server's Download each time a file finishes uploading. */

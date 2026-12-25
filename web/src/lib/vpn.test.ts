@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {VpnStatus} from '../api/types';
-import {describeVpn, showsVpnLine, torrentsAffected} from './vpn';
+import {describeVpn, showsProtectedStatus, showsVpnLine, torrentsAffected} from './vpn';
 
 const connecting = {state: 'connecting', protected: null, torrents_off: false} as unknown as VpnStatus;
 
@@ -13,6 +13,17 @@ describe('describeVpn', () => {
       detail: 'Web links and uploads still work.',
     });
   });
+});
+
+it('only shows explicit, current VPN protection in the small header', () => {
+  const ready = {...connecting, state: 'connected', protected: true} as VpnStatus;
+  expect(showsProtectedStatus(ready, false, false)).toBe(true);
+  expect(showsProtectedStatus(ready, true, false)).toBe(false);
+  expect(showsProtectedStatus(ready, false, true)).toBe(false);
+  expect(showsProtectedStatus({...ready, protected: null}, false, false)).toBe(false);
+  expect(showsProtectedStatus({...ready, torrents_off: true}, false, false)).toBe(false);
+  expect(showsProtectedStatus(connecting, false, false)).toBe(false);
+  expect(showsProtectedStatus(null, false, false)).toBe(false);
 });
 
 describe('showsVpnLine', () => {

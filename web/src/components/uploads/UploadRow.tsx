@@ -8,18 +8,22 @@
 import {Button} from '@astryxdesign/core/Button';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
-import {Pause, Play, RotateCcw, Upload} from 'lucide-react';
+import {useEffect} from 'react';
+import {Pause, Play, RefreshCw, RotateCcw, Upload} from 'lucide-react';
 import {formatBytesOf, formatEta, formatPercent, formatSpeed} from '../../lib/format';
 import {TransferRow, type TransferTone} from '../downloads/TransferRow';
-import {pauseUpload, resumeUpload, type UploadEntry} from './uploadQueue';
+import {pauseUpload, refreshPublication, resumeUpload, type UploadEntry} from './uploadQueue';
 
 function stateWords(entry: UploadEntry): string {
   switch (entry.state) {
     case 'waiting':
       return 'Waiting for the uploads ahead of it';
     case 'starting':
-      return 'Starting';
+      return entry.verifying === undefined ? 'Starting' : `Checking file, ${formatPercent(entry.verifying)}`;
+    case 'publishing':
+      return 'Finishing upload';
     case 'uploading':
+      if (entry.verifying !== undefined) return `Checking file, ${formatPercent(entry.verifying)}`;
       return entry.resumedFrom && entry.resumedFrom > 0 && entry.size > 0
         ? `Uploading, continued from ${formatPercent(entry.resumedFrom / entry.size)}`
         : 'Uploading';
@@ -30,7 +34,7 @@ function stateWords(entry: UploadEntry): string {
     case 'failed':
       return 'Stopped';
     case 'interrupted':
-      return 'Interrupted. Choose the same file again to continue';
+      return entry.error ? 'File mismatch' : 'Interrupted. Choose the same file again to continue';
     default:
       return 'Uploading';
   }
@@ -49,12 +53,31 @@ export interface UploadRowProps {
 }
 
 export function UploadRow({entry, onChooseAgain, onCancel}: UploadRowProps) {
+  const publishing = entry.state === 'publishing';
+  useEffect(() => {
+    if (!publishing) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refreshPublication(entry.key);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [entry.key, publishing]);
   const sending = entry.state === 'uploading' || entry.state === 'starting';
   const progress = entry.size > 0 ? Math.min(1, entry.loaded / entry.size) : entry.state === 'finishing' ? 1 : 0;
   const etaSeconds = sending && entry.bytesPerSecond > 0 ? (entry.size - entry.loaded) / entry.bytesPerSecond : null;
 
   let control = null;
-  if (entry.state === 'interrupted') {
+  if (publishing) {
+    control = (
+      <IconButton
+        label={`Check status of ${entry.name}`}
+        tooltip="Check status"
+        icon={<RefreshCw size={16} strokeWidth={1.75} />}
+        variant="ghost"
+        isLoading={entry.checking}
+        onClick={() => void refreshPublication(entry.key)}
+      />
+    );
+  } else if (entry.state === 'interrupted') {
     control = <Button label="Choose file" variant="secondary" onClick={onChooseAgain} />;
   } else if (entry.state === 'failed') {
     control = (
@@ -100,11 +123,11 @@ export function UploadRow({entry, onChooseAgain, onCancel}: UploadRowProps) {
         sending && entry.bytesPerSecond > 0 ? formatSpeed(entry.bytesPerSecond) : null,
         etaSeconds !== null ? formatEta(etaSeconds) : null,
       ]}
-      note={entry.state === 'failed' ? entry.error : null}
+      note={publishing || entry.state === 'failed' || entry.state === 'interrupted' ? entry.error : null}
       actions={
         <>
           {control}
-          <MoreMenu
+          {!publishing && <MoreMenu
             label={`More for ${entry.name}`}
             alignment="end"
             isDisabled={entry.state === 'finishing'}
@@ -115,7 +138,7 @@ export function UploadRow({entry, onChooseAgain, onCancel}: UploadRowProps) {
                 onClick: () => onCancel(entry),
               },
             ]}
-          />
+          />}
         </>
       }
     />

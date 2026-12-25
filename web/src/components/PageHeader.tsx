@@ -23,7 +23,7 @@ const styles = stylex.create({
     minHeight: 48,
     display: 'flex',
     alignItems: 'center',
-    fontSize: {default: 'clamp(2rem, 2.5vw, 2.125rem)', '@media (max-width: 799px)': '1.875rem'},
+    fontSize: {default: 'clamp(2rem, 2.5vw, 2.125rem)', '@media (max-width: 799px)': 'clamp(1.375rem, 1.125rem + 3.75vw, 1.875rem)'},
     overflowWrap: 'anywhere',
   },
   copy: {
@@ -33,7 +33,20 @@ const styles = stylex.create({
     minWidth: 0,
     flex: '1 1 320px',
   },
-  compactCopy: {flexBasis: 0, overflowWrap: 'anywhere'},
+  inlineHeader: {
+    marginBottom: {default: 24, '@media (max-width: 799px)': 16, '@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px)': 8},
+  },
+  compactCopy: {
+    flexBasis: 0,
+    overflowWrap: 'anywhere',
+    flexDirection: {default: 'column', '@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px)': 'row'},
+    flexWrap: 'wrap',
+    alignItems: {default: 'stretch', '@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px)': 'center'},
+    columnGap: 12,
+  },
+  statusCopy: {flexBasis: 'max-content'},
+  statusHeader: {columnGap: 8, rowGap: 0, alignItems: 'center'},
+  status: {display: 'flex', minWidth: 0},
   // "pretty" keeps a lone word off the last line without narrowing the block
   // (balance would, and would break paths like /family-photos early).
   subtitle: {
@@ -55,6 +68,8 @@ const styles = stylex.create({
 export interface PageHeaderProps {
   title: string;
   subtitle?: ReactNode;
+  /** A short, passive status. Wrap it before breaking the title. */
+  status?: ReactNode;
   /** Trailing actions. Keep to one primary action per view. */
   actions?: ReactNode;
   /** Keep a small pair of icon actions alongside the heading on compact screens. */
@@ -73,14 +88,14 @@ export function useDocumentTitle(title: string | null | undefined) {
   }, [title]);
 }
 
-export function PageHeader({title, subtitle, actions, documentTitle, children, isActionBelow = false, keepActionsInline = false}: PageHeaderProps) {
+export function PageHeader({title, subtitle, actions, status, documentTitle, children, isActionBelow = false, keepActionsInline = false}: PageHeaderProps) {
   useDocumentTitle(documentTitle ?? title);
   const actionBlock = actions ? (
     <div {...stylex.props(styles.actions, isActionBelow && styles.actionsBelow)}>{actions}</div>
   ) : null;
   return (
-    <div {...stylex.props(styles.header)}>
-      <div {...stylex.props(styles.copy, keepActionsInline && styles.compactCopy)}>
+    <div {...stylex.props(styles.header, keepActionsInline && styles.inlineHeader, status != null && styles.statusHeader)}>
+      <div {...stylex.props(styles.copy, status != null && styles.statusCopy, keepActionsInline && styles.compactCopy)}>
         <Heading level={1} textWrap="pretty" xstyle={styles.title}>
           {title}
         </Heading>
@@ -92,6 +107,7 @@ export function PageHeader({title, subtitle, actions, documentTitle, children, i
         {children}
         {isActionBelow ? actionBlock : null}
       </div>
+      {status ? <div {...stylex.props(styles.status)}>{status}</div> : null}
       {isActionBelow ? null : actionBlock}
     </div>
   );

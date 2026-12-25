@@ -73,7 +73,11 @@ test.afterAll(async () => {
 test('the owner makes a library with its own name, icon and type, and it joins the sidebar', async ({page}) => {
   await page.goto('/settings/libraries');
   const list = page.getByRole('region', {name: 'Libraries'});
-  for (const name of ['Movies', 'Shows', 'Home Videos', 'Photos']) {
+  // Earlier specs can leave additional libraries after the four defaults.
+  const defaults = ['Movies', 'Shows', 'Home Videos', 'Photos'];
+  const existing = (await libraries(page)).map(library => library.name);
+  expect(existing.slice(0, defaults.length)).toEqual(defaults);
+  for (const name of existing) {
     await expect(list.getByRole('listitem').filter({hasText: name}).first()).toBeVisible();
   }
   await expect(list.getByRole('listitem').filter({hasText: 'Shows'}).getByText('Takes TV episodes')).toBeVisible();
@@ -127,17 +131,20 @@ test('the owner makes a library with its own name, icon and type, and it joins t
   expect(fs.statSync(stashPath('Kids')).isDirectory()).toBe(true);
   expect(exists('Shows/The Lantern Keepers/Season 02/The Lantern Keepers - S02E01.mp4')).toBe(true);
 
-  // In the sidebar with its icon, after the four it joined.
+  // In the sidebar with its icon, after every existing library.
   const nav = page.getByRole('navigation', {name: 'Main navigation'});
   await expect(nav.getByRole('link', {name: 'Kids', exact: true}).locator('svg.lucide-baby')).toBeVisible();
-  const names = async () => (await nav.getByRole('link').filter({hasNotText: 'Popcorn'}).allInnerTexts()).map(text => text.trim().split('\n')[0]);
-  expect((await names()).slice(0, 7)).toEqual(['Home', 'Movies', 'Shows', 'Home Videos', 'Photos', 'Kids', 'Other files']);
+  const links = nav.getByRole('group', {name: 'Library', exact: true}).getByRole('link');
+  await expect(links).toHaveText(['Home', 'Search', ...existing, 'Kids', 'Other files']);
 
   // Moving it up applies at once, in the sidebar too, and keeps focus on its menu.
   await page.getByRole('button', {name: 'More for Kids'}).click();
   await page.getByRole('menuitem', {name: 'Move up'}).click();
-  await expect.poll(async () => (await names()).slice(4, 6)).toEqual(['Kids', 'Photos']);
+  const reordered = [...existing];
+  reordered.splice(reordered.length - 1, 0, 'Kids');
+  await expect(links).toHaveText(['Home', 'Search', ...reordered, 'Other files']);
   await expect(page.getByRole('button', {name: 'More for Kids'})).toBeFocused();
+  await expect.poll(async () => (await libraries(page)).map(library => library.name)).toEqual(reordered);
 
   const kids = await libraryNamed(page, 'Kids');
   expect(kids).toMatchObject({icon: 'baby', claims: ['episode'], visibility: 'selected', member_ids: []});
@@ -158,10 +165,15 @@ test('a kind the library takes is sorted into it, and its page shows it', async 
   await expectFile('Kids/Moss Harbour/Season 01/Moss Harbour - S01E02.mp4', 60_000);
   expect(exists('Inbox/Moss.Harbour.S01E02.720p.WEB.mp4')).toBe(false);
 
-  // The open page follows by itself: the show, pictured, in a series grid.
-  const grid = page.getByRole('list', {name: 'Kids'});
-  await expect(grid.getByRole('link', {name: /^Moss Harbour/})).toBeVisible({timeout: 20_000});
+  // The open feed updates by itself. All videos groups the episode under its show.
+  const recent = page.getByRole('list', {name: 'Recently added', exact: true});
+  await expect(recent.getByRole('link', {name: /^Moss Harbour/})).toBeVisible({timeout: 20_000});
   await expect(page.getByText('1 show, 1 episode', {exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'Library options', exact: true}).click();
+  await page.getByRole('menuitem', {name: 'All videos', exact: true}).click();
+  await expect(page).toHaveURL(`${libraryPath(kids.id)}?view=all`);
+  const grid = page.getByRole('list', {name: 'Kids', exact: true});
+  await expect(grid.getByRole('link', {name: /^Moss Harbour/})).toBeVisible();
   await grid.getByRole('link', {name: /^Moss Harbour/}).click();
   await expect(page).toHaveURL(new RegExp(`${showPath(kids.id, 'Moss Harbour')}$`));
   await expect(page.getByRole('main').getByRole('link', {name: 'Kids', exact: true})).toBeVisible();
@@ -169,11 +181,11 @@ test('a kind the library takes is sorted into it, and its page shows it', async 
   const shows = await libraryNamed(page, 'Shows');
   expect(shows.item_count).toBe(4);
 
-  // Home: the shelf is a second-level heading in the outline, drawn in Section type (16px).
+  // Home: the shelf is a second-level heading drawn in Section type (1.25rem).
   await page.goto('/');
   const shelfHeading = page.getByRole('heading', {level: 2, name: 'Kids', exact: true});
   await expect(shelfHeading).toBeVisible();
-  expect(await shelfHeading.evaluate(element => getComputedStyle(element).fontSize)).toBe('16px');
+  await expect(shelfHeading).toHaveCSS('font-size', '20px');
 
   // Its editor says what it now holds as a fact anyone can read, not as greyed choices.
   await page.goto(`/settings/libraries/${encodeURIComponent(kids.id)}`);
@@ -326,9 +338,12 @@ test('deleting a library takes it out of the app and keeps every file where it i
   await page.goto('/settings/libraries');
   await page.getByRole('button', {name: 'More for Holidays'}).click();
   await page.getByRole('menuitem', {name: 'Delete…'}).click();
-  const confirm = page.getByRole('alertdialog', {name: 'Delete Holidays?'});
-  await expect(confirm.getByText('Its files stay in Holidays/ and only owners will see them.', {exact: false})).toBeVisible();
-  await confirm.getByRole('button', {name: 'Delete library'}).click();
+  const confirm = page.getByRole('dialog', {name: 'Delete Holidays?', exact: true});
+  await expect(confirm.getByText('Its folder and files stay unless you choose to remove them below.')).toBeVisible();
+  const removeFolder = confirm.getByRole('checkbox', {name: 'Also remove the folder and all its files', exact: true});
+  await expect(removeFolder).not.toBeChecked();
+  await expect(removeFolder).toHaveAccessibleDescription('Moves Holidays/ to Trash, including files the library does not show. Owners can restore it from Settings.');
+  await confirm.getByRole('button', {name: 'Delete library', exact: true}).click();
   await expect(confirm).toBeHidden();
 
   const list = page.getByRole('region', {name: 'Libraries'});
@@ -336,6 +351,7 @@ test('deleting a library takes it out of the app and keeps every file where it i
   await expect(page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Holidays'})).toHaveCount(0);
   // Its folder is now a folder that is not a library, offered as one again.
   const folders = page.getByRole('region', {name: 'Folders not in a library'});
+  await expect(folders.getByText('Only owners see what is in them. Make one a library to share it.')).toBeVisible();
   await expect(folders.getByText('Holidays/')).toBeVisible();
   await expect(folders.getByRole('link', {name: 'Make a library from Holidays'})).toBeVisible();
 

@@ -18,7 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import com.thekozugroup.popcornstash.ui.components.PopcornMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +50,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +60,9 @@ import com.thekozugroup.popcornstash.data.api.Download
 import com.thekozugroup.popcornstash.data.api.DownloadKind
 import com.thekozugroup.popcornstash.data.api.DownloadState
 import com.thekozugroup.popcornstash.share.UploadBatchProgress
+import com.thekozugroup.popcornstash.ui.components.BusyIndicator
+import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
+import com.thekozugroup.popcornstash.ui.components.SecondaryButton
 import com.thekozugroup.popcornstash.ui.icons.LibraryIcons
 import com.thekozugroup.popcornstash.ui.icons.LucideGlyph
 import com.thekozugroup.popcornstash.ui.icons.LucideGlyphs
@@ -63,19 +70,19 @@ import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
-/** A section's heading: its title, the count beside it, and at most one quiet action. */
+/** Keep the count attached to the title. Wrap the action below at large type. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsSectionHeader(title: String, count: Int?, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(
+    FlowRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .padding(start = Popcorn.spacing.gutter, end = Popcorn.spacing.xs, top = Popcorn.spacing.l),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        // With large text the heading wraps at its words; the count and the action ("Accept all")
-        // keep their own width and are never broken inside a word.
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(end = Popcorn.spacing.s), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
                 style = Popcorn.type.title,
@@ -110,7 +117,8 @@ fun ThinProgress(fraction: Double?, moving: Boolean, label: String, modifier: Mo
             .background(colors.progressTrack, Popcorn.shapes.tag)
             .semantics {
                 contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+                progressBarRangeInfo = if (fraction == null) ProgressBarRangeInfo.Indeterminate
+                    else ProgressBarRangeInfo(value, 0f..1f)
             },
     ) {
         if (value > 0f) {
@@ -147,14 +155,18 @@ fun RowIconButton(glyph: LucideGlyph, label: String, description: String, onClic
         state = rememberTooltipState(),
     ) {
         IconButton(
-            onClick = { if (!busy) onClick() },
-            enabled = enabled,
-            modifier = Modifier.size(Popcorn.spacing.minTouch).semantics { contentDescription = description },
+            onClick = onClick,
+            enabled = enabled && !busy,
+            modifier = Modifier.size(Popcorn.spacing.minTouch).semantics {
+                contentDescription = description
+                if (busy) stateDescription = "Working"
+            },
         ) {
             if (busy) {
-                CircularProgressIndicator(color = Popcorn.colors.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                BusyIndicator(color = Popcorn.colors.textMuted, modifier = Modifier.size(18.dp))
             } else {
-                LucideIcon(glyph, contentDescription = null, tint = Popcorn.colors.text, size = 18.dp)
+                LucideIcon(glyph, contentDescription = null,
+                    tint = if (enabled) Popcorn.colors.text else Popcorn.colors.textMuted, size = 18.dp)
             }
         }
     }
@@ -212,7 +224,7 @@ fun VpnLineRow(line: VpnLine, onOpenSettings: (() -> Unit)?, modifier: Modifier 
             .fillMaxWidth()
             .then(
                 if (opens) {
-                    Modifier.clickable(onClickLabel = "Open VPN settings on the web", role = Role.Button) { onOpenSettings?.invoke() }
+                    Modifier.clickable(onClickLabel = "Open VPN settings on the web", role = Role.Button, onClick = onOpenSettings)
                 } else {
                     Modifier
                 },
@@ -255,11 +267,13 @@ private fun TransferRowLayout(
     modifier: Modifier,
     supporting: @Composable () -> Unit,
     nameLines: Int = 1,
+    showProgress: Boolean = true,
     metrics: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val space = Popcorn.spacing
     val largeText = LocalDensity.current.fontScale > 1.3f
+    val maxNameLines = if (largeText) 3 else nameLines
     Column(
         modifier.fillMaxWidth().padding(start = space.gutter, end = space.xxs, top = space.m, bottom = space.m),
         verticalArrangement = Arrangement.spacedBy(space.xs),
@@ -274,24 +288,36 @@ private fun TransferRowLayout(
             Spacer(Modifier.width(space.s))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    if (nameLines > 1) breakableName(name) else name,
+                    remember(name, maxNameLines) { if (maxNameLines > 1) breakableName(name) else name },
+                    // Keep display-only break opportunities out of the accessible filename.
+                    modifier = Modifier.semantics { text = AnnotatedString(name) },
                     style = Popcorn.type.action,
                     color = Popcorn.colors.text,
-                    maxLines = nameLines,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = maxNameLines,
+                    overflow = if (maxNameLines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis,
                 )
                 if (!largeText) supporting()
             }
-            Spacer(Modifier.width(space.xxs))
-            actions()
+            if (!largeText) {
+                Spacer(Modifier.width(space.xxs))
+                actions()
+            } else {
+                Spacer(Modifier.width(space.gutter - space.xxs))
+            }
+        }
+        if (largeText) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { supporting() }
+                Spacer(Modifier.width(space.xs))
+                actions()
+            }
         }
         Column(
             Modifier.fillMaxWidth().padding(end = space.gutter - space.xxs),
             verticalArrangement = Arrangement.spacedBy(space.xs),
         ) {
-            if (largeText) supporting()
             metrics?.invoke()
-            ThinProgress(fraction, moving, label = "$name progress")
+            if (showProgress) ThinProgress(fraction, moving, label = "$name progress")
         }
     }
 }
@@ -307,29 +333,43 @@ fun DownloadRow(
     onChooseFiles: () -> Unit = {},
 ) {
     val resumable = download.canResume()
+    val review = download.awaitingFileReview()
+    val publishing = download.isPublishingUpload()
     TransferRowLayout(
         name = download.name,
-        glyph = if (download.kind == DownloadKind.Torrent) LucideGlyphs.Magnet else PopcornIcons.Link,
+        nameLines = 2,
+        glyph = when {
+            publishing -> LucideGlyphs.ArrowUp
+            download.kind == DownloadKind.Torrent -> LucideGlyphs.Magnet
+            else -> PopcornIcons.Link
+        },
         fraction = download.knownProgress(),
         moving = download.state == DownloadState.Downloading || download.state == DownloadState.Seeding,
         modifier = modifier.testTag("download ${download.id}"),
         supporting = {
-            Text(download.activeStatus(), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+            Text(if (review) "Ready to choose files" else download.activeStatus(),
+                style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
         },
-        metrics = { NetworkChips(download) },
+        showProgress = !publishing,
+        metrics = {
+            if (publishing) Text(download.publicationGuidance(), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+            else NetworkChips(download)
+        },
     ) {
-        if (resumable || download.canPause()) {
+        if (publishing) return@TransferRowLayout
+        if (review || resumable || download.canPause()) {
+            val action = if (review) "Review files" else if (resumable) "Resume" else "Pause"
             RowIconButton(
-                glyph = if (resumable) PopcornIcons.Play else PopcornIcons.Pause,
-                label = if (download.error == "Ready to choose files.") "Review files" else if (resumable) "Resume" else "Pause",
-                description = "${if (resumable) "Resume" else "Pause"} ${download.name}",
-                onClick = onPauseOrResume,
+                glyph = if (review) PopcornIcons.ReadyToImport else if (resumable) PopcornIcons.Play else PopcornIcons.Pause,
+                label = action,
+                description = if (review) "$action for ${download.name}" else "$action ${download.name}",
+                onClick = if (review) onChooseFiles else onPauseOrResume,
                 busy = busy,
             )
         }
         val choices = buildList {
             if (download.canChooseTorrentFiles()) {
-                val label = if (download.error == "Ready to choose files.") "Choose files" else "Files and progress"
+                val label = if (review) "Choose files" else "Files and progress"
                 add(MenuChoice(label, onClick = onChooseFiles))
             }
             add(MenuChoice("Remove", destructive = true, onClick = onRemove))
@@ -373,7 +413,10 @@ private fun NetworkChip(text: String, icon: LucideGlyph?, tint: Color, descripti
             .clearAndSetSemantics { contentDescription = "$description: $text" },
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) LucideIcon(icon, contentDescription = null, size = 12.dp, tint = tint)
+        if (icon != null) {
+            val size = (12 * LocalDensity.current.fontScale).coerceIn(12f, 16f).dp
+            LucideIcon(icon, contentDescription = null, size = size, tint = tint)
+        }
         Text(text, style = Popcorn.type.metadata, color = tint,
             fontWeight = if (icon == null) FontWeight.SemiBold else FontWeight.Normal)
     }
@@ -381,8 +424,40 @@ private fun NetworkChip(text: String, icon: LucideGlyph?, tint: Color, descripti
 
 /** Files shared from this phone while they upload (the WorkManager job's progress). */
 @Composable
-fun UploadRow(upload: UploadBatchProgress, onStop: () -> Unit, modifier: Modifier = Modifier) {
-    val facts = if (upload.waiting) {
+fun UploadRow(upload: UploadBatchProgress, onStop: () -> Unit, modifier: Modifier = Modifier, stopping: Boolean = false) {
+    var confirming by remember(upload.id) { mutableStateOf(false) }
+    if (confirming && !stopping) {
+        // The runner completes files in order. Keep the split live while the dialog is open.
+        val done = upload.doneFiles.coerceIn(0, upload.totalFiles)
+        ConfirmDialog(
+            title = "Stop uploading?",
+            confirm = "Stop uploading",
+            confirmEnabled = done < upload.totalFiles,
+            onConfirm = { confirming = false; onStop() },
+            onDismiss = { confirming = false },
+            destructive = true,
+        ) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+                if (done < upload.totalFiles) {
+                    item { Text("Unfinished uploads lose their progress. Share them again to start over.", Modifier.semantics { heading() }) }
+                    items(upload.names.subList(done, upload.totalFiles)) { name ->
+                        Text(name, Modifier.semantics { stateDescription = "Unfinished" }, style = Popcorn.type.item, color = Popcorn.colors.text)
+                    }
+                }
+                if (done > 0) {
+                    item { Text("Completed files stay.", Modifier.semantics { heading() }) }
+                    items(upload.names.subList(0, done)) { name ->
+                        Text(name, Modifier.semantics { stateDescription = "Completed" }, style = Popcorn.type.item, color = Popcorn.colors.text)
+                    }
+                }
+            }
+        }
+    }
+    val facts = if (stopping) {
+        listOf("Stopping upload…")
+    } else if (upload.publishing) {
+        listOf("Waiting for the previous upload to finish.")
+    } else if (upload.waiting) {
         listOf("Waiting for a connection to upload.")
     } else {
         listOfNotNull(
@@ -395,12 +470,12 @@ fun UploadRow(upload: UploadBatchProgress, onStop: () -> Unit, modifier: Modifie
         name = upload.label,
         glyph = LucideGlyphs.ArrowUp,
         fraction = upload.fraction,
-        moving = !upload.waiting,
+        moving = !upload.waiting && !stopping,
         modifier = modifier.testTag("upload ${upload.id}"),
         supporting = { FactsStrip(facts) },
-        nameLines = 2,
     ) {
-        RowMoreMenu(upload.label, listOf(MenuChoice("Stop uploading", destructive = true, onClick = onStop)))
+        RowMoreMenu(upload.label, listOf(MenuChoice("Stop uploading", destructive = true) { confirming = true }),
+            enabled = !stopping)
     }
 }
 
@@ -431,26 +506,32 @@ fun FinishedRowView(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs)) {
             Text(
-                breakableName(download.name),
+                download.name,
                 style = Popcorn.type.action,
                 color = Popcorn.colors.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
             )
             FactsStrip(listOfNotNull(download.finishedWhen(nowSeconds), download.totalBytes?.takeIf { it > 0 }?.let { formatBytes(it) }))
             OutcomeLine(row.outcome, onOpenPlace, onShowWaiting)
+            if (download.canRetry()) {
+                SecondaryButton(
+                    "Try again",
+                    onClick = onRetry,
+                    busy = busy,
+                    modifier = Modifier.heightIn(min = Popcorn.spacing.minTouch).semantics {
+                        contentDescription = "Try again for ${download.name}"
+                    },
+                )
+            }
         }
         Spacer(Modifier.width(Popcorn.spacing.xxs))
-        val choices = buildList {
-            if (download.canRetry()) add(MenuChoice("Try again", onClick = onRetry))
-            if (canRemove(download)) add(MenuChoice("Remove", destructive = true, onClick = onRemove))
-        }
-        if (busy) {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Popcorn.colors.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-            }
-        } else if (choices.isNotEmpty()) {
-            RowMoreMenu(download.name, choices)
+        if (canRemove(download)) {
+            RowMoreMenu(
+                download.name,
+                listOf(MenuChoice("Remove", destructive = true, onClick = onRemove)),
+                enabled = !busy,
+            )
         }
     }
 }

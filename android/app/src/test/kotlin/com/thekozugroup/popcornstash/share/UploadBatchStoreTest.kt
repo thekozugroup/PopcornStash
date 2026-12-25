@@ -41,7 +41,7 @@ class UploadBatchStoreTest {
         val one = UploadBatchProgress("b", listOf("Holiday.mov"), 0, 50, 200, waiting = false)
         assertEquals("Holiday.mov", one.label)
         assertEquals(0.25, one.fraction!!, 0.0001)
-        assertEquals("Uploading Holiday.mov", UploadNotifications.uploadingTitle(one))
+        assertEquals("Uploading 1 file", UploadNotifications.uploadingTitle(one))
         assertEquals("25%", UploadNotifications.uploadingText(one))
         val three = UploadBatchProgress("b", listOf("a", "b", "c"), 1, 0, null, waiting = false)
         assertEquals("a and 2 more", three.label)
@@ -54,6 +54,10 @@ class UploadBatchStoreTest {
         assertEquals("3 files uploaded" to "They will be sorted on their own.", UploadNotifications.endWords(UploadOutcome.Done(3)))
         assertEquals("1 file uploaded" to "It will be sorted on its own.", UploadNotifications.endWords(UploadOutcome.Done(1)))
         assertEquals("Upload stopped" to "Share the file again to finish uploading.", UploadNotifications.endWords(UploadOutcome.SourceGone("a")))
+        assertEquals(
+            "Upload stopped" to "Open Downloads to check what arrived before sharing again.",
+            UploadNotifications.endWords(UploadOutcome.Failed("Could not read example.mov.")),
+        )
         assertNull(UploadNotifications.endWords(UploadOutcome.NotSignedIn))
         assertNull(UploadNotifications.endWords(UploadOutcome.Stopped))
     }

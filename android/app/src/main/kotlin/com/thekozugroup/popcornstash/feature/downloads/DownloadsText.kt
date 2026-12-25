@@ -23,14 +23,30 @@ fun Download.isActive(): Boolean = when (state) {
     else -> false
 }
 
+fun Download.isPublishingUpload(): Boolean = kind == DownloadKind.Upload && state == DownloadState.Queued
+
+internal fun Download.publicationGuidance(): String =
+    error?.trim()?.takeIf { it.isNotEmpty() } ?: "The server will retry. Check storage if this continues."
+
 fun Download.canPause(): Boolean =
-    state == DownloadState.Downloading || state == DownloadState.Queued || state == DownloadState.Seeding
+    state == DownloadState.Downloading || (state == DownloadState.Queued && !isPublishingUpload()) || state == DownloadState.Seeding
 
 fun Download.canResume(): Boolean = state == DownloadState.Paused
 
-/** A failed link or magnet can be sent again; a failed upload needs the file shared again. */
+// Match the server and older saved messages, never an unrelated number in a failure.
+private val missingFileErrors = setOf(
+    "The file is not on the server any more (404).",
+    "The file is not on the server any more (410).",
+    "The server answered 404: the file is not there.",
+    "The server answered 410: the file is not there.",
+)
+
+private fun Download.needsNewLink(): Boolean =
+    kind == DownloadKind.Http && error?.trim() in missingFileErrors
+
+/** Retrying reuses the original address. Missing files and uploads need a new source. */
 fun Download.canRetry(): Boolean =
-    state == DownloadState.Failed && kind != DownloadKind.Upload &&
+    state == DownloadState.Failed && kind != DownloadKind.Upload && !needsNewLink() &&
         (source.startsWith("http://", true) || source.startsWith("https://", true) || source.startsWith("magnet:", true)) &&
         !source.endsWith("#redacted")
 
@@ -50,7 +66,7 @@ private fun Download.checkingDownloadedFiles(): Boolean = kind == DownloadKind.T
 
 /** One changing status; the icon already communicates the kind of transfer. */
 fun Download.activeStatus(): String = when (state) {
-    DownloadState.Queued -> error?.takeIf { it.isNotBlank() } ?: "Waiting to start"
+    DownloadState.Queued -> if (isPublishingUpload()) "Finishing upload" else error?.takeIf { it.isNotBlank() } ?: "Waiting to start"
     DownloadState.Paused -> if (error == "Ready to choose files.") "Ready to choose files" else "Paused"
     DownloadState.Seeding -> "Sharing with peers"
     else -> when {
@@ -66,6 +82,7 @@ fun Download.activeStatus(): String = when (state) {
  * (android/DESIGN.md, Downloads): "64%  2.1 MB/s  12 min left", or the reason it waits.
  */
 fun Download.progressFacts(locale: Locale = Locale.getDefault()): List<String> {
+    if (isPublishingUpload()) return listOf(activeStatus(), publicationGuidance())
     val percent = knownProgress()?.let { formatPercent(it) }
     val size = when {
         (totalBytes ?: 0) > 0 -> formatBytesOf(doneBytes, totalBytes, locale)
@@ -122,7 +139,8 @@ data class OutcomePlace(val name: String, val libraryId: String?, val icon: Stri
 fun Download.finishedOutcome(libraries: List<Library>, isOwner: Boolean): FinishedOutcome {
     when (state) {
         DownloadState.Failed -> return FinishedOutcome.Note(
-            "Failed. ${error?.takeIf { it.isNotBlank() } ?: "The download stopped with an error."}",
+            if (needsNewLink()) "Failed. The file isn’t at this address. Add a new link."
+            else "Failed. ${error?.takeIf { it.isNotBlank() } ?: "The download stopped with an error."}",
             NoteTone.Error,
         )
         DownloadState.Cancelled -> return FinishedOutcome.Note("Cancelled before it finished.")

@@ -513,6 +513,8 @@ struct EngineInner {
     added: Vec<AddTorrentRequest>,
     removed: Vec<(String, bool)>,
     remove_failures: u32,
+    selection: Option<stash_core::internal_api::TorrentFiles>,
+    selection_writes: Vec<Vec<usize>>,
     completion: Option<stash_core::internal_api::TorrentCompletion>,
     limits: Vec<LimitsRequest>,
     next: u32,
@@ -540,7 +542,8 @@ impl FakeEngine {
         let router = Router::new()
             .route("/health", get(engine_health))
             .route("/torrents", get(engine_list).post(engine_add))
-            .route("/torrents/{id}/files", get(engine_files))
+            .route("/torrents/{id}/files", get(engine_files).put(engine_select))
+            .route("/torrents/{id}/approve", post(engine_select))
             .route("/torrents/{id}/completion", get(engine_completion))
             .route("/torrents/{id}/release", post(engine_release))
             .route("/torrents/{id}", axum::routing::delete(engine_remove))
@@ -691,7 +694,32 @@ async fn engine_files(
     let Some(torrent) = inner.torrents.iter().find(|t| t.id == id) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    Json(fake_files(torrent)).into_response()
+    let files = inner
+        .selection
+        .clone()
+        .unwrap_or_else(|| fake_files(torrent));
+    Json(files).into_response()
+}
+
+async fn engine_select(
+    State(s): State<EngineShared>,
+    headers: HeaderMap,
+    method: axum::http::Method,
+    Json(body): Json<stash_core::internal_api::SelectTorrentFiles>,
+) -> StatusCode {
+    if !authorized(&s, &headers) {
+        return StatusCode::UNAUTHORIZED;
+    }
+    let mut inner = s.inner.lock().unwrap();
+    let files = inner.selection.as_mut().unwrap();
+    if method == axum::http::Method::POST {
+        files.review_required = false;
+    }
+    for file in &mut files.files {
+        file.selected = body.indices.contains(&file.index);
+    }
+    inner.selection_writes.push(body.indices);
+    StatusCode::NO_CONTENT
 }
 
 fn fake_files(torrent: &EngineTorrent) -> stash_core::internal_api::TorrentFiles {
@@ -1732,6 +1760,92 @@ async fn restart_recheck_preserves_transfer_bytes_until_verified_counters_return
     assert!(pending.error.is_none());
 }
 
+#[tokio::test]
+async fn start_and_save_require_ready_files_and_the_right_review_state() {
+    let env = env(Opts {
+        engine: true,
+        ..Default::default()
+    })
+    .await;
+    let id = &env.add(MAGNET).await.id;
+    let mut files = env.manager.torrent_files(id).await.unwrap();
+    files.files[0].selected = false;
+    for (ready, review) in [(false, true), (false, false), (true, true), (true, false)] {
+        files.ready = ready;
+        files.review_required = review;
+        env.engine().with(|e| e.selection = Some(files.clone()));
+        // Supply a stale selection only when readiness and the action both match.
+        let stale = (ready && review).then(|| vec![0]);
+        let start = env.manager.start_torrent(id, vec![0], stale);
+        let stale = (ready && !review).then(|| vec![0]);
+        let save = env.manager.select_torrent_files(id, vec![0], stale);
+        assert_eq!(start.await.unwrap_err().code.status(), StatusCode::CONFLICT);
+        assert_eq!(save.await.unwrap_err().code.status(), StatusCode::CONFLICT);
+    }
+    env.engine().with(|e| {
+        assert!(e.selection_writes.is_empty());
+        assert_eq!(e.resume_calls, 0);
+    });
+
+    files.review_required = true;
+    env.engine().with(|e| e.selection = Some(files));
+    env.manager
+        .start_torrent(id, vec![0], Some(vec![]))
+        .await
+        .unwrap();
+    let stale = env
+        .manager
+        .select_torrent_files(id, vec![0], Some(vec![]))
+        .await
+        .unwrap_err();
+    assert_eq!(stale.code.status(), StatusCode::CONFLICT);
+    env.manager
+        .select_torrent_files(id, vec![0], None)
+        .await
+        .unwrap();
+    env.engine().with(|e| {
+        assert_eq!(e.selection_writes, [vec![0], vec![0]]);
+        assert_eq!(e.resume_calls, 1);
+    });
+}
+
+#[tokio::test]
+async fn concurrent_saves_ignore_progress_but_only_one_can_replace_a_selection() {
+    let env = env(Opts {
+        engine: true,
+        ..Default::default()
+    })
+    .await;
+    let id = &env.add(MAGNET).await.id;
+    let mut files = env.manager.torrent_files(id).await.unwrap();
+    let mut second = files.files[0].clone();
+    second.index = 2;
+    second.path = "second.mkv".into();
+    files.files.push(second);
+    env.engine().with(|e| e.selection = Some(files));
+    let reviewed = env.manager.torrent_files(id).await.unwrap();
+    assert!(!reviewed.files[0].complete);
+    assert!(reviewed.files.iter().all(|file| file.selected));
+    env.engine().with(|e| {
+        let first = &mut e.selection.as_mut().unwrap().files[0];
+        first.verified_bytes = Some(first.size);
+        first.complete = true;
+    });
+    let save = |index| {
+        env.manager
+            .select_torrent_files(id, vec![index], Some(vec![2, 0, 2]))
+    };
+    let (left, right) = tokio::join!(save(0), save(2));
+    let (kept, stale) = match (left, right) {
+        (Ok(()), Err(error)) => (0, error),
+        (Err(error), Ok(())) => (2, error),
+        _ => panic!("Exactly one concurrent edit should succeed"),
+    };
+    assert_eq!(stale.code.status(), StatusCode::CONFLICT);
+    env.engine()
+        .with(|e| assert_eq!(e.selection_writes, [vec![kept]]));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn finish_completed_freezes_verified_selections_and_retries_release() {
     use stash_core::internal_api::{TorrentCompletion, TorrentFile, TorrentFileKind, TorrentFiles};
@@ -2124,6 +2238,23 @@ async fn torrents_beyond_the_limit_wait_for_a_free_slot() {
     assert_eq!(engine_state(&second), Some(EngineTorrentState::Paused));
     assert_eq!(env.row(&ids[1]).await.state, DownloadState::Queued);
 
+    // A reviewed torrent can be edited while it waits for a slot without
+    // resuming early. Torrents with no live manifest still have to wait.
+    let files = env.manager.torrent_files(&ids[1]).await.unwrap();
+    env.engine().with(|e| e.selection = Some(files));
+    let before = env.engine().with(|e| e.resume_calls);
+    env.manager
+        .select_torrent_files(&ids[1], vec![0], Some(vec![0]))
+        .await
+        .unwrap();
+    env.engine().with(|e| {
+        assert_eq!(e.resume_calls, before);
+        assert_eq!(e.selection_writes, [vec![0]]);
+        e.selection = None;
+    });
+    assert_eq!(engine_state(&second), Some(EngineTorrentState::Paused));
+    assert_eq!(env.row(&ids[1]).await.state, DownloadState::Queued);
+
     // Raising the limit starts it at once, without a restart.
     env.settings
         .update(serde_json::json!({"torrent": {"max_active": 5}}))
@@ -2379,6 +2510,7 @@ async fn torrent_files_are_validated_and_added() {
 
 fn create(name: &str, size: i64) -> CreateUpload {
     CreateUpload {
+        expected_user_id: None,
         library_id: None,
         filename: name.into(),
         size,
@@ -2717,6 +2849,63 @@ async fn api_accepts_a_20_mib_upload_chunk() {
     assert_eq!(status, StatusCode::OK, "{download}");
     assert_eq!(download["kind"], "upload");
     assert_eq!(download["name"], "big.mov");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn downloads_reject_other_accounts_before_adding_a_link_or_torrent() {
+    use tower::ServiceExt;
+    let (_dir, state, token, _) = api_state().await;
+    let router = crate::app::router(state.clone());
+    let user: String = sqlx::query_scalar("SELECT id FROM users WHERE role = 'owner' LIMIT 1")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    for (uri, content_type, body) in [
+        (
+            "/api/downloads",
+            "application/json",
+            serde_json::json!({"url": MAGNET}).to_string(),
+        ),
+        (
+            "/api/downloads/torrent",
+            "multipart/form-data; boundary=BOUNDARY",
+            String::new(),
+        ),
+    ] {
+        for (id, duplicate) in [
+            ("another-person", false),
+            (user.as_str(), true),
+            (user.as_str(), false),
+        ] {
+            let mut request = axum::http::Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, content_type)
+                .header("X-PopcornStash-User", id);
+            if duplicate {
+                request = request.header("X-PopcornStash-User", "another-person");
+            }
+            let response = router
+                .clone()
+                .oneshot(request.body(Body::from(body.clone())).unwrap())
+                .await
+                .unwrap();
+            let expected = if duplicate || id != user {
+                StatusCode::CONFLICT
+            } else if uri.ends_with("/torrent") {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::SERVICE_UNAVAILABLE
+            };
+            assert_eq!(response.status(), expected);
+        }
+    }
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM downloads")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

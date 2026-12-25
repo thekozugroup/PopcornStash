@@ -231,7 +231,7 @@ export default function SecuritySettingsPage() {
                       This is your only passkey.
                     </Text>
                     <CopyValue
-                      label="If you lose it, run this on the server, then open the link it prints"
+                      label="This recovery command only works for the first owner. Add a second passkey while you have access."
                       value={OWNER_RECOVERY_COMMAND}
                       copyLabel="Copy command"
                     />

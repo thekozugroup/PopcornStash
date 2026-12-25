@@ -1,5 +1,6 @@
 package com.thekozugroup.popcornstash.feature.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -7,7 +8,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +28,7 @@ import com.thekozugroup.popcornstash.navigation.PageStackHost
 import com.thekozugroup.popcornstash.navigation.TabPage
 import com.thekozugroup.popcornstash.navigation.ViewModelStores
 import com.thekozugroup.popcornstash.navigation.rememberPageStack
+import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.components.TabSnackbarHost
 import com.thekozugroup.popcornstash.update.AppUpdates
 import kotlinx.coroutines.launch
@@ -44,7 +48,7 @@ sealed interface SettingsRoute {
 
     @Serializable
     @SerialName("conversion-options")
-    data class ConversionOptions(val id: String) : SettingsRoute
+    data class ConversionOptions(val id: String, val showRetry: Boolean = false) : SettingsRoute
 
     /** Editing one library. */
     @Serializable
@@ -89,7 +93,7 @@ fun SettingsTab(
     updates: AppUpdates? = null,
     onOpened: () -> Unit = {},
     uploadsRunning: Int = 0,
-) {
+) = key(user.id, serverDisplay) {
     val stack = rememberPageStack<SettingsRoute>(SettingsRoute.Root, SettingsRoute.serializer())
     val stores = services?.pages ?: remember { ViewModelStores() }
     val snackbar = remember { SnackbarHostState() }
@@ -97,12 +101,35 @@ fun SettingsTab(
     val owner = user.role == Role.Owner && services != null
     val show: (String) -> Unit = { message -> scope.launch { snackbar.showSnackbar(message) } }
 
+    // A replacement can close both conversion options and the editor underneath.
+    // Check each draft in turn. Back only leaves the top page.
+    var pendingExit by remember(stores, owner, stack.top.id) { mutableStateOf<(() -> Unit)?>(null) }
+    val editor = stack.entries.lastOrNull { it.route is SettingsRoute.EditLibrary || it.route is SettingsRoute.NewLibrary }
+    var editorExit by remember(stores, owner, editor?.id) { mutableStateOf<(() -> Unit)?>(null) }
+    fun replaceWith(route: SettingsRoute) {
+        val replace: () -> Unit = {
+            stack.popToRoot()
+            if (owner && route != SettingsRoute.Root) stack.push(route)
+        }
+        fun leaveEditor() {
+            if (owner && editor != null) {
+                if (editor.route != route) editorExit = replace
+            } else replace()
+        }
+        if (owner && stack.top.route is SettingsRoute.ConversionOptions) {
+            pendingExit = {
+                if (editor != null) stack.pop()
+                leaveEditor()
+            }
+        } else leaveEditor()
+    }
+
     // Tapping Settings again closes the editor (the first page then scrolls itself to the top).
     var handledReselections by rememberSaveable { mutableIntStateOf(page.reselections) }
     LaunchedEffect(page.reselections) {
         if (page.reselections != handledReselections) {
             handledReselections = page.reselections
-            stack.popToRoot()
+            replaceWith(SettingsRoute.Root)
         }
     }
     // Someone who stops being an owner leaves the editor.
@@ -110,10 +137,7 @@ fun SettingsTab(
     // An editor another tab asked for replaces any editor already open; members get the first page.
     LaunchedEffect(open) {
         val route = open ?: return@LaunchedEffect
-        if (stack.top.route != route) {
-            stack.popToRoot()
-            if (owner && route != SettingsRoute.Root) stack.push(route)
-        }
+        if (stack.top.route != route) replaceWith(route)
         onOpened()
     }
 
@@ -138,13 +162,17 @@ fun SettingsTab(
                         services, page.bottomClearance,
                         onBack = { stack.pop() },
                         onOptions = { stack.push(SettingsRoute.ConversionOptions(it)) },
+                        onReviewRetry = { stack.push(SettingsRoute.ConversionOptions(it, showRetry = true)) },
                     )
                 }
                 is SettingsRoute.ConversionOptions -> if (owner) {
-                    val libraries by services.data.libraries.collectAsStateWithLifecycle()
                     LibraryConversionRoute(
-                        services.api, route.id, { stack.pop() }, page.bottomClearance,
-                        libraries.valueOrNull?.firstOrNull { it.id == route.id }?.name ?: "this library",
+                        services.api, route.id, page.bottomClearance,
+                        showRetry = route.showRetry,
+                        active = stack.top == entry,
+                        onBack = { if (stack.top == entry) pendingExit = { stack.pop() } },
+                        pendingExit = pendingExit.takeIf { stack.top == entry },
+                        onCancelExit = { pendingExit = null },
                     )
                 }
                 is SettingsRoute.EditLibrary, is SettingsRoute.NewLibrary -> if (owner) {
@@ -152,10 +180,13 @@ fun SettingsTab(
                         route = route,
                         services = services,
                         page = page,
-                        onBack = { stack.pop() },
+                        active = stack.top == entry,
+                        onBack = { if (stack.top == entry) editorExit = { stack.pop() } },
+                        pendingExit = editorExit.takeIf { stack.top == entry },
+                        onCancelExit = { editorExit = null },
                         onConversion = { stack.push(SettingsRoute.ConversionOptions(it)) },
                         onFinished = { message ->
-                            stack.pop()
+                            if (editorExit != null) editorExit?.invoke() else stack.pop()
                             message?.let(show)
                         },
                     )
@@ -235,7 +266,10 @@ private fun LibraryEditorRoute(
     route: SettingsRoute,
     services: SettingsServices,
     page: TabPage,
+    active: Boolean,
     onBack: () -> Unit,
+    pendingExit: (() -> Unit)?,
+    onCancelExit: () -> Unit,
     onConversion: (String) -> Unit,
     onFinished: (String?) -> Unit,
 ) {
@@ -247,7 +281,23 @@ private fun LibraryEditorRoute(
     )
     val controller = model.controller
     val state by controller.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.finished) { state.finished?.let { onFinished(it.message) } }
+    BackHandler(enabled = active, onBack = onBack)
+    if (active && state.finished != null) {
+        LaunchedEffect(state.finished) { state.finished?.let { onFinished(it.message) } }
+    } else if (pendingExit != null && !state.busy && !state.confirmingDelete && state.confirmingClaims == null) {
+        if (state.dirty) {
+            ConfirmDialog(
+                title = "Discard changes?",
+                text = if (state.isNew) "This library won’t be created." else "Your changes to this library won’t be saved.",
+                confirm = "Discard",
+                onConfirm = pendingExit,
+                onDismiss = onCancelExit,
+                destructive = true,
+            )
+        } else {
+            LaunchedEffect(pendingExit) { pendingExit() }
+        }
+    }
     LibraryEditorPage(
         state = state, actions = controller, onBack = onBack, bottomClearance = page.bottomClearance,
         onConversion = { id?.let(onConversion) },

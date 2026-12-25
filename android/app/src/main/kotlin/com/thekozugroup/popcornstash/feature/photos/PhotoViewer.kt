@@ -11,7 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.CircularProgressIndicator
+import com.thekozugroup.popcornstash.ui.components.BusyIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.PlainTooltip
@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -187,6 +188,12 @@ fun PhotoViewer(
         zooms.filterKeys { it != shown }.values.forEach { it.reset() }
     }
     val current = photos.getOrNull(pager.currentPage)
+    val currentZoom = current?.takeUnless { it.kind == MediaKind.Video }?.let { zooms.getOrPut(it.id) { ZoomState() } }
+    val toggle = { controls = !controls }
+    fun pageAction(index: Int): (() -> Unit)? {
+        if (index !in photos.indices) return null
+        return { pager.requestScrollToPage(index) }
+    }
     val decode = decodeSize()
     val pictures = LocalPictures.current
     val tokens = LocalPlayerTokens.current
@@ -202,27 +209,34 @@ fun PhotoViewer(
             key = { photos[it].id },
             beyondViewportPageCount = 1,
             pageSpacing = 16.dp,
-            userScrollEnabled = current?.let { zooms[it.id]?.zoomed } != true,
-            modifier = Modifier.fillMaxSize(),
+            userScrollEnabled = currentZoom?.zoomed != true,
+            modifier = Modifier.fillMaxSize().photoControls(
+                label = current?.let { format.displayTitle(it) }.orEmpty(),
+                zoom = currentZoom,
+                controlsVisible = controls,
+                onToggle = toggle,
+                previous = pageAction(pager.currentPage - 1),
+                next = pageAction(pager.currentPage + 1),
+            ),
         ) { index ->
             val photo = photos[index]
-            val label = format.displayTitle(photo)
             if (photo.kind == MediaKind.Video) {
+                // The pager owns activation and the label. Play remains a separate button.
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .clickable(onClickLabel = "Show or hide the controls", onClick = { controls = !controls }),
+                        .pointerInput(Unit) { detectTapGestures(onTap = { toggle() }) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    StashImage(pictures.thumb(photo, large = true), contentDescription = label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    StashImage(pictures.thumb(photo, large = true), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                     MediaDisc(PopcornIcons.Play, "Play", onClick = { onPlay(photo) }, size = tokens.playDisc, iconSize = tokens.playIcon)
                 }
             } else {
                 val zoom = zooms.getOrPut(photo.id) { ZoomState() }
-                Zoomable(zoom, reduceMotion, onTap = { controls = !controls }) {
+                Zoomable(zoom, reduceMotion, onTap = toggle) {
                     StashImage(
                         url = pictures.view(photo.id),
-                        contentDescription = label,
+                        contentDescription = null,
                         contentScale = ContentScale.Fit,
                         size = decode,
                         modifier = Modifier.fillMaxSize(),
@@ -294,7 +308,7 @@ private fun Plate(item: Item, saving: Boolean, format: MediaFormat, onSave: (Ite
         }
         if (saving) {
             Box(Modifier.size(48.dp).semantics { contentDescription = "Saving the original" }, contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = onMedia, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                BusyIndicator(color = onMedia, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
             }
         } else {
             PlateAction(PopcornIcons.SaveOriginal, "Save the original") { onSave(item) }

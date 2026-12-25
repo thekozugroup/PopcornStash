@@ -220,8 +220,8 @@ class SettingsServerIntegrationTest {
         val family = editor(folder = "Family 2019")
         var form = family.state.value
         assertEquals("Family 2019", form.draft!!.name)
-        assertEquals(Visibility.Selected, form.draft!!.visibility)
-        assertEquals(ContentType.Video, form.draft!!.contentType)
+        assertEquals(Visibility.Selected, form.draft.visibility)
+        assertEquals(ContentType.Video, form.draft.contentType)
         assertEquals("Sorted into Home Videos now", claimDescription(form.holderOf(Category.HomeVideo), null, checked = false))
         family.toggleClaim(Category.HomeVideo)
         family.save()

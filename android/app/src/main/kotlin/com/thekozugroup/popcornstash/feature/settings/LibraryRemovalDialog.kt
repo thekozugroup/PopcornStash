@@ -10,7 +10,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.thekozugroup.popcornstash.ui.components.popcornFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,9 +52,9 @@ fun LibraryRemovalDialog(library: Library, onConfirm: (Boolean) -> Unit, onDismi
             }
             if (removeFolder) {
                 Text("Moves ${library.folder}/ to Trash, including files the library does not show. Owners can restore it from Sorting and trash on the web.")
-                OutlinedTextField(
+                TextField(
                     value = confirmation, onValueChange = { confirmation = it }, label = { Text("Type ${library.folder} to confirm") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(), shape = Popcorn.shapes.control, colors = stashFieldColors(),
+                    singleLine = true, modifier = Modifier.fillMaxWidth(), shape = Popcorn.shapes.control, colors = popcornFieldColors(),
                 )
             }
         }

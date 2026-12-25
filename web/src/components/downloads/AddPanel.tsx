@@ -13,10 +13,11 @@ import {Button} from '@astryxdesign/core/Button';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {CircleAlert, FileUp, Globe, Link2, Magnet, Upload, type LucideIcon} from 'lucide-react';
-import {useState, type ChangeEvent, type FormEvent, type RefObject} from 'react';
+import {useRef, useState, type ChangeEvent, type FormEvent, type RefObject} from 'react';
 import {ApiError, downloads as downloadsApi} from '../../api/client';
 import type {Download, VpnStatus} from '../../api/types';
 import {errorMessage} from '../../lib/errors';
+import {useAuth} from '../../auth/AuthProvider';
 import {checkLink, describeLink, isTorrentLink} from './linkDetect';
 import {isNoVpnMode, showsVpnLine, torrentsOff, torrentsWait} from '../../lib/vpn';
 import {VpnLine} from './VpnLine';
@@ -26,19 +27,34 @@ const styles = stylex.create({
   panel: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 12,
-    padding: {default: 24, '@media (max-width: 559px)': 16},
+    containerType: 'inline-size',
+    // Reserve the full hit area above the dock on short phones.
+    '--popcorn-add-gap': {default: '12px', '@media (max-width: 559px) and (max-height: 600px)': '8px'},
+    gap: 'var(--popcorn-add-gap)',
+    padding: {
+      default: 24,
+      '@media (max-width: 559px)': 16,
+      '@media (max-width: 559px) and (max-height: 600px)': 12,
+    },
     borderRadius: 'var(--radius-container)',
     '--popcorn-control-well': 'var(--kozu-surface)',
     backgroundColor: 'var(--kozu-subtle)',
-    marginBottom: {default: 32, '@media (max-width: 559px)': 24},
+    marginBottom: {
+      default: 32,
+      '@media (max-width: 559px)': 16,
+      '@media (max-width: 559px) and (max-height: 600px)': 12,
+    },
   },
   form: {
     display: 'grid',
-    gridTemplateColumns: {default: 'minmax(0, 3fr) minmax(0, 2fr) auto', '@media (max-width: 999px)': 'minmax(0, 1fr)'},
+    // Use the space inside the panel, including on phones in landscape.
+    gridTemplateColumns: {
+      default: 'minmax(0, 1fr)',
+      '@container (width >= 28rem)': 'minmax(0, 3fr) minmax(12.75rem, 2fr) auto',
+    },
     alignItems: 'start',
     columnGap: 12,
-    rowGap: 16,
+    rowGap: {default: 16, '@container (width < 28rem)': 'var(--popcorn-add-gap)'},
   },
   field: {
     minWidth: 0,
@@ -46,9 +62,8 @@ const styles = stylex.create({
   destination: {minWidth: 0},
   linkInput: {paddingInlineStart: 'var(--spacing-4)'},
   submit: {
-    alignSelf: 'start',
+    alignSelf: 'end',
     minWidth: 112,
-    marginBlockStart: {default: 24, '@media (max-width: 999px)': 0},
   },
   feedback: {
     gridColumn: '1 / -1',
@@ -77,7 +92,16 @@ const styles = stylex.create({
     gap: 8,
   },
   otherButton: {
-    flex: {default: '0 0 auto', '@media (max-width: 559px)': '1 1 auto'},
+    flex: {default: '0 0 auto', '@container (15rem <= width < 21rem)': '1 1 0', '@container (width < 15rem)': '1 1 100%'},
+    minWidth: 0,
+  },
+  sourceAction: {
+    paddingInline: {default: 16, '@container (width < 21rem)': 8},
+    minHeight: 'var(--popcorn-control-height)',
+    height: 'auto',
+    paddingBlock: 8,
+    whiteSpace: 'normal',
+    overflowWrap: 'anywhere',
   },
   dropHint: {
     // Touch screens cannot drop files.
@@ -105,10 +129,11 @@ export interface AddPanelProps {
   /** The downloads could not be loaded: the server is not answering. */
   isServerQuiet?: boolean;
   uploadInputRef: RefObject<HTMLInputElement | null>;
+  linkInputRef: RefObject<HTMLInputElement | null>;
   isAddingTorrents: boolean;
-  onAdded: (download: Download) => void;
-  onPickFiles: (files: File[]) => void;
-  onPickTorrents: (files: File[]) => void;
+  onAdded: (download: Download, trigger: HTMLButtonElement | null) => void;
+  onPickFiles: (files: File[], trigger: HTMLButtonElement | null) => void;
+  onPickTorrents: (files: File[], trigger: HTMLButtonElement | null) => void;
 }
 
 export function AddPanel({
@@ -118,16 +143,21 @@ export function AddPanel({
   vpnUnavailable,
   isServerQuiet = false,
   uploadInputRef,
+  linkInputRef,
   isAddingTorrents,
   onAdded,
   onPickFiles,
   onPickTorrents,
 }: AddPanelProps) {
+  const {downloadSession} = useAuth();
   const [value, setValue] = useState('');
   const [touched, setTouched] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const torrentInputId = 'downloads-torrent-input';
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
+  const torrentButton = useRef<HTMLButtonElement>(null);
 
   const check = checkLink(value);
   const torrentsQueue = torrentsWait(vpnStatus, vpnUnavailable);
@@ -168,11 +198,13 @@ export function AddPanel({
       setServerError('Paste a web link or a magnet link first.');
       return;
     }
-    if (check.status === 'invalid') return;
+    const session = downloadSession();
+    if (check.status === 'invalid' || !session) return;
     setIsBusy(true);
     try {
-      const download = await downloadsApi.create({url: check.link.url, library_id: libraryId || undefined});
-      onAdded(download);
+      const download = await downloadsApi.create({url: check.link.url, library_id: libraryId || undefined}, session);
+      if (session.signal.aborted) return;
+      onAdded(download, submitButton.current);
       setValue('');
       setTouched(false);
     } catch (error) {
@@ -204,14 +236,15 @@ export function AddPanel({
       <form onSubmit={event => void onSubmit(event)} noValidate {...stylex.props(styles.form)}>
         <div {...stylex.props(styles.field)}>
           <TextInput
-            label="Paste a link or magnet"
+            ref={linkInputRef}
+            label="Link or magnet"
             value={value}
             onChange={next => {
               setValue(next);
               setServerError(null);
               if (!next.trim()) setTouched(false);
             }}
-            placeholder="https://… or magnet:?xt=…"
+            placeholder="https://…"
             xstyle={styles.linkInput}
             htmlName="link"
             autoComplete="off"
@@ -225,7 +258,7 @@ export function AddPanel({
           <DestinationSelect value={libraryId} onChange={onLibrary} disabled={isBusy || isAddingTorrents} />
         </div>
         <div {...stylex.props(styles.submit)}>
-          <Button type="submit" variant="primary" label={check.status === 'ok' && isTorrentLink(check.link) ? 'Review torrent' : 'Add'} isLoading={isBusy} width="100%" />
+          <Button ref={submitButton} type="submit" variant="primary" label={check.status === 'ok' && isTorrentLink(check.link) ? 'Review torrent' : 'Add'} isLoading={isBusy} width="100%" />
         </div>
         {/* Only problems are announced; the description changes on every keystroke. */}
         {feedback.text ? <p
@@ -239,14 +272,14 @@ export function AddPanel({
         </p> : null}
       </form>
 
-      <div {...stylex.props(styles.others)}>
+      <div data-download-sources {...stylex.props(styles.others)}>
         <input
           ref={uploadInputRef}
           type="file"
           multiple
           tabIndex={-1}
           aria-hidden="true"
-          onChange={event => onFilesChosen(event, onPickFiles)}
+          onChange={event => onFilesChosen(event, files => onPickFiles(files, uploadButton.current))}
           {...stylex.props(styles.hiddenInput)}
         />
         <input
@@ -256,11 +289,13 @@ export function AddPanel({
           accept=".torrent,application/x-bittorrent"
           tabIndex={-1}
           aria-hidden="true"
-          onChange={event => onFilesChosen(event, onPickTorrents)}
+          onChange={event => onFilesChosen(event, files => onPickTorrents(files, torrentButton.current))}
           {...stylex.props(styles.hiddenInput)}
         />
         <div {...stylex.props(styles.otherButton)}>
           <Button
+            ref={uploadButton}
+            xstyle={styles.sourceAction}
             label="Upload files"
             variant="secondary"
             icon={<Upload size={16} strokeWidth={1.75} />}
@@ -270,6 +305,8 @@ export function AddPanel({
         </div>
         <div {...stylex.props(styles.otherButton)}>
           <Button
+            ref={torrentButton}
+            xstyle={styles.sourceAction}
             label="Add .torrent"
             variant="secondary"
             icon={<FileUp size={16} strokeWidth={1.75} />}

@@ -32,7 +32,30 @@ class TorrentFilesTest {
     @Test
     fun pendingMetadataAndSelectionMatchTheWireContract() {
         assertFalse(StashJson.decodeFromString(TorrentFiles.serializer(), """{"ready":false,"files":[]}""").ready)
-        assertEquals("""{"indices":[7,14]}""", StashJson.encodeToString(TorrentFileSelection.serializer(), TorrentFileSelection(listOf(7, 14))))
+        assertEquals("""{"indices":[7,14],"expected_selected":[]}""",
+            StashJson.encodeToString(TorrentFileSelection.serializer(), TorrentFileSelection(listOf(7, 14), emptyList())))
+    }
+
+    @Test
+    fun startAndSaveSendReviewedIndices() = runTest {
+        val requests = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = Buffer().apply { request.body!!.writeTo(this) }.readUtf8()
+            requests += "${request.method} ${request.url.encodedPath} $body"
+            val start = request.url.encodedPath.endsWith("/start")
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(if (start) 200 else 204).message("OK")
+                .body((if (start) """{"id":"test","name":"test","state":"downloading","kind":"torrent"}""" else "").toResponseBody())
+                .build()
+        }.build()
+        val api = ApiClient("https://example.invalid/".toHttpUrl(), http)
+        api.startTorrent("test", TorrentFileSelection(listOf(7), emptyList()))
+        api.selectTorrentFiles("test", TorrentFileSelection(listOf(14), listOf(7)))
+        assertEquals(listOf(
+            """POST /api/downloads/test/start {"indices":[7],"expected_selected":[]}""",
+            """PUT /api/downloads/test/files {"indices":[14],"expected_selected":[7]}""",
+        ), requests)
     }
 
     @Test
@@ -53,12 +76,12 @@ class TorrentFilesTest {
     @Test
     fun skipAndFinishUseScopedPostsAndReadTheReturnedDownload() = runTest {
         val requests = mutableListOf<String>()
-        val finishBodies = mutableListOf<String>()
+        val bodies = mutableListOf<String>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests += "${request.method} ${request.url.encodedPath}"
             val finish = request.url.encodedPath.endsWith("/finish-completed")
-            if (finish) finishBodies += Buffer().apply { request.body!!.writeTo(this) }.readUtf8()
+            bodies += Buffer().apply { request.body!!.writeTo(this) }.readUtf8()
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                 .code(if (finish) 200 else 204).message("OK")
                 .body((if (finish) """{"id":"test","name":"test","state":"completed","kind":"torrent"}""" else "").toResponseBody())
@@ -71,6 +94,6 @@ class TorrentFilesTest {
         api.finishCompletedTorrentFiles("one/two")
         val finishPath = "POST /api/downloads/one%2Ftwo/finish-completed"
         assertEquals(listOf("POST /api/downloads/one%2Ftwo/files/31/skip", finishPath, finishPath), requests)
-        assertEquals(listOf("""{"expected_selected":[7,31],"expected_complete":[7]}""", "{}"), finishBodies)
+        assertEquals(listOf("{}", """{"expected_selected":[7,31],"expected_complete":[7]}""", "{}"), bodies)
     }
 }

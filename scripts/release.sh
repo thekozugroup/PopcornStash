@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Release PopcornStash from this machine. There is no CI service: this script is the
-# whole release. README.md ("Releasing") has the one-time setup.
+# whole release. docs/releasing.md has the one-time setup.
 #
 #   scripts/release.sh --bump 0.2.0      set every version number to 0.2.0 and stop
 #   scripts/release.sh --dry-run 0.2.0   everything except pushing, tagging and the GitHub release
@@ -592,7 +592,7 @@ else
 fi
 
 # The package: it must be public so that anyone can pull, and VERSION is never
-# overwritten. ghcr.io makes a new package private; see README.md, "Releasing".
+# overwritten. ghcr.io makes a new package private; see docs/releasing.md.
 repo_path="${IMAGE_REPO#*/}"
 pkg_owner="${repo_path%%/*}"
 pkg_name="${repo_path#*/}"
@@ -608,7 +608,7 @@ if [[ -n "$push_config" && "$REGISTRY_HOST" == ghcr.io ]]; then
   fi
   github_api "$pkg_api"
   if [[ "$api_status" == 404 ]]; then
-    note "$IMAGE_REPO does not exist yet. The push creates it as a private package: make it public right after (the script checks, and README.md, \"Releasing\", says how)"
+    note "$IMAGE_REPO does not exist yet. The push creates it as a private package: make it public right after (see docs/releasing.md)"
   elif [[ "$api_status" != 200 ]]; then
     problem "could not read the $IMAGE_REPO package from GitHub (HTTP $api_status)"
   else

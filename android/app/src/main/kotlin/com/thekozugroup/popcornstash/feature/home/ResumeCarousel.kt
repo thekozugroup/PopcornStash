@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,9 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -49,12 +55,13 @@ import com.thekozugroup.popcornstash.ui.icons.LibraryIcons
 import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.media.LocalPictures
+import com.thekozugroup.popcornstash.ui.components.HeaderHeight
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
 // Keep more than one landscape card in reach on an open foldable or tablet.
-private object ResumePageSize : PageSize {
+private class ResumePageSize(private val limit: Dp) : PageSize {
     override fun Density.calculateMainAxisPageSize(availableSpace: Int, pageSpacing: Int): Int =
-        availableSpace.coerceAtMost(440.dp.roundToPx())
+        availableSpace.coerceAtMost(limit.roundToPx())
 }
 
 /**
@@ -71,10 +78,24 @@ fun ResumeCarousel(
     onResume: (Item) -> Unit,
     onDetails: (Item) -> Unit,
     onFromStart: (Item) -> Unit,
+    bottomClearance: Dp,
     modifier: Modifier = Modifier,
 ) {
     val carousel = Popcorn.carousel
     val gutter = Popcorn.spacing.gutter
+    // Keep the menu and two lines of title above the floating dock when a phone turns.
+    // In a very short window the caption fits better alongside the frame.
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    val top = WindowInsets.statusBars.getTop(density)
+    val type = Popcorn.type
+    val room = with(density) {
+        (window.height - top).toDp() - bottomClearance - HeaderHeight - Popcorn.spacing.s * 2 -
+            type.title.lineHeight.toDp() - Popcorn.media.captionGap -
+            maxOf(48.dp, type.item.lineHeight.toDp() * 2 + 2.dp + type.metadata.lineHeight.toDp())
+    }
+    val compact = window.width > window.height && room < 108.dp
+    val cardWidth = if (compact || window.height <= 0) 440.dp else (room * (16f / 9f)).coerceIn(192.dp, 440.dp)
     val state = rememberPagerState { items.size }
     val fling = if (Popcorn.reduceMotion) {
         PagerDefaults.flingBehavior(state, snapAnimationSpec = snap())
@@ -85,14 +106,14 @@ fun ResumeCarousel(
         state = state,
         contentPadding = PaddingValues(start = gutter + LocalShelfInset.current, end = if (items.size > 1) gutter + carousel.peek else gutter),
         pageSpacing = carousel.gap,
-        pageSize = ResumePageSize,
+        pageSize = remember(cardWidth) { ResumePageSize(cardWidth) },
         flingBehavior = fling,
         key = { items[it].id },
         verticalAlignment = Alignment.Top,
         modifier = modifier.fillMaxWidth().testTag("continue watching"),
     ) { index ->
         val item = items[index]
-        ResumeCard(item, format, libraryIcon(item), onResume, onDetails, onFromStart)
+        ResumeCard(item, format, libraryIcon(item), onResume, onDetails, onFromStart, compact)
     }
 }
 
@@ -105,28 +126,27 @@ private fun ResumeCard(
     onResume: (Item) -> Unit,
     onDetails: (Item) -> Unit,
     onFromStart: (Item) -> Unit,
+    compact: Boolean,
 ) {
     val colors = Popcorn.colors
     val pictures = LocalPictures.current
     val description = format.resumeDescription(item)
     var menu by remember { mutableStateOf(false) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "Resume") { onResume(item) }
-            .semantics { contentDescription = description },
-    ) {
+    val card = Modifier.fillMaxWidth()
+        .clickable(role = Role.Button, onClickLabel = "Resume") { onResume(item) }
+        .semantics { contentDescription = description }
+    val picture: @Composable (Modifier) -> Unit = { modifier ->
         MediaPicture(
             url = pictures.thumb(item, large = true),
             shape = TileShape.Frame,
             glyph = LibraryIcons.glyph(icon),
             progress = format.watchedFraction(item.progress),
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = modifier
                 .clip(Popcorn.shapes.media)
                 .clearAndSetSemantics { },
         )
-        Spacer(Modifier.height(Popcorn.media.captionGap))
+    }
+    val caption: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).clearAndSetSemantics { }) {
                 Text(
@@ -183,6 +203,19 @@ private fun ResumeCard(
                     )
                 }
             }
+        }
+    }
+    if (compact) {
+        Row(card) {
+            picture(Modifier.fillMaxWidth(.32f))
+            Spacer(Modifier.width(Popcorn.spacing.s))
+            caption()
+        }
+    } else {
+        Column(card) {
+            picture(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(Popcorn.media.captionGap))
+            caption()
         }
     }
 }

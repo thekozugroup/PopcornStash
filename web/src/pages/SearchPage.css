@@ -1,0 +1,146 @@
+/* Search scales with the user's type. Short forms only affect closed
+   controls. Both pickers retain the full text and the star keeps its label. */
+.search-page [data-search-status],
+.search-page [data-sort-icon] {
+  display: none;
+}
+
+.search-page [data-short-scope] {
+  display: var(--compact-scope, none);
+}
+
+@media (max-width: 799px) {
+  .search-page {
+    container-type: inline-size;
+  }
+
+  .search-page [data-favourites-label],
+  .search-page [data-full-scope] {
+    display: var(--search-label, inline);
+  }
+
+  .search-page [data-sort-controls] .popcorn-filter {
+    max-width: var(--star-width, 100%);
+  }
+
+  .search-page [data-search-scope] .astryx-selector[data-variant='input'] [role='combobox'] > span {
+    white-space: var(--scope-wrap, normal);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .search-page > section:has(> .astryx-empty-state),
+  .search-page .astryx-empty-state {
+    padding: 0;
+  }
+
+  .search-page .astryx-empty-state {
+    gap: 8px;
+  }
+
+  .search-page .astryx-empty-state .astryx-button {
+    isolation: isolate;
+  }
+
+  @container (width < 18rem) {
+    .search-page [data-search-recovery] {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+
+  /* Put the result count above the fields and the remedies ahead of
+     a long query. Keep the empty-state heading first in reading order. */
+  @container (width < 16rem) {
+    .search-page [data-search-status] {
+      display: inline-flex;
+    }
+
+    .search-page .astryx-empty-state > :has(> [data-search-recovery]) {
+      order: -1;
+    }
+  }
+
+  @container (width < 13rem) {
+    .search-page [role='search'] {
+      --search-label: none;
+      --compact-scope: inline;
+      --scope-wrap: nowrap;
+      --star-width: var(--kozu-touch-target);
+    }
+
+    .search-page [data-sort-controls] {
+      flex: 1 1 100%;
+    }
+
+    .search-page [data-sort-controls] > :first-child {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .search-page .astryx-empty-state > :has(> .astryx-button) {
+      order: -1;
+    }
+  }
+}
+
+@media (max-width: 799px) and (max-height: 640px) {
+  .search-page [role='search']:has(+ section .astryx-empty-state) {
+    margin-bottom: 8px;
+  }
+
+  .search-page .astryx-empty-state > :has(> [data-search-recovery]) {
+    order: -1;
+  }
+}
+
+/* A single row for a phone held sideways leaves both actions clear
+   of the dock, even with larger text. */
+@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px) {
+  .search-page [data-search-status] {
+    display: inline-flex;
+  }
+
+  .search-page > :has(> * > h1) {
+    margin-bottom: 8px;
+  }
+
+  .search-page h1 {
+    font-size: 1.375rem;
+  }
+
+  .search-page [role='search'] {
+    --search-label: none;
+    --compact-scope: inline;
+    --scope-wrap: nowrap;
+    --star-width: var(--kozu-touch-target);
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(46%, 4.25rem + 68px) auto;
+  }
+
+  .search-page [data-search-recovery] {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .search-page [data-sort-icon] {
+    display: flex;
+    align-items: center;
+  }
+
+  .search-page [data-sort-name] {
+    display: none;
+  }
+
+  .search-page .astryx-empty-state:not(:has([data-search-recovery])) {
+    flex-direction: row;
+    align-items: flex-start;
+    text-align: start;
+  }
+
+  .search-page .astryx-empty-state > :has(> .astryx-empty-state-title) {
+    max-width: none;
+    align-items: flex-start;
+  }
+}

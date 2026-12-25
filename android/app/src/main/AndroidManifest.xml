@@ -101,6 +101,10 @@
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".share.UploadStopReceiver"
+            android:exported="false" />
+
         <!-- WorkManager's foreground service runs the upload job ([UploadWorker]) and the update download. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

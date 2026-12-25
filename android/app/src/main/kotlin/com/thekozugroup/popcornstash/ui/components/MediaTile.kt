@@ -122,6 +122,7 @@ fun MediaTile(
 ) {
     Column(
         modifier
+            .actionFocus(shape = Popcorn.shapes.media, outside = true)
             .clip(Popcorn.shapes.media)
             .clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {

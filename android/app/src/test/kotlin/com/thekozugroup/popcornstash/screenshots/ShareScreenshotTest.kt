@@ -10,6 +10,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.thekozugroup.popcornstash.data.api.Download
+import com.thekozugroup.popcornstash.data.api.DownloadKind
+import com.thekozugroup.popcornstash.data.api.DownloadState
 import com.thekozugroup.popcornstash.feature.downloads.findLink
 import com.thekozugroup.popcornstash.share.ShareActions
 import com.thekozugroup.popcornstash.share.ShareSheet
@@ -60,7 +63,10 @@ class ShareScreenshotTest {
     fun linkDark() = show(ShareSheetState.Link(magnet), dark = true, name = "share-link-dark")
 
     @Test
-    fun linkAddedLight() = show(ShareSheetState.Link(magnet, addedName = "Harbor.Lights.2019.1080p.BluRay.x264"), dark = false, name = "share-link-added-light")
+    fun linkAddedLight() = show(
+        ShareSheetState.Link(magnet, added = Download("d-9", DownloadKind.Torrent, "Harbor.Lights.2019.1080p.BluRay.x264", state = DownloadState.Queued)),
+        dark = false, name = "share-link-added-light",
+    )
 
     @Test
     fun linkRefusedDark() = show(

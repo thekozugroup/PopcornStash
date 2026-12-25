@@ -11,7 +11,7 @@ export function DestinationSelect({value, onChange, disabled = false}: {
   return <div>
     <Selector label="Where it goes" value={value} onChange={onChange} width="100%"
       presentation="adaptive" isDisabled={disabled} isLoading={status === 'loading'}
-      options={[{value: '', label: 'Sorted automatically'}, ...(libraries ?? []).map(library => {
+      options={[{value: '', label: 'Automatic'}, ...(libraries ?? []).map(library => {
         const Icon = libraryIcon(library.icon);
         return {value: library.id, label: library.name, icon: <Icon size={16} strokeWidth={1.5} />};
       })]}

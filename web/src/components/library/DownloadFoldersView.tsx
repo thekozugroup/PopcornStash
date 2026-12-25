@@ -9,7 +9,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {ArrowUp, ChevronRight, Folder} from 'lucide-react';
+import {ArrowUp, ChevronRight, Folder, type LucideIcon} from 'lucide-react';
 import {useEffect, useState, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction} from 'react';
 import {useSearchParams} from 'react-router';
 import {libraries as api} from '../../api/client';
@@ -31,7 +31,8 @@ const styles = stylex.create({
 
 type FolderActions = NonNullable<ComponentProps<typeof DropdownMenu>['items']>;
 
-export function DownloadFoldersView({id, isOwner, renderHeader}: {
+export function DownloadFoldersView({id, icon, isOwner, renderHeader}: {
+  icon: LucideIcon;
   id: string;
   isOwner: boolean;
   renderHeader: (actions: FolderActions) => ReactNode;
@@ -157,7 +158,7 @@ export function DownloadFoldersView({id, isOwner, renderHeader}: {
     {groups === null ? <Text role="status">Loading download folders…</Text> : groupKey ? group ?
       <>
       {!collapsed ? tree ? <List xstyle={styles.folders}>{tree.folders.map(child=><ListItem key={child.folder} label={child.name} description={`${formatCount(child.item_count,'video')} · ${formatBytes(child.size)}`} startContent={<Folder size={18} aria-hidden="true" />} endContent={<ChevronRight size={16} aria-hidden="true" />} onClick={locked ? undefined : () => browse(child.folder)} />)}</List> : <Text role="status">Loading subfolders…</Text> : null}
-      <DownloadVideos key={scope} folder={collapsed ? undefined : folder} id={id} group={group} groups={groups}
+      <DownloadVideos icon={icon} key={scope} folder={collapsed ? undefined : folder} id={id} group={group} groups={groups}
         selecting={selecting} selected={selected} setSelected={setSelected} onBusy={setMoving}
         onMoved={() => { stopSelecting(); setRevision(v => v + 1); }} /></> :
       <VStack gap={2}>
@@ -174,8 +175,9 @@ export function DownloadFoldersView({id, isOwner, renderHeader}: {
   </>;
 }
 
-function DownloadVideos({id, group, groups, onMoved, folder, selecting, selected, setSelected, onBusy}: {
+function DownloadVideos({id, icon, group, groups, onMoved, folder, selecting, selected, setSelected, onBusy}: {
   folder?: string;
+  icon: LucideIcon;
   id: string;
   group: DownloadFolder;
   groups: DownloadFolder[];
@@ -217,7 +219,7 @@ function DownloadVideos({id, group, groups, onMoved, folder, selecting, selected
       return <VStack key={item.id} gap={2}>
         {selecting ? <CheckboxInput label={`Select ${displayTitle(item)}`} value={selected.has(item.id)} isDisabled={busy || list.isStale || (selected.size >= 500 && !selected.has(item.id))}
           onChange={value => setSelected(current => { const next = new Set(current); if (value) next.add(item.id); else next.delete(item.id); return next; })} /> : null}
-        <MediaTile href={itemHref(item)} title={displayTitle(item)} meta={itemMeta(item)} imageSrc={thumb?.src} imageSrcSet={thumb?.srcSet} shape="frame" progress={watchedFraction(item.progress)} />
+        <MediaTile placeholderIcon={icon} href={itemHref(item)} title={displayTitle(item)} meta={itemMeta(item)} imageSrc={thumb?.src} imageSrcSet={thumb?.srcSet} shape="frame" progress={watchedFraction(item.progress)} />
       </VStack>;
     })}</MediaGrid>}
     {!list.isLoading && !list.items.length && !list.error ? <Text>{query ? 'No videos match your search.' : folder !== undefined ? 'No videos directly in this folder. Open a subfolder or choose Collapse subfolders in Library options.' : 'This download folder has no videos yet.'}</Text> : null}

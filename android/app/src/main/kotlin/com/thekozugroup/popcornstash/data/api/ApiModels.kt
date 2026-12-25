@@ -436,6 +436,7 @@ data class ItemQuery(
     val year: Int? = null,
     val cursor: String? = null,
     val limit: Int? = null,
+    val fileType: String? = null,
 )
 
 /** `PATCH /api/items/:id`: metadata only; null fields are left as they are. */
@@ -684,6 +685,7 @@ data class UploadStatus(
     val size: Long = 0,
     val received: Long = 0,
     val state: String = "",
+    val error: String? = null,
 )
 
 @Serializable

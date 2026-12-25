@@ -39,7 +39,7 @@ data class ToolbarTokens(
     val contentGap: Dp = 16.dp,
     val badgeHeight: Dp = 18.dp,
     val badgeRing: Dp = 2.dp,
-    val badgeOffset: Dp = 4.dp,
+    val badgeOffset: Dp = 2.dp,
 ) {
     val outerRadius: Dp get() = squareRadius + padding
     val thickness: Dp get() = square + padding * 2

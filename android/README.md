@@ -9,7 +9,10 @@ The family's libraries, downloads and settings on an Android phone: Kotlin, Jetp
 
 Needs JDK 17 or later and the Android SDK with SDK Platform 37.2 (`sdkmanager "platforms;android-37.2"`), named by `ANDROID_HOME` or `sdk.dir` in `android/local.properties` (git-ignored).
 
+From the repository root, install the web dependencies once so the icon check has the reference glyphs. Without them the comparison is skipped.
+
 ```sh
+npm --prefix web ci
 cd android
 ./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew test                     # JVM, Robolectric UI and screenshot tests

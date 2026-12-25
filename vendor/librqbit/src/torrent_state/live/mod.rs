@@ -815,9 +815,14 @@ impl TorrentStateLive {
         Err(res)
     }
 
-    pub(crate) fn update_only_files(&self, only_files: &HashSet<usize>) -> anyhow::Result<()> {
+    pub(crate) fn update_only_files(
+        &self,
+        only_files: &HashSet<usize>,
+        check: impl FnOnce(&ChunkTracker) -> anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
         let mut g = self.lock_write("update_only_files");
         let pt = g.get_pieces_mut()?;
+        check(pt.chunks())?;
         let hns = pt.update_only_files(&self.metadata.file_infos, only_files)?;
         if !hns.finished() {
             self.reconnect_all_not_needed_peers();

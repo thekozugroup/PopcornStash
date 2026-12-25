@@ -1,6 +1,7 @@
 package com.thekozugroup.popcornstash.feature.downloads
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,13 +30,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.data.api.Download
+import com.thekozugroup.popcornstash.navigation.LocalRailInset
 import com.thekozugroup.popcornstash.navigation.TabPage
 import com.thekozugroup.popcornstash.share.UploadBatchProgress
+import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.components.ConnectionLostRow
 import com.thekozugroup.popcornstash.ui.components.EmptyState
 import com.thekozugroup.popcornstash.ui.components.LoadFailed
@@ -74,12 +78,13 @@ class DownloadsActions(
     val onAccept: (ImportRow) -> Unit = {},
     val onEdit: (ImportRow) -> Unit = {},
     val onIgnore: (ImportRow) -> Unit = {},
-    val onAskAcceptAll: () -> Unit = {},
-    val onConfirmAcceptAll: () -> Unit = {},
+    val onAskAcceptAll: (List<ImportRow>) -> Unit = {},
+    val onConfirmAcceptAll: (AcceptAllState) -> Unit = {},
     val onDismissAcceptAll: () -> Unit = {},
     val onEditForm: (MoveForm) -> Unit = {},
     val onSubmitEdit: () -> Unit = {},
     val onCloseEdit: () -> Unit = {},
+    val onResolveDiscard: (EditState, Boolean) -> Unit = { _, _ -> },
     /** Opens a library (or Other files, with a null id) from a finished row; null: the line only says where. */
     val onOpenPlace: ((OutcomePlace) -> Unit)? = null,
 )
@@ -116,7 +121,7 @@ private fun entries(state: DownloadsUiState, ignoredOpen: Boolean, groupByLibrar
             group.forEach { add(entry(it)) }
         }
     }
-    if (state.connectionLost) add(Entry.Connection)
+    if (state.connectionLost && state.loadError == null) add(Entry.Connection)
     if (state.vpn != null) add(Entry.Vpn)
     when {
         state.loading -> add(Entry.Placeholder)
@@ -169,11 +174,15 @@ fun DownloadsPage(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val scope = rememberCoroutineScope()
+    val reduceMotion = Popcorn.reduceMotion
+    suspend fun scrollTo(index: Int) {
+        if (reduceMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
+    }
     var handledReselections by rememberSaveable { mutableIntStateOf(page.reselections) }
     LaunchedEffect(page.reselections) {
         if (page.reselections != handledReselections) {
             handledReselections = page.reselections
-            listState.animateScrollToItem(0)
+            scrollTo(0)
         }
     }
     var ignoredOpen by rememberSaveable { mutableStateOf(false) }
@@ -183,15 +192,25 @@ fun DownloadsPage(
     val list = remember(state, ignoredOpen, groupByLibrary) { entries(state, ignoredOpen, groupByLibrary) }
     val locked = state.acceptAll?.running == true || state.imports.any { it.busy != null } || state.ignored.any { it.busy != null }
 
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val manage = actions.onManageInbox.takeIf { state.isOwner }
+        val canGroup = state.inProgress.isNotEmpty() || state.finished.isNotEmpty() || state.uploads.isNotEmpty()
+        val width = maxWidth - LocalRailInset.current
+        val compact = width < 380.dp || (LocalDensity.current.fontScale > 1.3f && width < 500.dp)
+        val combineActions = compact && manage != null && canGroup
         PageWithTopBar(header = {
             PageTopBar(title = "Downloads", scrolled = listState.canScrollBackward, onSettings = page.openSettings) {
-                if (state.isOwner) actions.onManageInbox?.let { TopBarAction(PopcornIcons.ReadyToImport, "Manage Inbox", it) }
-                if (state.inProgress.isNotEmpty() || state.finished.isNotEmpty() || state.uploads.isNotEmpty()) {
+                if (!combineActions) manage?.let { TopBarAction(PopcornIcons.ReadyToImport, "Manage Inbox", it) }
+                if (canGroup) {
                     Box {
-                        TopBarAction(PopcornIcons.Sort, "Download grouping", { groupMenu = true })
+                        if (combineActions) TopBarAction(PopcornIcons.More, "More download actions") { groupMenu = true }
+                        else TopBarAction(PopcornIcons.Sort, "Download grouping") { groupMenu = true }
                         DropdownMenu(groupMenu, { groupMenu = false },
                             shape = Popcorn.shapes.panel, containerColor = Popcorn.colors.surface) {
+                            if (combineActions) PopcornMenuItem(
+                                text = { Text("Manage Inbox") },
+                                onClick = { groupMenu = false; manage() },
+                            )
                             PopcornMenuItem(
                                 text = { Text(if (groupByLibrary) "Show by status only" else "Group by library") },
                                 onClick = { groupByLibrary = !groupByLibrary; groupMenu = false },
@@ -244,7 +263,7 @@ fun DownloadsPage(
                             onRetryLoad = { scope.launch { actions.onRefresh() } },
                         ) {
                             val index = list.indexOfFirst { it is Entry.ImportsHeader }
-                            if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+                            if (index >= 0) scope.launch { scrollTo(index) }
                         }
                     }
                 }
@@ -254,20 +273,55 @@ fun DownloadsPage(
     }
 
     state.add?.let { add ->
-        DownloadsSheet(onDismiss = actions.onCloseAdd, tag = "add link sheet", gesturesEnabled = false) {
-            AddLinkContent(add, viaVpn = !state.noVpnMode, onText = actions.onAddText, onAdd = actions.onSubmitAdd, onCancel = actions.onCloseAdd, libraries = state.destinationLibraries, onLibrary = actions.onAddLibrary, onFileType = actions.onAddFileType, onRules = actions.onAddRules)
+        var confirmDiscard by rememberSaveable(add) { mutableStateOf(false) }
+        val requestClose: () -> Unit = {
+            if (!add.busy) {
+                if (add.dirty) confirmDiscard = true else actions.onCloseAdd()
+            }
+        }
+        DownloadsSheet(onDismiss = requestClose, tag = "add link sheet", gesturesEnabled = false, guardDismiss = true) {
+            AddLinkContent(add, viaVpn = !state.noVpnMode, onText = actions.onAddText, onAdd = actions.onSubmitAdd,
+                onCancel = requestClose, libraries = state.destinationLibraries, onLibrary = actions.onAddLibrary,
+                onFileType = actions.onAddFileType, onRules = actions.onAddRules)
+        }
+        if (confirmDiscard && add.dirty && !add.busy) {
+            ConfirmDialog(
+                title = "Discard changes?",
+                text = "Your link and destination won’t be saved.",
+                confirm = "Discard",
+                destructive = true,
+                onConfirm = { confirmDiscard = false; actions.onCloseAdd() },
+                onDismiss = { confirmDiscard = false },
+            )
         }
     }
     val editing = state.editing
-    if (state.edit != null && editing != null) {
-        DownloadsSheet(onDismiss = actions.onCloseEdit, tag = "edit sheet") {
-            EditImportContent(editing, state.edit, state.isOwner, actions.onEditForm, actions.onSubmitEdit, actions.onCloseEdit)
+    if (state.edit != null) {
+        DownloadsSheet(onDismiss = actions.onCloseEdit, tag = "edit sheet", guardDismiss = true) {
+            if (editing != null) {
+                EditImportContent(editing, state.edit, state.isOwner, actions.onEditForm, actions.onSubmitEdit, actions.onCloseEdit)
+            } else {
+                Text("This file is no longer available to import.", style = Popcorn.type.body)
+                QuietButton("Close", onClick = actions.onCloseEdit, enabled = !state.edit.busy)
+            }
+        }
+        if (state.edit.confirmingDiscard) {
+            ConfirmDialog(
+                title = "Discard changes?",
+                text = "Your changes to this import won’t be saved.",
+                confirm = "Discard",
+                destructive = true,
+                onConfirm = { actions.onResolveDiscard(state.edit, true) },
+                onDismiss = { actions.onResolveDiscard(state.edit, false) },
+            )
         }
     }
     state.removing?.let { download ->
         RemoveDownloadDialog(download, state.removeBusy, actions.onConfirmRemove, actions.onDismissRemove)
     }
-    state.acceptAll?.let { AcceptAllDialog(it, actions.onConfirmAcceptAll, actions.onDismissAcceptAll) }
+    state.acceptAll?.let { dialog ->
+        AcceptAllDialog(dialog, state.readyToAccept, { actions.onConfirmAcceptAll(dialog) }, actions.onDismissAcceptAll)
+    }
 }
 
 @Composable
@@ -301,7 +355,8 @@ private fun EntryView(
         is Entry.LibraryGroup -> Text(entry.title, style = Popcorn.type.section, color = Popcorn.colors.text,
             modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter, vertical = Popcorn.spacing.s).semantics { heading() })
         is Entry.Upload -> {
-            UploadRow(entry.upload, onStop = { actions.onStopUpload(entry.upload.id) })
+            UploadRow(entry.upload, onStop = { actions.onStopUpload(entry.upload.id) },
+                stopping = entry.upload.id in state.stoppingUploads)
         }
         is Entry.Transfer -> {
             DownloadRow(
@@ -313,7 +368,9 @@ private fun EntryView(
             )
         }
         is Entry.ImportsHeader -> DownloadsSectionHeader("Ready to import", entry.count.takeIf { it > 0 }) {
-            if (entry.acceptAll) QuietButton("Accept all", onClick = actions.onAskAcceptAll, enabled = !locked)
+            if (entry.acceptAll) QuietButton(
+                "Accept all", onClick = { actions.onAskAcceptAll(state.imports) }, enabled = !locked && state.acceptAll == null,
+            )
         }
         is Entry.ImportsFailed -> LoadFailed(entry.message, onRetry = onRetryLoad, title = "Files to import could not be loaded")
         is Entry.Import -> {

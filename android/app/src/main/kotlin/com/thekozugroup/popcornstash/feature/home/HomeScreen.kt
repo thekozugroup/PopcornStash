@@ -122,6 +122,7 @@ fun HomeScreen(
                                 onResume = actions.resume,
                                 onDetails = actions.openItem,
                                 onFromStart = actions.startOver,
+                                bottomClearance = page.bottomClearance,
                             )
                             Spacer(Modifier.height(Popcorn.spacing.xxl - Popcorn.spacing.s))
                         }

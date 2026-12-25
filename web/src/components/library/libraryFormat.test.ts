@@ -45,6 +45,13 @@ describe('photo and home video labels', () => {
   });
 });
 
+it('shows the episode code once, using the visible title and whole tokens', () => {
+  const item = {category: 'episode', title: 'Water · s02e03', season: 2, episode: 3, duration_s: 8} as Item;
+  expect(itemMeta(item)).toBe('8 s');
+  expect(itemMeta({...item, episode_title: 'The coast'})).toBe('S02E03 · 8 s');
+  expect(itemMeta({...item, title: 'S02E030'})).toBe('S02E03 · 8 s');
+});
+
 describe("a show's tile on Home", () => {
   const latest = {season: 2, episode: 3} as Item;
   const show = (item_count: number, new_count: number): Pick<HomeShow, 'item_count' | 'new_count' | 'latest'> => ({

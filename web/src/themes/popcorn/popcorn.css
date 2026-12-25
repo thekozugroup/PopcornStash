@@ -362,7 +362,7 @@
     --popcorn-accent-hover: light-dark(#201E22, #E6E2DF);
     --popcorn-accent-pressed: light-dark(#161517, #C7C3C2);
     --popcorn-accent-hover-tint: light-dark(#161517, #C7C3C2);
-    --popcorn-progress-track: light-dark(#C7C3C2, #161517);
+    --popcorn-progress-track: light-dark(#C7C3C2, #59555A);
     --popcorn-control-well: var(--kozu-subtle);
     --popcorn-item-size: 0.9375rem;
     --popcorn-radius-media: 10px;

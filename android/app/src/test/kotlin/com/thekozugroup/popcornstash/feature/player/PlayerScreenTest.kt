@@ -2,14 +2,27 @@ package com.thekozugroup.popcornstash.feature.player
 
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,7 +37,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.ImageLoader
@@ -34,6 +52,7 @@ import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import com.thekozugroup.popcornstash.privacy.PrivateContent
 import com.thekozugroup.popcornstash.ui.media.LocalStashImages
+import com.thekozugroup.popcornstash.ui.theme.DarkPopcornColors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.CopyOnWriteArrayList
@@ -54,6 +73,7 @@ class PlayerScreenTest {
 
     private val done = mutableListOf<String>()
     private var chromeVisible by mutableStateOf(true)
+    private lateinit var inputMode: InputModeManager
 
     private val actions = PlayerActions(
         onClose = { done += "close" },
@@ -68,6 +88,7 @@ class PlayerScreenTest {
 
     private fun show(state: PlayerUiState, inPictureInPicture: Boolean = false) {
         compose.setContent {
+            inputMode = LocalInputModeManager.current
             PlayerTheme {
                 PlayerScreen(
                     state = state,
@@ -83,12 +104,174 @@ class PlayerScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w393dp-h851dp-mdpi", fontScale = 1.5f)
+    fun largeTextWrapsTheEpisodeHeadingWithoutClipping() {
+        val episode = PlayerSamples.episode
+        show(episode)
+        for (text in listOf(episode.title, requireNotNull(episode.subtitle))) {
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            if (text == episode.title) assertTrue(layout.lineCount > 1)
+            // Compose compares fractional intrinsic width with whole pixels, even
+            // when the line ends well inside its parent. Check the laid-out ink.
+            assertFalse(layout.didOverflowHeight)
+            for (line in 0 until layout.lineCount) {
+                assertTrue(layout.getLineLeft(line) >= -1f)
+                assertTrue(layout.getLineRight(line) <= layout.size.width + 1f)
+            }
+            assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+            assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h240dp-land-mdpi", fontScale = 2f)
+    fun shortWindowKeepsOneReachableSetOfControls() {
+        show(PlayerSamples.episode)
+        val title = compose.onNodeWithText(PlayerSamples.episode.title)
+        val play = compose.onNodeWithTag("play pause")
+        val bar = compose.onNodeWithTag("seek bar")
+        assertTrue(title.getUnclippedBoundsInRoot().bottom <= play.getUnclippedBoundsInRoot().top)
+        assertTrue(play.getUnclippedBoundsInRoot().bottom <= bar.getUnclippedBoundsInRoot().top)
+        compose.onNodeWithContentDescription("Close player").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Audio and quality").performScrollTo().assertIsDisplayed()
+        play.performScrollTo().assertIsDisplayed().performClick()
+        bar.performScrollTo().assertIsDisplayed()
+        val bounds = bar.getUnclippedBoundsInRoot()
+        assertTrue(bounds.right - bounds.left >= 48.dp)
+        bar.performSemanticsAction(SemanticsActions.SetProgress) { it(.5f) }
+        compose.onNodeWithText("Next episode").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("more videos").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf("toggle", "seek 1568000", "next"), done)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h240dp-land-mdpi", fontScale = 2f)
+    fun longTimesLeaveRoomToSeekAtLargeText() {
+        val duration = 12 * 3_600_000L
+        compose.setContent {
+            PlayerTheme {
+                PlayerScreen(PlayerSamples.film.copy(durationMs = duration), { PlayerClock(duration / 2, duration) },
+                    actions, true, {}) { SampleFrame(it) }
+            }
+        }
+        val bar = compose.onNodeWithTag("seek bar").performScrollTo().assertIsDisplayed()
+        val bounds = bar.getUnclippedBoundsInRoot()
+        assertTrue(bounds.right - bounds.left >= 48.dp)
+        bar.performTouchInput { click(Offset(width * .75f, centerY)) }
+        compose.runOnIdle { assertTrue(done.single().removePrefix("seek ").toLong() in duration * 7 / 10..duration * 8 / 10) }
+    }
+
+    @Test
+    fun pictureActionsFollowPlaybackAndFoldState() {
+        var state by mutableStateOf(PlayerSamples.episode.copy(durationMs = 0))
+        var hinge by mutableStateOf<FlexHinge?>(null)
+        compose.setContent {
+            PlayerTheme {
+                PlayerScreen(state, { PlayerSamples.clock }, actions, chromeVisible, { chromeVisible = it },
+                    flexHinge = hinge) { SampleFrame(it) }
+            }
+        }
+        val picture = compose.onNodeWithTag("player tap area")
+        picture.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions))
+        assertEquals("Hide controls", picture.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        picture.performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("Show controls", picture.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+
+        compose.runOnIdle {
+            hinge = FlexHinge(180, 200)
+            state = PlayerSamples.episode
+        }
+        picture.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.RequestFocus))
+        val seeks = picture.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Back 15 seconds", "Forward 15 seconds"), seeks.map { it.label })
+        compose.runOnIdle { seeks.forEach { assertTrue(it.action()) } }
+        assertEquals(listOf("seek ${PlayerSamples.clock.positionMs - 15_000}", "seek ${PlayerSamples.clock.positionMs + 15_000}"), done)
+
+        for (phase in listOf(PlayerPhase.Loading, PlayerPhase.Ended, PlayerPhase.Failed("Stopped", gone = false))) {
+            compose.runOnIdle {
+                hinge = null
+                state = PlayerSamples.episode.copy(phase = phase)
+            }
+            picture.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions))
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.RequestFocus))
+        }
+    }
+
+    @Test
     fun doubleTappingThePictureSeeksFifteenSecondsInEitherDirection() {
         show(PlayerSamples.episode)
         compose.onNodeWithTag("player tap area").performTouchInput { doubleClick(Offset(width * .1f, height * .5f)) }
         compose.onNodeWithText("−15 seconds").assertIsDisplayed()
         compose.onNodeWithTag("player tap area").performTouchInput { doubleClick(Offset(width * .9f, height * .5f)) }
         assertEquals(listOf("seek ${PlayerSamples.clock.positionMs - 15_000}", "seek ${PlayerSamples.clock.positionMs + 15_000}"), done)
+    }
+
+    @Test
+    fun rtlSeekNoticesStayOnTheTappedSide() {
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                PlayerTheme {
+                    PlayerScreen(PlayerSamples.episode, { PlayerSamples.clock }, actions, false, {}) { SampleFrame(it) }
+                }
+            }
+        }
+        val picture = compose.onNodeWithTag("player tap area")
+        val middle = picture.fetchSemanticsNode().boundsInRoot.center.x
+        picture.performTouchInput { doubleClick(Offset(width * .1f, centerY)) }
+        val back = compose.onNodeWithText("−15 seconds").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(back.right <= middle)
+        picture.performTouchInput { doubleClick(Offset(width * .9f, centerY)) }
+        val forward = compose.onNodeWithText("+15 seconds").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(forward.left >= middle)
+        assertEquals(listOf("seek ${PlayerSamples.clock.positionMs - 15_000}", "seek ${PlayerSamples.clock.positionMs + 15_000}"), done)
+    }
+
+    @Test
+    fun bottomEdgeStillSeeksAndRevealsControlsWithoutOpeningSuggestions() {
+        chromeVisible = false
+        show(PlayerSamples.episode.copy(playWhenReady = true))
+        val picture = compose.onNodeWithTag("player tap area")
+        picture.performTouchInput { doubleClick(Offset(width * .9f, bottom - 10)) }
+        assertEquals(listOf("seek ${PlayerSamples.clock.positionMs + 15_000}"), done)
+        assertFalse(chromeVisible)
+        picture.performTouchInput { click(Offset(centerX, bottom - 10)) }
+        compose.mainClock.advanceTimeBy(500)
+        assertTrue(chromeVisible)
+        compose.onNodeWithContentDescription("Close player").assertIsDisplayed()
+        compose.onNodeWithText("No other videos in this library.").assertDoesNotExist()
+    }
+
+    @Test
+    fun swipingUpFromTheHiddenBottomEdgeOpensSuggestionsWithoutSeeking() {
+        chromeVisible = false
+        show(PlayerSamples.episode.copy(playWhenReady = true, recommendations = listOf(PlayerItems.film.item)))
+        compose.onNodeWithTag("player tap area").performTouchInput {
+            swipe(Offset(centerX, bottom - 10), Offset(centerX, centerY), 260)
+        }
+        compose.onNodeWithText("Paper Boats").assertIsDisplayed()
+        assertTrue(done.isEmpty())
+    }
+
+    @Test
+    fun keyboardOutlineFollowsFocusBetweenCentreAndCloseControls() {
+        show(PlayerSamples.episode)
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val buttons = listOf(compose.onNodeWithTag("play pause"), compose.onNodeWithContentDescription("Close player"))
+        for (current in buttons) {
+            current.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+            for (button in buttons) {
+                val pixels = button.captureToImage().toPixelMap()
+                val ring = (0 until pixels.width / 4).any { x ->
+                    pixels[x, pixels.height / 2].toArgb() == DarkPopcornColors.focus.toArgb()
+                }
+                assertEquals(button == current, ring)
+            }
+        }
     }
 
     @Test
@@ -413,6 +596,127 @@ class PlayerScreenTest {
     }
 
     @Test
+    fun keyboardRevealsHiddenControlsAndKeepsFocusPastTimeout() {
+        chromeVisible = false
+        show(PlayerSamples.film.copy(playWhenReady = true))
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        compose.waitUntil(5_000) { inputMode.inputMode == InputMode.Keyboard }
+        val picture = compose.onNodeWithTag("player tap area")
+        val pause = compose.onNodeWithContentDescription("Pause")
+        picture.performSemanticsAction(SemanticsActions.RequestFocus)
+        pause.assertDoesNotExist()
+        picture.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        // Settle the reveal before measuring how long keyboard focus holds the controls.
+        pause.assertIsDisplayed()
+        picture.assertIsFocused()
+        assertTrue(chromeVisible)
+        compose.mainClock.advanceTimeBy(4_000)
+        pause.assertIsDisplayed()
+        picture.assertIsFocused().performKeyInput { pressKey(Key.Spacebar) }
+        pause.assertDoesNotExist()
+        assertFalse(chromeVisible)
+        assertTrue(done.isEmpty())
+    }
+
+    @Test
+    fun seekThumbShowsAnOuterRingOnlyWhileKeyboardFocused() {
+        show(PlayerSamples.film)
+        val bar = compose.onNodeWithTag("seek bar")
+        val thumb = compose.onNodeWithTag("seek thumb", useUnmergedTree = true)
+        val ring = DarkPopcornColors.focus.toArgb()
+        fun checkOutline(expected: Boolean) {
+            val player = compose.onNodeWithTag("player")
+            val pixels = player.captureToImage().toPixelMap()
+            val bounds = thumb.fetchSemanticsNode().boundsInRoot
+            val origin = player.fetchSemanticsNode().boundsInRoot.topLeft
+            val x = (bounds.center.x - origin.x).toInt()
+            // Sample outside the thumb and clear of the horizontal progress track.
+            val top = (bounds.top - origin.y).toInt()
+            val bottom = (bounds.bottom - origin.y).toInt()
+            val band = (bounds.height / 2).toInt()
+            val above = top - band until top
+            val below = bottom until bottom + band
+            for (rows in listOf(above, below)) {
+                assertEquals(
+                    "Seek focus outline outside the thumb in rows $rows",
+                    expected,
+                    rows.any { y -> pixels[x, y].toArgb() == ring },
+                )
+            }
+        }
+
+        checkOutline(false)
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        bar.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        checkOutline(true)
+        compose.onNodeWithContentDescription("Close player").performSemanticsAction(SemanticsActions.RequestFocus)
+        checkOutline(false)
+        assertTrue(done.isEmpty())
+    }
+
+    @Test
+    fun focusedTimelineKeepsControlsVisibleAndHandlesArrowKeys() {
+        compose.mainClock.autoAdvance = false
+        show(PlayerSamples.film.copy(playWhenReady = true))
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val bar = compose.onNodeWithTag("seek bar")
+        bar.performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.mainClock.advanceTimeBy(4_000)
+        bar.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.mainClock.advanceTimeBy(4_000)
+        bar.assertIsFocused()
+        assertTrue(done.single().removePrefix("seek ").toLong() > PlayerSamples.clock.positionMs)
+    }
+
+    @Test
+    fun returningToTouchRestartsAutoHideEvenWithFocus() {
+        // Android cannot be forced back into touch mode by requestInputMode.
+        val mode = object : InputModeManager {
+            override var inputMode by mutableStateOf(InputMode.Keyboard)
+            override fun requestInputMode(inputMode: InputMode) = false
+        }
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides mode) {
+                PlayerTheme {
+                    PlayerScreen(PlayerSamples.film.copy(playWhenReady = true), { PlayerSamples.clock },
+                        actions, chromeVisible, { chromeVisible = it }) { SampleFrame(it) }
+                }
+            }
+        }
+        val picture = compose.onNodeWithTag("player tap area")
+        picture.performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.mainClock.advanceTimeBy(4_000)
+        picture.assertIsFocused()
+        assertTrue(chromeVisible)
+        compose.runOnIdle { mode.inputMode = InputMode.Touch }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertTrue(chromeVisible)
+        compose.mainClock.advanceTimeBy(3_000)
+        assertFalse(chromeVisible)
+    }
+
+    @Test
+    fun moreVideosStaysLegibleOnAWhiteFrameAndOpensTheDrawer() {
+        compose.setContent {
+            PlayerTheme {
+                PlayerScreen(PlayerSamples.film, { PlayerSamples.clock }, actions, true, {}) {
+                    Box(it.background(Color.White))
+                }
+            }
+        }
+        val browse = compose.onNodeWithTag("more videos")
+        val pixels = browse.captureToImage().toPixelMap()
+        val plate = pixels[8, pixels.height / 2].luminance()
+        val ink = (pixels.width / 4 until 3 * pixels.width / 4).maxOf { x ->
+            (pixels.height / 4 until 3 * pixels.height / 4).maxOf { y -> pixels[x, y].luminance() }
+        }
+        assertTrue((ink + .05f) / (plate + .05f) >= 4.5f)
+        browse.performClick()
+        compose.onNodeWithText("No other videos in this library.").assertIsDisplayed()
+    }
+
+    @Test
     fun pausedTheChromeStays() {
         compose.mainClock.autoAdvance = false
         show(PlayerSamples.episode)
@@ -425,6 +729,8 @@ class PlayerScreenTest {
         chromeVisible = false
         show(PlayerSamples.episode.copy(playWhenReady = true, buffering = true))
         compose.onNodeWithTag("play pause").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Loading"))
+        compose.onNodeWithContentDescription("Pause").performClick()
+        assertEquals(listOf("toggle"), done)
         assertTrue(compose.onAllNodesWithDescription("Close player").isEmpty())
     }
 

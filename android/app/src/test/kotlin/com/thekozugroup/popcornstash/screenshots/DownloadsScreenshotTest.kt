@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.thekozugroup.popcornstash.data.api.DownloadKind
 import com.thekozugroup.popcornstash.data.api.VpnState
 import com.thekozugroup.popcornstash.feature.downloads.AcceptAllState
 import com.thekozugroup.popcornstash.feature.downloads.AddLinkState
@@ -90,6 +91,23 @@ class DownloadsScreenshotTest {
 
     @Test fun metadataWaitingLight() = metadataWaiting(false)
     @Test fun metadataWaitingDark() = metadataWaiting(true)
+
+    private fun publishing(dark: Boolean) {
+        // A received file can still be waiting for storage verification. The
+        // guidance needs room without obscuring the next transfer's controls.
+        val pending = s.queued.copy(
+            kind = DownloadKind.Upload,
+            name = "Ridgeline at sunrise.mp4",
+            source = "",
+            progress = 1.0,
+            error = "The server could not verify the upload or its destination. Keep the original and ask the owner to check the storage mount and any conflicting files before retrying.",
+        )
+        show(s.content().copy(inProgress = listOf(pending, s.downloading), uploads = emptyList()), dark)
+        compose.onRoot().captureRoboImage(screenshot(if (dark) "downloads-publishing-dark" else "downloads-publishing-light"))
+    }
+
+    @Test fun publishingLight() = publishing(false)
+    @Test fun publishingDark() = publishing(true)
 
     @Test
     fun readyToImportLight() {

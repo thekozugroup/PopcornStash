@@ -175,7 +175,7 @@ fun SignedInApp(
                         requests.openHome(place.libraryId?.let { HomeRoute.Library(it, place.name, place.icon.orEmpty()) } ?: HomeRoute.OtherFiles)
                     },
                 )
-                Tab.Home -> HomeTab(
+                Tab.Home, Tab.Search -> HomeTab(
                     page = page,
                     services = library,
                     user = user,
@@ -184,14 +184,8 @@ fun SignedInApp(
                     onManageLibrary = { id ->
                         requests.openSettings(if (id == null) SettingsRoute.NewLibrary() else SettingsRoute.EditLibrary(id))
                     },
-                    open = requests.home,
+                    open = requests.home.takeIf { page.tab == Tab.Home },
                     onOpened = requests::homeOpened,
-                )
-                Tab.Search -> com.thekozugroup.popcornstash.feature.library.FileBrowserScreen(
-                    onSettings = page.openSettings,
-                    services = library, bottomClearance = page.bottomClearance,
-                    isOwner = user.role == com.thekozugroup.popcornstash.data.api.Role.Owner,
-                    onOpen = { requests.openHome(HomeRoute.Item(it.id, it.title)) },
                 )
                 Tab.Settings -> SettingsTab(
                     page = page,

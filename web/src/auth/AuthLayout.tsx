@@ -13,12 +13,15 @@ const styles = stylex.create({
   page: {
     minHeight: '100dvh',
     display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    overflowWrap: 'anywhere',
     placeItems: 'center',
     paddingBlock: {default: 48, '@media (max-width: 520px)': 32},
     paddingInline: {default: 24, '@media (max-width: 520px)': 16},
   },
   column: {
     width: '100%',
+    minWidth: 0,
     maxWidth: 440,
     display: 'flex',
     flexDirection: 'column',
@@ -57,7 +60,7 @@ export interface AuthLayoutProps {
 export function AuthLayout({title, subtitle, children, footnote}: AuthLayoutProps) {
   useDocumentTitle(title);
   return (
-    <main id="main" tabIndex={-1} {...stylex.props(styles.page)}>
+    <main id="main" tabIndex={-1} data-popcorn-auth {...stylex.props(styles.page)}>
       <div {...stylex.props(styles.column)}>
         <div {...stylex.props(styles.brand)}>
           <Brand href={null} />

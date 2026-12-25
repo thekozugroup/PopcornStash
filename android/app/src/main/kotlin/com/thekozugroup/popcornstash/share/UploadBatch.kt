@@ -1,8 +1,10 @@
 package com.thekozugroup.popcornstash.share
 
 import com.thekozugroup.popcornstash.data.api.StashJson
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.Serializable
 import java.io.File
+import java.io.IOException
 
 /** One file someone shared to PopcornStash, as the share sheet read it from its provider. */
 @Serializable
@@ -20,6 +22,12 @@ data class SharedFile(
     /** Uploaded and completed (`/complete` answered). */
     val done: Boolean = false,
     val libraryId: String? = null,
+    /** POSTs without a recorded answer. A retry cannot resolve an earlier lost response. */
+    val unresolvedCreates: Int = 0,
+    /** All bytes are on the server. Only a status check may follow, even after restart. */
+    val publishing: Boolean = false,
+    /** Local MediaStore revision when available. Never sent with UploadCreate. */
+    val providerGeneration: Long? = null,
 )
 
 /**
@@ -46,6 +54,7 @@ data class UploadBatchProgress(
     val totalBytes: Long?,
     /** Queued but not running yet (waiting for a connection, or for the job to start). */
     val waiting: Boolean,
+    val publishing: Boolean = false,
 ) {
     val totalFiles: Int get() = names.size
 
@@ -61,15 +70,43 @@ data class UploadBatchProgress(
  * belongs to the person signed in; signing out deletes the folder.
  */
 class UploadBatchStore(private val dir: File) {
+    // One runner per batch. Only a live request can reconcile a pending POST after Stop.
+    private val creations = mutableMapOf<String, CompletableDeferred<Boolean>>()
+
+    @Synchronized
+    internal fun beginCreation(id: String, index: Int): CompletableDeferred<Boolean> {
+        if (id in creations) throw UploadStoppedException()
+        update(id, index) { it.copy(unresolvedCreates = it.unresolvedCreates + 1) }
+            ?: throw UploadStoppedException()
+        return CompletableDeferred<Boolean>().also { creations[id] = it }
+    }
+
+    @Synchronized
+    internal fun creation(id: String) = creations[id]
+
+    @Synchronized
+    internal fun endCreation(id: String, pending: CompletableDeferred<Boolean>) {
+        if (creations[id] === pending) creations.remove(id)
+    }
+
+    /** Explicit sign-out can still clean up late replies before logout. */
+    @Synchronized
+    internal fun takeForSignOut(): Pair<List<UploadBatch>, List<CompletableDeferred<Boolean>>> {
+        val batches = all()
+        dir.deleteRecursively()
+        return batches to creations.values.toList()
+    }
+
     @Synchronized
     fun save(batch: UploadBatch) {
         dir.mkdirs()
         val target = file(batch.id)
         val temporary = File(dir, "${batch.id}.tmp")
-        temporary.writeText(StashJson.encodeToString(UploadBatch.serializer(), batch))
-        if (!temporary.renameTo(target)) {
-            target.delete()
-            temporary.renameTo(target)
+        try {
+            temporary.writeText(StashJson.encodeToString(UploadBatch.serializer(), batch))
+            if (!temporary.renameTo(target)) throw IOException("Could not save upload progress.")
+        } finally {
+            temporary.delete()
         }
     }
 
@@ -100,6 +137,8 @@ class UploadBatchStore(private val dir: File) {
 
     @Synchronized
     fun clear() {
+        // Session revoked or replaced. No late request may act on a subsequent session.
+        creations.clear()
         dir.deleteRecursively()
     }
 

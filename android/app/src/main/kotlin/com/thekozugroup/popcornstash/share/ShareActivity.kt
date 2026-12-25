@@ -2,6 +2,7 @@ package com.thekozugroup.popcornstash.share
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -20,10 +21,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.thekozugroup.popcornstash.PopcornStashApplication
+import com.thekozugroup.popcornstash.data.api.Download
+import com.thekozugroup.popcornstash.data.session.Session
+import com.thekozugroup.popcornstash.feature.downloads.DownloadsController
+import com.thekozugroup.popcornstash.feature.downloads.DownloadsHolders
 import com.thekozugroup.popcornstash.navigation.OpenTab
 import com.thekozugroup.popcornstash.navigation.Tab
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -78,6 +84,14 @@ class ShareActivity : PrivateActivity() {
                         onUpload = ::confirmUpload,
                         onOpenApp = { open(Tab.Home) },
                         onOpenDownloads = { open(Tab.Downloads) },
+                        onReviewFiles = { added ->
+                            val uploads = container.uploads
+                            openSharedReview(model.controller, added) { session ->
+                                DownloadsHolders.forSession(session, uploads.progress) { id ->
+                                    session.scope.launch { uploads.stop(id, session.api) }
+                                }.controller
+                            }
+                        },
                         onClose = ::finish,
                     ),
                 )
@@ -108,11 +122,20 @@ class ShareActivity : PrivateActivity() {
     private suspend fun describeAll(uris: List<Uri>): List<SharedFile> = withContext(Dispatchers.IO) {
         uris.mapIndexed { index, uri -> describeSharedFile(contentResolver, uri, "Shared file ${index + 1}") }
     }
+}
 
-    private fun open(tab: Tab) {
-        startActivity(OpenTab.intent(this, tab))
-        finish()
-    }
+/** Keep the private result in the session. Back dismisses the picker over Downloads. */
+internal fun Activity.openSharedReview(
+    controller: ShareController,
+    added: Download,
+    downloadsFor: (Session) -> DownloadsController,
+) {
+    if (!isFinishing && controller.reviewFiles(added, downloadsFor)) open(Tab.Downloads)
+}
+
+private fun Activity.open(tab: Tab) {
+    startActivity(OpenTab.intent(this, tab))
+    finish()
 }
 
 /** Keeps the share sheet's controller (and a link being added) through a rotation. */

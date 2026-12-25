@@ -1,7 +1,40 @@
 import {afterEach, expect, it, vi} from 'vitest';
+import {downloads} from './client';
 import {finishCompletedFiles, getTransferFiles, skipTransferFile} from './downloadFiles';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('sends reviewed indices separately from the new selection, including an empty expectation', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({id: 'test/1'}))
+    .mockResolvedValueOnce(new Response(null, {status: 204}));
+  vi.stubGlobal('fetch', fetcher);
+  await downloads.startTorrent('test/1', [5], []);
+  await downloads.selectFiles('test/1', [3, 5], [5]);
+  expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method, JSON.parse(init?.body as string)])).toEqual([
+    ['/api/downloads/test%2F1/start', 'POST', {indices: [5], expected_selected: []}],
+    ['/api/downloads/test%2F1/files', 'PUT', {indices: [3, 5], expected_selected: [5]}],
+  ]);
+});
+
+it('bounds all four file writes and reports an uncertain outcome without retrying', async () => {
+  const deadline = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  const fetcher = vi.fn<typeof fetch>((_, init) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('Timed out', 'TimeoutError')));
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  const writes = [
+    downloads.startTorrent('test', [5], []), downloads.selectFiles('test', [5], [3]),
+    skipTransferFile('test', 5), finishCompletedFiles('test', {expectedSelected: [5], expectedComplete: new Set([5])}),
+  ];
+  expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([15000, 15000, 15000, 15000]);
+  deadline.abort();
+  await Promise.all(writes.map(write => expect(write).rejects.toThrow(/may have gone through/)));
+  expect(fetcher).toHaveBeenCalledTimes(4);
+});
 
 it('loads only the open torrent and passes the cancellation signal', async () => {
   const snapshot = {ready: true, review_required: false, files: []};

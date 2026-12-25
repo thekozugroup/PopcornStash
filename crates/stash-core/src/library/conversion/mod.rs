@@ -11,16 +11,17 @@ mod tests;
 use super::{
     Library,
     cleanup::{Root, fingerprint},
-    defs, repo,
+    repo,
 };
 use crate::{
     CoreError, Result,
-    db::Db,
-    models::{ItemRow, ItemStatus, MediaKind},
+    db::{Db, begin_write},
+    models::{ContentType, ItemRow, ItemStatus, MediaKind},
     new_id, now,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, Row, SqliteConnection};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
@@ -80,6 +81,8 @@ pub struct JobView {
 }
 #[derive(Debug, Serialize)]
 pub struct View {
+    pub library_name: String,
+    pub policy_token: String,
     pub policy: Policy,
     pub encoders: Vec<Encoder>,
     pub pending: i64,
@@ -88,25 +91,97 @@ pub struct View {
     pub jobs: Vec<JobView>,
 }
 
-async fn policy(db: &Db, id: &str) -> Result<(Policy, i64)> {
-    let p = sqlx::query_as::<_, Policy>(
-        "SELECT enabled,codec,quality,compute FROM library_conversion WHERE library_id=?",
-    )
-    .bind(id)
-    .fetch_optional(db)
-    .await?
-    .unwrap_or_default();
-    let revision = sqlx::query_scalar("SELECT revision FROM library_conversion WHERE library_id=?")
+struct PolicySnapshot {
+    library_name: String,
+    content_type: ContentType,
+    policy: Policy,
+    revision: i64,
+}
+
+impl PolicySnapshot {
+    // Read the name and the exact policy generation together, including libraries
+    // that have never had a policy saved.
+    async fn load(conn: &mut SqliteConnection, id: &str) -> Result<Option<Self>> {
+        let row = sqlx::query(
+            "SELECT l.name, l.content_type, p.enabled, p.codec, p.quality, p.compute, p.revision
+             FROM libraries l LEFT JOIN library_conversion p ON p.library_id = l.id
+             WHERE l.id = ?",
+        )
         .bind(id)
-        .fetch_optional(db)
+        .fetch_optional(conn)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let revision: Option<i64> = row.try_get("revision")?;
+        Ok(Some(Self {
+            library_name: row.try_get("name")?,
+            content_type: row.try_get("content_type")?,
+            policy: if revision.is_some() {
+                Policy::from_row(&row)?
+            } else {
+                Policy::default()
+            },
+            revision: revision.unwrap_or(0),
+        }))
+    }
+
+    fn token(&self, id: &str) -> Result<String> {
+        let bytes = serde_json::to_vec(&(id, &self.library_name, &self.policy, self.revision))?;
+        Ok(hex::encode(Sha256::digest(bytes)))
+    }
+}
+
+async fn policy(db: &Db, id: &str) -> Result<(Policy, i64)> {
+    // A worker whose library was deleted must stop as if conversion was disabled.
+    let mut conn = db.acquire().await?;
+    Ok(PolicySnapshot::load(&mut conn, id)
         .await?
-        .unwrap_or(0);
-    Ok((p, revision))
+        .map(|s| (s.policy, s.revision))
+        .unwrap_or_default())
+}
+
+async fn video_policy(db: &Db, id: &str) -> Result<PolicySnapshot> {
+    let mut conn = db.acquire().await?;
+    video_policy_conn(&mut conn, id, None).await
+}
+
+async fn video_policy_conn(
+    conn: &mut SqliteConnection,
+    id: &str,
+    expected: Option<&str>,
+) -> Result<PolicySnapshot> {
+    let snapshot = PolicySnapshot::load(conn, id)
+        .await?
+        .ok_or(CoreError::NotFound)?;
+    if snapshot.content_type != ContentType::Video {
+        return Err(CoreError::invalid(
+            "Automatic conversion is available for video libraries.",
+        ));
+    }
+    if let Some(token) = expected
+        && token != snapshot.token(id)?
+    {
+        return Err(CoreError::conflict(
+            "The library name or conversion settings changed. Refresh and review them before trying again.",
+        ));
+    }
+    Ok(snapshot)
 }
 
 pub async fn view(lib: &Library, id: &str) -> Result<View> {
-    require_video(lib, id).await?;
-    let (policy, revision) = policy(&lib.db, id).await?;
+    let snapshot = video_policy(&lib.db, id).await?;
+    view_with_policy(lib, id, snapshot).await
+}
+
+async fn view_with_policy(lib: &Library, id: &str, snapshot: PolicySnapshot) -> Result<View> {
+    let policy_token = snapshot.token(id)?;
+    let PolicySnapshot {
+        library_name,
+        policy,
+        revision,
+        ..
+    } = snapshot;
     let jobs = sqlx::query_as("SELECT j.id,j.item_id,COALESCE(i.title,'Unavailable video') AS title,j.state,j.progress,j.encoder,j.message,j.saved_bytes,CAST(substr(j.source_version,1,instr(j.source_version,':')-1) AS INTEGER) AS original_bytes,CASE WHEN j.state='complete' THEN CAST(substr(j.source_version,1,instr(j.source_version,':')-1) AS INTEGER)-j.saved_bytes ELSE NULL END AS result_bytes,j.updated_at FROM conversion_jobs j LEFT JOIN items i ON i.id=j.item_id WHERE j.library_id=? AND j.activity_hidden=0 ORDER BY CASE WHEN j.state IN ('encoding','verifying','publishing') THEN 0 ELSE 1 END,j.updated_at DESC,j.rowid DESC LIMIT 30")
         .bind(id).fetch_all(&lib.db).await?;
     let pending = sqlx::query_scalar("SELECT COUNT(*) FROM items i WHERE i.library_id=? AND i.kind='video' AND i.status='ready' AND i.place='library' AND NOT EXISTS (SELECT 1 FROM downloads d WHERE d.state IN ('queued','downloading','paused','seeding','sorting') AND (d.id=i.source_download_id OR EXISTS (SELECT 1 FROM download_items di WHERE di.download_id=d.id AND di.item_id=i.id))) AND NOT EXISTS (SELECT 1 FROM conversion_jobs j WHERE j.item_id=i.id AND j.revision=? AND (j.source_version=CAST(i.size AS TEXT)||':'||CAST(i.mtime AS TEXT)||':'||COALESCE(i.quick_hash,'') OR (j.state='complete' AND j.library_id=i.library_id AND j.output_version=CAST(i.size AS TEXT)||':'||CAST(i.mtime AS TEXT)||':'||COALESCE(i.quick_hash,''))))")
@@ -114,6 +189,8 @@ pub async fn view(lib: &Library, id: &str) -> Result<View> {
     let retryable = sqlx::query_scalar("SELECT COUNT(*) FROM conversion_jobs WHERE library_id=? AND state IN ('failed','cancelled') AND stage IS NULL")
         .bind(id).fetch_one(&lib.db).await?;
     Ok(View {
+        library_name,
+        policy_token,
         retryable,
         policy,
         encoders: process::encoders().await.clone(),
@@ -123,46 +200,58 @@ pub async fn view(lib: &Library, id: &str) -> Result<View> {
     })
 }
 
-async fn require_video(lib: &Library, id: &str) -> Result<()> {
-    let def = defs::load_one(&lib.db, id)
-        .await?
-        .ok_or(CoreError::NotFound)?;
-    if def.row.content_type.as_str() != "video" {
-        return Err(CoreError::invalid(
-            "Automatic conversion is available for video libraries.",
-        ));
-    }
-    Ok(())
+pub async fn save(lib: &Library, id: &str, p: Policy) -> Result<View> {
+    save_if_current(lib, id, p, None).await
 }
 
-pub async fn save(lib: &Library, id: &str, p: Policy) -> Result<View> {
+pub async fn save_if_current(
+    lib: &Library,
+    id: &str,
+    p: Policy,
+    expected: Option<&str>,
+) -> Result<View> {
     p.validate()?;
-    let _guard = lib.lock_moves().await?;
-    require_video(lib, id).await?;
-    // Only changed policies create a new pass. Polls/retries never reset history.
-    let (previous, _) = policy(&lib.db, id).await?;
-    if previous != p {
+    let guard = lib.lock_moves().await?;
+    // Name-only edits skip the move lock. Take the same SQLite write lock as
+    // edit_library before comparing, and keep it through the mutation.
+    let mut tx = begin_write(&lib.db).await?;
+    let mut snapshot = video_policy_conn(&mut tx, id, expected).await?;
+    // Even a no-op save must match the reviewed generation.
+    let modified = snapshot.policy != p;
+    if modified {
         sqlx::query("INSERT INTO library_conversion(library_id,enabled,codec,quality,compute) VALUES(?,?,?,?,?) ON CONFLICT(library_id) DO UPDATE SET enabled=excluded.enabled,codec=excluded.codec,quality=excluded.quality,compute=excluded.compute,revision=revision+1")
-            .bind(id).bind(p.enabled).bind(&p.codec).bind(&p.quality).bind(&p.compute).execute(&lib.db).await?;
+            .bind(id).bind(p.enabled).bind(&p.codec).bind(&p.quality).bind(&p.compute).execute(&mut *tx).await?;
+        snapshot = video_policy_conn(&mut tx, id, None).await?;
     }
-    drop(_guard);
-    if previous != p {
+    tx.commit().await?;
+    drop(guard);
+    if modified {
         changed(lib, "settings");
     }
-    view(lib, id).await
+    // Keep this writer's policy for the response and audit, even if another
+    // writer commits while the activity and encoder information is loading.
+    view_with_policy(lib, id, snapshot).await
 }
 
 pub async fn retry(lib: &Library, id: &str) -> Result<View> {
-    require_video(lib, id).await?;
+    retry_if_current(lib, id, None).await
+}
+
+pub async fn retry_if_current(lib: &Library, id: &str, expected: Option<&str>) -> Result<View> {
+    let guard = lib.lock_moves().await?;
+    let mut tx = begin_write(&lib.db).await?;
+    let snapshot = video_policy_conn(&mut tx, id, expected).await?;
     sqlx::query("DELETE FROM conversion_jobs WHERE library_id=? AND state IN ('failed','cancelled') AND stage IS NULL")
-        .bind(id).execute(&lib.db).await?;
+        .bind(id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    drop(guard);
     changed(lib, "retry");
-    view(lib, id).await
+    view_with_policy(lib, id, snapshot).await
 }
 
 /// Hide finished activity without erasing deduplication, savings or recovery journals.
 pub async fn clear_activity(lib: &Library, id: &str) -> Result<View> {
-    require_video(lib, id).await?;
+    video_policy(&lib.db, id).await?;
     sqlx::query("UPDATE conversion_jobs SET activity_hidden=1 WHERE library_id=? AND stage IS NULL AND state IN ('complete','skipped','failed','cancelled') AND activity_hidden=0")
         .bind(id).execute(&lib.db).await?;
     changed(lib, "activity_cleared");

@@ -1,4 +1,4 @@
-import {request} from './client';
+import {request, torrentWrite} from './client';
 import type {Download, TorrentFile, TorrentFiles} from './types';
 
 export interface TransferFile extends TorrentFile {
@@ -15,21 +15,16 @@ export function getTransferFiles(id: string, signal?: AbortSignal) {
   return request<TransferFiles>(`/api/downloads/${encodeURIComponent(id)}/files`, {signal});
 }
 
-export function skipTransferFile(id: string, index: number) {
-  return request<void>(`/api/downloads/${encodeURIComponent(id)}/files/${index}/skip`, {
-    method: 'POST', json: {},
-  });
+export function skipTransferFile(id: string, index: number, signal?: AbortSignal) {
+  return torrentWrite<void>(`/api/downloads/${encodeURIComponent(id)}/files/${index}/skip`, 'POST', {}, signal);
 }
 
 export function finishCompletedFiles(id: string, reviewed?: {
   expectedSelected: readonly number[];
   expectedComplete: ReadonlySet<number>;
-}) {
-  return request<Download>(`/api/downloads/${encodeURIComponent(id)}/finish-completed`, {
-    method: 'POST',
-    json: reviewed ? {
-      expected_selected: reviewed.expectedSelected,
-      expected_complete: [...reviewed.expectedComplete].sort((a, b) => a - b),
-    } : {},
-  });
+}, signal?: AbortSignal) {
+  return torrentWrite<Download>(`/api/downloads/${encodeURIComponent(id)}/finish-completed`, 'POST', reviewed ? {
+    expected_selected: reviewed.expectedSelected,
+    expected_complete: [...reviewed.expectedComplete].sort((a, b) => a - b),
+  } : {}, signal);
 }

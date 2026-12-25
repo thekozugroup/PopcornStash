@@ -378,14 +378,25 @@ export const home = {
   get: (signal?: AbortSignal) => get<HomeResponse>('/api/home', undefined, signal),
 };
 
+// A lost reply must not strand owners inside the confirmation sheet. After
+// any failure the live view requires a new read before actions are available.
+function conversionWrite(token?: string): RequestOptions {
+  return {
+    signal: AbortSignal.timeout(15000),
+    headers: token === undefined ? undefined : {'X-Stash-Policy-Token': token},
+  };
+}
+
 export const libraries = {
   feed: (id: string, cursor?: string, signal?: AbortSignal) => get<VideoFeed>(`/api/libraries/${enc(id)}/feed`, {cursor}, signal),
-  clearTranscodingActivity: () => post<TranscodingOverview>('/api/transcoding/clear'),
-  clearConversionActivity: (id: string) => post<ConversionView>(`/api/libraries/${enc(id)}/conversion/clear`),
+  clearTranscodingActivity: () => post<TranscodingOverview>('/api/transcoding/clear', {}, conversionWrite()),
+  clearConversionActivity: (id: string) => post<ConversionView>(`/api/libraries/${enc(id)}/conversion/clear`, {}, conversionWrite()),
   transcoding: (signal?: AbortSignal) => get<TranscodingOverview>('/api/transcoding', undefined, signal),
   conversion: (id: string, signal?: AbortSignal) => get<ConversionView>(`/api/libraries/${enc(id)}/conversion`, undefined, signal),
-  saveConversion: (id: string, policy: ConversionPolicy) => put<ConversionView>(`/api/libraries/${enc(id)}/conversion`, policy),
-  retryConversion: (id: string) => post<ConversionView>(`/api/libraries/${enc(id)}/conversion/retry`),
+  saveConversion: (id: string, policy: ConversionPolicy, token?: string) =>
+    request<ConversionView>(`/api/libraries/${enc(id)}/conversion`, {method: 'PUT', json: policy, ...conversionWrite(token)}),
+  retryConversion: (id: string, token?: string) =>
+    post<ConversionView>(`/api/libraries/${enc(id)}/conversion/retry`, {}, conversionWrite(token)),
   previewFlatten: (id: string, key: string) => post<FlattenPreview>(`/api/libraries/${enc(id)}/download-folders/flatten-preview`, {key}),
   flattenDownload: (id: string, key: string, token: string) => post<BatchResult>(`/api/libraries/${enc(id)}/download-folders/flatten`, {key, token}),
   downloadTree: (id:string,key:string,folder:string,signal?:AbortSignal) => get<DownloadTree>(`/api/libraries/${enc(id)}/download-folders/contents`,{key,folder},signal),
@@ -436,6 +447,7 @@ export const items = {
         download_group: query.download_group,
         download_folder: query.download_folder,
         include_inbox: query.include_inbox,
+        file_type: query.file_type,
         place: query.place,
         category: query.category,
         q: query.q,
@@ -486,23 +498,43 @@ export const trash = {
   empty: () => del<{deleted: number}>('/api/trash'),
 };
 
+/** A lost reply does not mean the engine cancelled the operation. Never retry here. */
+export async function torrentWrite<T>(path: string, method: 'POST' | 'PUT', json: unknown, signal?: AbortSignal) {
+  const deadline = AbortSignal.timeout(15_000);
+  try {
+    return await request<T>(path, {method, json, signal: signal ? AbortSignal.any([signal, deadline]) : deadline});
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408) throw cause;
+    throw new ApiError('network', 'No confirmation received. The change may have gone through. Check the refreshed files before trying again.', 0);
+  }
+}
+
+/** Bind download creation to the account that initiated the action. */
+export interface DownloadSession {userId: string; signal: AbortSignal}
+const downloadOptions = ({userId, signal}: DownloadSession) => ({
+  headers: {'X-PopcornStash-User': userId}, signal,
+});
+
 export const downloads = {
   list: (state: DownloadFilter = 'all', limit?: number, signal?: AbortSignal) =>
     get<DownloadList>('/api/downloads', {state, limit}, signal),
   /** http(s) URL or magnet link. */
-  create: (body: DownloadCreateRequest) => post<Download>('/api/downloads', body),
+  create: (body: DownloadCreateRequest, session: DownloadSession) =>
+    post<Download>('/api/downloads', body, downloadOptions(session)),
   /** `.torrent` file up to 10 MB. */
-  addTorrent: (file: File, libraryId?: string, fileTypes?: TorrentFileKind[], fileRules?: TorrentFileRules) => {
+  addTorrent: (file: File, session: DownloadSession, libraryId?: string, fileTypes?: TorrentFileKind[], fileRules?: TorrentFileRules) => {
     const form = new FormData();
     form.append('file', file, file.name);
     if (libraryId) form.append('library_id', libraryId);
     if (fileTypes) form.append('file_types', JSON.stringify(fileTypes));
     if (fileRules) form.append('file_rules', JSON.stringify(fileRules));
-    return request<Download>('/api/downloads/torrent', {method: 'POST', body: form});
+    return request<Download>('/api/downloads/torrent', {method: 'POST', body: form, ...downloadOptions(session)});
   },
   files: (id: string, signal?: AbortSignal) => get<TorrentFiles>(`/api/downloads/${enc(id)}/files`, {}, signal),
-  startTorrent: (id: string, indices: number[]) => post<Download>(`/api/downloads/${enc(id)}/start`, {indices}),
-  selectFiles: (id: string, indices: number[]) => put<void>(`/api/downloads/${enc(id)}/files`, {indices}),
+  startTorrent: (id: string, indices: number[], expectedSelected: number[], signal?: AbortSignal) =>
+    torrentWrite<Download>(`/api/downloads/${enc(id)}/start`, 'POST', {indices, expected_selected: expectedSelected}, signal),
+  selectFiles: (id: string, indices: number[], expectedSelected: number[], signal?: AbortSignal) =>
+    torrentWrite<void>(`/api/downloads/${enc(id)}/files`, 'PUT', {indices, expected_selected: expectedSelected}, signal),
   setRules: (id: string, rules: TorrentFileRules) => put<void>(`/api/downloads/${enc(id)}/rules`, rules),
   pause: (id: string) => post<Download>(`/api/downloads/${enc(id)}/pause`, {}),
   resume: (id: string) => post<Download>(`/api/downloads/${enc(id)}/resume`, {}),
@@ -523,6 +555,8 @@ export const uploads = {
     }),
   status: (id: string, signal?: AbortSignal) =>
     get<UploadStatus>(`/api/uploads/${enc(id)}`, undefined, signal),
+  verify: (id: string, part: {offset: number; received: number; sha256: string}, signal: AbortSignal) =>
+    post<{matches: boolean}>(`/api/uploads/${enc(id)}/verify`, part, {signal}),
   complete: (id: string) => post<Download>(`/api/uploads/${enc(id)}/complete`, {}),
   cancel: (id: string) => del(`/api/uploads/${enc(id)}`),
 };

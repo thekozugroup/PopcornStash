@@ -31,7 +31,7 @@ fun ConfirmDialog(
 ) {
     val colors = Popcorn.colors
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (enabled) onDismiss() },
         title = { Text(title) },
         text = text,
         confirmButton = {
@@ -43,7 +43,7 @@ fun ConfirmDialog(
                     contentColor = if (destructive) colors.error else colors.text,
                     disabledContentColor = colors.textMuted,
                 ),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).actionFocus(),
             ) { Text(confirm, style = Popcorn.type.action) }
         },
         dismissButton = {
@@ -52,7 +52,7 @@ fun ConfirmDialog(
                 enabled = enabled,
                 shape = Popcorn.shapes.control,
                 colors = ButtonDefaults.textButtonColors(contentColor = colors.text, disabledContentColor = colors.textMuted),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).actionFocus(),
             ) { Text("Cancel", style = Popcorn.type.action) }
         },
         containerColor = colors.surface,

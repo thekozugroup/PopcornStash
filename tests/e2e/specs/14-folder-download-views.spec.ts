@@ -4,6 +4,42 @@ import {env, LIBRARY} from '../helpers/env';
 
 test.use({storageState: async ({}, use) => use(env.ownerState)});
 
+test.describe('compact landscape playback shelves', () => {
+  test.use({viewport: {width: 680, height: 380}, isMobile: true, hasTouch: true});
+
+  test('resume links and the next heading clear the dock at larger text sizes', async ({page}) => {
+    const videos = ['Base camp', 'The fox kits', 'Before sunrise'].map((title, index) => ({
+      id: `resume-${index}`, library_id: LIBRARY.movies, title, rel_path: `${index}.mp4`,
+      kind: 'video', category: 'movie', place: 'library', status: 'ready', duration_s: 4500,
+      progress: {position_s: 1200, duration_s: 4500, finished: false},
+    }));
+    const shelves = {continue_watching: videos.slice(0, 2), suggested: videos.slice(2)};
+    await page.route('**/api/home', route => route.fulfill({json: {
+      ...shelves, other_files_count: 0, inbox_count: 0, total_bytes: 0,
+      libraries: [{library: {id: LIBRARY.movies, name: 'Movies', icon: 'film', content_type: 'video',
+        structure: 'one_offs', layout: 'posters', item_count: 3}, recent: videos, shows: [], show_posters: {}}],
+    }}));
+    await page.route('**/api/downloads', route => route.fulfill({json: {items: []}}));
+    await page.route(url => url.pathname === `/api/libraries/${LIBRARY.movies}/feed`, route => route.fulfill({json: {
+      ...shelves, recent: [], collections: [], next_cursor: null,
+    }}));
+    for (const path of ['/', `/libraries/${LIBRARY.movies}`]) {
+      await page.goto(path);
+      await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+      const heading = page.getByRole('heading', {name: 'Suggested for you'});
+      await expect(heading).toBeVisible();
+      const links = page.getByRole('link', {name: /^Resume /});
+      await expect(links).toHaveCount(2);
+      await page.evaluate(() => document.fonts.ready);
+      const dockTop = await page.locator('[data-kozu-dock]').evaluate(el => el.getBoundingClientRect().top);
+      for (const element of [links.first(), links.last(), heading]) {
+        await expect(element).toBeInViewport({ratio: 0.99});
+        expect(await element.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(dockTop);
+      }
+    }
+  });
+});
+
 test('folder options show the hierarchy and bulk selection on demand', async ({page}) => {
   const folder = {key: 'download:example', name: 'Example collection', item_count: 1, size: 2048, added_at: 1, custom: false};
   const base = `/api/libraries/${LIBRARY.movies}/download-folders`;
@@ -77,6 +113,11 @@ test('grouping keeps both status sections and rapid file scrolling stays within 
     index, path: `Example clip ${index.toString().padStart(3, '0')}.mp4`, size: 600_000, kind: 'video', selected: true,
   }));
   let loads = 0;
+  const starts: number[][] = [];
+  await page.route('**/api/downloads/fixture-torrent/start', route => {
+    starts.push(route.request().postDataJSON().indices);
+    return route.fulfill({json: {...torrent, state: 'downloading', error: null}});
+  });
   await page.route(url => url.pathname === '/api/downloads', route => route.fulfill({json: {items: [torrent, finished]}}));
   await page.route('**/api/downloads/fixture-torrent/files', route => {
     loads++;
@@ -99,12 +140,23 @@ test('grouping keeps both status sections and rapid file scrolling stays within 
   await scroll.hover();
   for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 3600);
   await expect.poll(() => scroll.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(2);
-  const last = dialog.getByRole('checkbox', {name: files[99].path});
+  const rows = dialog.getByRole('list', {name: 'Torrent files'}).getByRole('checkbox');
+  await expect(rows).toHaveCount(100);
+  const last = rows.nth(99);
+  await expect(last).toHaveAccessibleName('Example clip 099.mp4');
   await expect(last).toBeVisible();
   await last.uncheck();
   await expect(last).not.toBeChecked();
-  await expect.poll(() => loads).toBeGreaterThan(1);
+  const previousLoads = loads;
+  await dialog.getByRole('button', {name: 'Show more'}).click();
+  await expect(rows).toHaveCount(200);
+  await rows.nth(100).uncheck();
+  await expect.poll(() => loads).toBeGreaterThan(previousLoads);
   await expect(last).not.toBeChecked();
-  await expect(dialog.getByRole('button', {name: 'Start download'})).toBeInViewport();
+  await expect(rows.nth(100)).not.toBeChecked();
+  const start = dialog.getByRole('button', {name: 'Start download'});
+  await expect(start).toBeInViewport();
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await start.click();
+  await expect.poll(() => starts).toEqual([files.map(file => file.index).filter(i => i !== 99 && i !== 100)]);
 });

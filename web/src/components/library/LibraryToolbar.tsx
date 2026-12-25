@@ -7,7 +7,7 @@ import {HStack} from '@astryxdesign/core/Layout';
 import {Selector} from '@astryxdesign/core/Selector';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {ToggleButton} from '@astryxdesign/core/ToggleButton';
-import {Search, Star} from 'lucide-react';
+import {ArrowDownAZ, CalendarArrowDown, Search, Star} from 'lucide-react';
 import {useEffect, useState, type ReactNode} from 'react';
 
 const styles = stylex.create({
@@ -33,6 +33,8 @@ const styles = stylex.create({
   },
   controls: {
     display: 'flex',
+    minWidth: 0,
+    maxWidth: '100%',
     alignItems: 'center',
     gap: 8,
     flexWrap: 'wrap',
@@ -101,7 +103,7 @@ export function LibraryToolbar<T extends string>({
         <TextInput
           label={searchLabel}
           isLabelHidden
-          placeholder={searchLabel}
+          placeholder="Search"
           value={draft}
           onChange={setDraft}
           onEnter={() => {
@@ -114,13 +116,20 @@ export function LibraryToolbar<T extends string>({
           autoComplete="off"
         />
       </div>
-      {searchScope ? <HStack xstyle={styles.scope}>{searchScope}</HStack> : null}
-      <div {...stylex.props(styles.controls)}>
+      {searchScope ? <HStack data-search-scope="" xstyle={styles.scope}>{searchScope}</HStack> : null}
+      <div data-sort-controls="" {...stylex.props(styles.controls)}>
         <Selector
           label="Sort by"
           isLabelHidden
           options={sortOptions.map(option => ({value: option.value, label: option.label}))}
           value={sort}
+          renderValue={searchScope ? option => {
+            const Icon = option.value === 'added' ? CalendarArrowDown : ArrowDownAZ;
+            return <>
+              <span data-sort-icon="" title={option.label}><Icon size={18} strokeWidth={1.75} aria-label={option.label} /></span>
+              <span data-sort-name="">{option.label}</span>
+            </>;
+          } : undefined}
           onChange={value => {
             const next = sortOptions.find(option => option.value === value);
             if (next) onSortChange(next.value);
@@ -130,11 +139,12 @@ export function LibraryToolbar<T extends string>({
           <ToggleButton
             className="popcorn-filter"
             label="Favourites"
+            tooltip="Favourites"
             isPressed={Boolean(isFavoritesOnly)}
             onPressedChange={pressed => onFavoritesOnlyChange(pressed)}
             icon={<Star size={16} strokeWidth={1.75} aria-hidden="true" />}
             pressedIcon={<Star size={16} strokeWidth={1.75} aria-hidden="true" {...stylex.props(styles.starFilled)} />}>
-            Favourites
+            <span data-favourites-label="">Favourites</span>
           </ToggleButton>
         ) : null}
       </div>

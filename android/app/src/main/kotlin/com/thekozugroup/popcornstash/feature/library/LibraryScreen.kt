@@ -3,10 +3,11 @@ package com.thekozugroup.popcornstash.feature.library
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import com.thekozugroup.popcornstash.ui.components.PopcornMenuItem
 import androidx.compose.material3.Text
@@ -30,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +81,7 @@ class LibraryActions(
     val search: () -> Unit = {},
     val folders: () -> Unit = {},
     val downloads: (() -> Unit)? = null,
+    val view: ((VideoLibraryView) -> Unit)? = null,
 )
 
 // Photos extend under the inner edge of the rail. Month headings retain the page gutter.
@@ -98,7 +103,6 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
     format: MediaFormat = MediaFormat(),
     gridState: LazyGridState = rememberLazyGridState(),
-    viewActions: (@Composable () -> Unit)? = null,
 ) {
     val library = ui.library
     val title = library?.name ?: name
@@ -120,36 +124,63 @@ fun LibraryScreen(
             onBack = actions.back,
             scrolled = gridState.canScrollBackward,
             actions = {
-                viewActions?.invoke()
                 if (content is LibraryViewModel.Content.Items && library != null) {
                     SortAction(content.sort, ItemSort.optionsFor(library.layout), actions.sort)
                 }
                 actions.downloads?.let { TopBarAction(PopcornIcons.Downloads, "By download", it) }
                 TopBarAction(PopcornIcons.Search, "Search library", actions.search)
-                TopBarAction(PopcornIcons.Folder, if (isOwner) "Organize files" else "Browse folders", actions.folders)
-                if (isOwner) TopBarAction(PopcornIcons.EditLibrary, "Edit library", actions.edit)
+                LibraryTools(isOwner, actions)
             },
         )
     }) { top ->
         Box(Modifier.fillMaxSize().testTag("library page")) {
             when (content) {
                 LibraryViewModel.Content.Loading -> PlaceholderGrid(library?.layout ?: Layout.Posters, bottomClearance)
-                is LibraryViewModel.Content.Failed -> LoadFailed(content.message, actions.retry, Modifier.align(Alignment.Center))
+                is LibraryViewModel.Content.Failed -> {
+                    // LoadFailed already ends with xl padding. Counting it twice clips Retry
+                    // against the header at the end of a short landscape scroll.
+                    val clearance = (bottomClearance - Popcorn.spacing.xl).coerceAtLeast(0.dp)
+                    LoadFailed(content.message, actions.retry,
+                        Modifier.fillMaxSize().padding(bottom = clearance).verticalScroll(rememberScrollState()))
+                }
                 is LibraryViewModel.Content.Items -> if (content.page.items.isEmpty()) {
-                    EmptyLibrary(title, glyph, library, isOwner, actions.edit)
+                    EmptyLibrary(title, glyph, library, isOwner, actions.edit, bottomClearance)
                 } else {
                     ItemGrid(content, library?.layout ?: Layout.Posters, glyph, gridState, top, bottomClearance, format, actions)
                 }
                 is LibraryViewModel.Content.Shows -> if (content.shows.isEmpty()) {
-                    EmptyLibrary(title, glyph, library, isOwner, actions.edit)
+                    EmptyLibrary(title, glyph, library, isOwner, actions.edit, bottomClearance)
                 } else {
                     ShowGrid(content.shows, glyph, gridState, top, bottomClearance, format, actions)
                 }
                 is LibraryViewModel.Content.Timeline -> if (content.page.items.isEmpty()) {
-                    EmptyLibrary(title, glyph, library, isOwner, actions.edit)
+                    EmptyLibrary(title, glyph, library, isOwner, actions.edit, bottomClearance)
                 } else {
                     TimelineGrid(content.page, glyph, gridState, top, bottomClearance, format, actions)
                 }
+            }
+        }
+    }
+}
+
+/** The weighted title shares the space left after Back, Sort and Search with these tools. */
+@Composable
+private fun LibraryTools(isOwner: Boolean, actions: LibraryActions) {
+    val folderLabel = if (isOwner) "Organize files" else "Browse folders"
+    BoxWithConstraints {
+        val view = actions.view
+        // Reserve a readable title and the view menu first, then prefer the owner's gear.
+        val space = maxWidth - 112.dp * LocalDensity.current.fontScale - Popcorn.spacing.minTouch
+        val showEdit = isOwner && (view == null || space >= Popcorn.spacing.minTouch)
+        val showFolder = view == null || space >= Popcorn.spacing.minTouch * (if (isOwner) 2 else 1)
+        Row {
+            if (showFolder) TopBarAction(PopcornIcons.Folder, folderLabel, actions.folders)
+            if (showEdit) TopBarAction(PopcornIcons.EditLibrary, "Edit library", actions.edit)
+            if (view != null) {
+                VideoLibraryMenu(VideoLibraryView.All, view, buildList {
+                    if (!showFolder) add(folderLabel to actions.folders)
+                    if (isOwner && !showEdit) add("Edit library" to actions.edit)
+                })
             }
         }
     }
@@ -186,12 +217,12 @@ fun SortAction(current: ItemSort, options: List<ItemSort>, onSort: (ItemSort) ->
 }
 
 @Composable
-private fun EmptyLibrary(name: String, glyph: LucideGlyph, library: Library?, isOwner: Boolean, onEdit: () -> Unit) {
+private fun EmptyLibrary(name: String, glyph: LucideGlyph, library: Library?, isOwner: Boolean, onEdit: () -> Unit, bottomClearance: Dp) {
     EmptyState(
         glyph = glyph,
         title = "Nothing in $name yet",
         body = library?.let(::emptyLibraryLine) ?: "Files sorted into $name show up here.",
-        modifier = Modifier.fillMaxSize().padding(bottom = 96.dp),
+        modifier = Modifier.fillMaxSize().padding(bottom = bottomClearance).verticalScroll(rememberScrollState()),
         action = if (isOwner) {
             { SecondaryButton("Edit library", onClick = onEdit) }
         } else {

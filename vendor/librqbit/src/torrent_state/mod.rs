@@ -621,9 +621,11 @@ impl ManagedTorrent {
         .boxed()
     }
 
-    // Returns true if needed to unpause torrent.
-    // This is just implementation detail - it's easier to pause/unpause than to tinker with internals.
-    pub(crate) fn update_only_files(&self, only_files: &HashSet<usize>) -> anyhow::Result<()> {
+    pub(crate) fn update_only_files(
+        &self,
+        only_files: &HashSet<usize>,
+        require_incomplete: Option<usize>,
+    ) -> anyhow::Result<()> {
         let metadata = self.metadata.load();
         let metadata = metadata.as_ref().context("torrent is not resolved")?;
         let file_count = metadata.file_infos.len();
@@ -633,20 +635,33 @@ impl ManagedTorrent {
             }
         }
 
-        // if live, need to update chunk tracker
-        // - if already finished: need to pause, then unpause (to reopen files etc)
-        // if paused, need to update chunk tracker
+        // PopcornStash patch: per-file counters can lag mark_piece_hash_ok.
+        // Read the verified bits under the lock that protects the actual update.
+        let check = |chunks: &ChunkTracker| -> anyhow::Result<()> {
+            if let Some(index) = require_incomplete {
+                let file = metadata.file_infos.get(index).context("invalid file")?;
+                anyhow::ensure!(
+                    file.len > 0
+                        && file.piece_range.end <= chunks.get_lengths().total_pieces()
+                        && !chunks.is_file_finished(file),
+                    "file is no longer incomplete"
+                );
+            }
+            Ok(())
+        };
 
         let mut g = self.locked.write();
         match &mut g.state {
             ManagedTorrentState::Initializing(_) => bail!("can't update initializing torrent"),
-            ManagedTorrentState::Error(_) => {}
-            ManagedTorrentState::None => {}
+            ManagedTorrentState::Error(_) | ManagedTorrentState::None => {
+                anyhow::ensure!(require_incomplete.is_none(), "no chunk tracker");
+            }
             ManagedTorrentState::Paused(p) => {
+                check(&p.chunk_tracker)?;
                 p.update_only_files(only_files)?;
             }
             ManagedTorrentState::Live(l) => {
-                l.update_only_files(only_files)?;
+                l.update_only_files(only_files, check)?;
             }
         };
 

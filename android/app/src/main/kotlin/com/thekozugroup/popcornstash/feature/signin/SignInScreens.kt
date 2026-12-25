@@ -28,15 +28,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.thekozugroup.popcornstash.ui.components.BusyIndicator
+import androidx.compose.material3.TextField
+import com.thekozugroup.popcornstash.ui.components.popcornFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -128,7 +127,7 @@ fun ServerAddressPage(state: SignInUiState, onAddressChange: (String) -> Unit, o
         Spacer(Modifier.height(Popcorn.spacing.xs))
         Sentence("Use the address you open in your browser.")
         Spacer(Modifier.height(Popcorn.spacing.l))
-        OutlinedTextField(
+        TextField(
             value = state.address,
             onValueChange = onAddressChange,
             label = { Text("Server address") },
@@ -143,7 +142,7 @@ fun ServerAddressPage(state: SignInUiState, onAddressChange: (String) -> Unit, o
             ),
             keyboardActions = KeyboardActions(onGo = { onContinue() }),
             shape = Popcorn.shapes.control,
-            colors = fieldColors(),
+            colors = popcornFieldColors(),
             modifier = Modifier.fillMaxWidth().testTag("server address"),
         )
         Spacer(Modifier.height(Popcorn.spacing.l))
@@ -331,7 +330,7 @@ private fun Waiting(text: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
-        CircularProgressIndicator(color = Popcorn.colors.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+        BusyIndicator(color = Popcorn.colors.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(Popcorn.spacing.s))
         Text(text, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
     }
@@ -376,22 +375,3 @@ private fun Ended(title: String, body: String?, onStartAgain: () -> Unit, action
     Spacer(Modifier.height(Popcorn.spacing.l))
     PrimaryButton(action, onClick = onStartAgain, glyph = PopcornIcons.StartAgain, modifier = Modifier.fillMaxWidth())
 }
-
-@Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Popcorn.colors.focus,
-    unfocusedBorderColor = Color.Transparent,
-    unfocusedContainerColor = Popcorn.colors.subtle,
-    focusedContainerColor = Popcorn.colors.page,
-    focusedLabelColor = Popcorn.colors.text,
-    unfocusedLabelColor = Popcorn.colors.textMuted,
-    cursorColor = Popcorn.colors.text,
-    focusedTextColor = Popcorn.colors.text,
-    unfocusedTextColor = Popcorn.colors.text,
-    focusedPlaceholderColor = Popcorn.colors.textMuted,
-    unfocusedPlaceholderColor = Popcorn.colors.textMuted,
-    errorBorderColor = Popcorn.colors.error,
-    errorLabelColor = Popcorn.colors.error,
-    errorSupportingTextColor = Popcorn.colors.error,
-    errorCursorColor = Popcorn.colors.error,
-)

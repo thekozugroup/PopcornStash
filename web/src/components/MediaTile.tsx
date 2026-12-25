@@ -51,6 +51,13 @@ const styles = stylex.create({
     outline: 'none',
     WebkitTapHighlightColor: 'transparent',
   },
+  // On short landscape screens put the caption beside the frame so it stays
+  // above the floating dock, even when a library heading precedes the shelf.
+  shortResume: {
+    display: {default: 'flex', '@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px)': 'grid'},
+    gridTemplateColumns: 'minmax(0, 45%) minmax(0, 1fr)',
+    alignItems: {default: 'stretch', '@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px)': 'center'},
+  },
   focusRing: {
     outlineStyle: {default: 'none', ':focus-visible': 'solid'},
     outlineWidth: 2,
@@ -71,6 +78,9 @@ const styles = stylex.create({
     width: '100%',
     height: '100%',
     objectFit: 'cover',
+    opacity: 'var(--popcorn-artwork-opacity, 1)',
+    transitionProperty: 'opacity',
+    transitionDuration: {default: '160ms', '@media (prefers-reduced-motion: reduce)': '0s'},
     display: 'block',
   },
   placeholder: {
@@ -87,6 +97,7 @@ const styles = stylex.create({
     backgroundColor: {
       default: 'transparent',
       [stylex.when.ancestor(':hover')]: colorVars['--color-overlay-hover'],
+      [stylex.when.ancestor(':active')]: colorVars['--color-overlay-pressed'],
     },
     transitionProperty: 'background-color',
     transitionDuration: {default: '160ms', '@media (prefers-reduced-motion: reduce)': '0s'},
@@ -109,13 +120,14 @@ const styles = stylex.create({
     insetInline: 0,
     bottom: 0,
     height: 4,
-    // A solid black track preserves contrast over bright frames.
-    backgroundColor: 'var(--popcorn-stage)',
+    // Limit the forced-color override to the bar so both spans don't become Canvas.
+    forcedColorAdjust: {default: 'auto', '@media (forced-colors: active)': 'none'},
+    backgroundColor: {default: 'var(--popcorn-stage)', '@media (forced-colors: active)': 'Canvas'},
   },
   progressFill: {
     display: 'block',
     height: '100%',
-    backgroundColor: 'var(--popcorn-media-progress)',
+    backgroundColor: {default: 'var(--popcorn-media-progress)', '@media (forced-colors: active)': 'CanvasText'},
   },
   text: {
     display: 'flex',
@@ -134,13 +146,16 @@ const styles = stylex.create({
     fontWeight: fontWeightVars['--font-weight-semibold'],
     overflowWrap: 'anywhere',
   },
+  fullTitle: {
+    display: 'block',
+    overflow: 'visible',
+  },
   meta: {
     color: colorVars['--color-text-secondary'],
     fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.5,
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
+    overflowWrap: 'anywhere',
+    textWrap: 'pretty',
     fontVariantNumeric: 'tabular-nums',
   },
   visuallyHidden: {
@@ -171,6 +186,8 @@ export interface MediaTileProps {
   resume?: boolean;
   priority?: boolean;
   title: string;
+  /** Search results can differ only in the last words of a title. */
+  showFullTitle?: boolean;
   /** One metadata line: year, duration or date. */
   meta?: string;
   /** Thumbnail URL; a quiet placeholder shows while missing or failed. */
@@ -198,6 +215,7 @@ function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 export function MediaTile({
   href,
   title,
+  showFullTitle = false,
   meta,
   imageSrc,
   imageSrcSet,
@@ -229,7 +247,7 @@ export function MediaTile({
             }
           : undefined
       }
-      {...stylex.props(stylex.defaultMarker(), styles.tile, styles.focusRing)}>
+      {...stylex.props(stylex.defaultMarker(), styles.tile, resume && styles.shortResume, styles.focusRing)}>
       <span {...stylex.props(styles.frame, ratioStyles.ratio(RATIO[shape]))}>
         {showImage ? (
           <img
@@ -252,14 +270,14 @@ export function MediaTile({
         <span {...stylex.props(styles.hoverWash)} aria-hidden="true" />
         {resume ? <span aria-hidden="true" {...stylex.props(styles.resumePlay)}><Play size={16} fill="currentColor" /></span> : null}
         {watched !== null ? (
-          <span aria-hidden="true" {...stylex.props(styles.progressTrack)}>
+          <span aria-hidden="true" data-watched-progress {...stylex.props(styles.progressTrack)}>
             <span {...stylex.props(styles.progressFill, ratioStyles.width(`${watched * 100}%`))} />
           </span>
         ) : null}
       </span>
       {isTextHidden ? null : (
         <span {...stylex.props(styles.text)}>
-          <span {...stylex.props(styles.title)}>{title}</span>
+          <span {...stylex.props(styles.title, (showFullTitle || resume) && styles.fullTitle)}>{title}</span>
           {meta ? <span {...stylex.props(styles.meta)}>{meta}</span> : null}
           {/* Read after the title, so the link is announced by its name first. */}
           {watched !== null ? <span {...stylex.props(styles.visuallyHidden)}>{`, ${formatPercent(watched)} watched`}</span> : null}

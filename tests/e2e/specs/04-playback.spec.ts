@@ -159,12 +159,15 @@ test('progress is saved while watching and Home offers to continue', async ({pag
   await video(page).evaluate((element: HTMLVideoElement) => {
     element.currentTime = 31;
   });
-  await expect.poll(() => currentTime(page), {timeout: 15_000}).toBeGreaterThan(32);
+  // Progress is rounded to tenths. Wait for the save to finish before Home reads it.
+  await expect.poll(() => currentTime(page), {timeout: 15_000}).toBeGreaterThan(32.1);
   const saved = page.waitForRequest(
     request => request.url().endsWith(`/api/items/${tin.id}/progress`) && request.method() === 'PUT',
   );
   await video(page).evaluate((element: HTMLVideoElement) => element.pause());
-  const body = (await saved).postDataJSON() as {position_s: number; duration_s: number};
+  const request = await saved;
+  expect((await request.response())?.status()).toBe(204);
+  const body = request.postDataJSON() as {position_s: number; duration_s: number};
   expect(body.position_s).toBeGreaterThan(32);
   expect(body.duration_s).toBeCloseTo(45, 0);
 
@@ -173,9 +176,14 @@ test('progress is saved while watching and Home offers to continue', async ({pag
   await expect(shelf).toBeVisible();
   const tile = shelf.getByRole('link', {name: /^Resume Tin Lighthouse/});
   await expect(tile).toBeVisible();
+  await expect(tile).toHaveAttribute('href', `/item/${tin.id}`);
+  const suggestions = page.getByRole('list', {name: 'Suggested for you', exact: true});
+  await expect(suggestions).toBeVisible();
+  await expect(suggestions.getByRole('link', {name: /Tin Lighthouse/})).toHaveCount(0);
 
   // The Continue watching tile resumes in one action, including short clips.
   await tile.click();
+  await expect(page).toHaveURL(`/item/${tin.id}`);
   await expect.poll(() => currentTime(page), {timeout: 15_000}).toBeGreaterThan(33);
 });
 

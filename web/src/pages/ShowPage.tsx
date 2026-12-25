@@ -19,6 +19,7 @@ import {useNavigate, useParams} from 'react-router';
 import {ApiError, libraries as librariesApi} from '../api/client';
 import type {Item, ShowDetail} from '../api/types';
 import {useLibraries} from '../app/LibrariesProvider';
+import {useRestoreBrowsePosition} from '../app/browsePosition';
 import {EpisodeList} from '../components/library/EpisodeList';
 import {LoadError} from '../components/library/LoadError';
 import {episodeName, itemHref, largeThumb, resumePosition, showMeta, timeLeft} from '../components/library/libraryFormat';
@@ -164,6 +165,7 @@ export default function ShowPage() {
   }, [key, libraryId, name, nonce]);
 
   const show = state.name === key ? state.show : null;
+  useRestoreBrowsePosition(Boolean(show));
   const error = state.name === key ? state.error : null;
 
   useLibraryEvents({

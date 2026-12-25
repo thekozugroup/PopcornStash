@@ -32,14 +32,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.data.api.MediaKind
+import com.thekozugroup.popcornstash.data.api.Waiting
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.QuietButton
 import com.thekozugroup.popcornstash.ui.components.libraryPickerSurface
@@ -51,6 +54,20 @@ import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
 /** The glyph for a target: the library's own icon, or Other files. */
 fun ImportTarget.glyph(): LucideGlyph = library?.let { LibraryIcons.glyph(it.icon) } ?: PopcornIcons.OtherFiles
+
+private fun ImportRow.reasonWithRecovery(): String? {
+    val suggestion = item.suggestion
+    if (reason == null || suggestion?.waiting != Waiting.FolderUnavailable) return reason
+    if (target != null && target.library?.id != suggestion.libraryId) return null
+    val next = when {
+        choices.isEmpty() -> "Ask the owner to check the library."
+        target == null -> "Choose a destination below."
+        wantsDetails -> "Add details to try again."
+        choices.size > 1 -> "Choose another destination below or tap Accept to retry."
+        else -> "Tap Accept to retry."
+    }
+    return "$reason $next"
+}
 
 /**
  * One file ready to import (android/DESIGN.md, Downloads, Ready to import): the picture or
@@ -93,8 +110,15 @@ fun ImportRowView(
                 modifier = Modifier.padding(end = Popcorn.spacing.m),
             )
             Spacer(Modifier.height(Popcorn.spacing.xxs))
-            if (row.reason != null) {
-                Text(row.reason, style = Popcorn.type.metadata, color = Popcorn.colors.text, modifier = Modifier.padding(end = Popcorn.spacing.m))
+            if (row.moveError != null) {
+                Text(
+                    "Couldn’t move this file. ${row.moveError}",
+                    style = Popcorn.type.metadata,
+                    color = Popcorn.colors.error,
+                    modifier = Modifier.padding(end = Popcorn.spacing.m).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            } else row.reasonWithRecovery()?.let { reason ->
+                Text(reason, style = Popcorn.type.metadata, color = Popcorn.colors.text, modifier = Modifier.padding(end = Popcorn.spacing.m))
             }
             if (facts.isNotEmpty()) FactsStrip(facts)
             Spacer(Modifier.height(Popcorn.spacing.s))
@@ -116,12 +140,14 @@ fun ImportRowView(
                     verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val target = Modifier.semantics { contentDescription = "$accept for ${row.fileName}" }
                     if (first) {
-                        PrimaryButton(accept, onClick = onAccept, enabled = canAccept || row.busy == RowBusy.Accept, busy = row.busy == RowBusy.Accept)
+                        PrimaryButton(accept, onClick = onAccept, modifier = target, enabled = canAccept, busy = row.busy == RowBusy.Accept)
                     } else {
-                        TonalButton(accept, onClick = onAccept, enabled = canAccept, busy = row.busy == RowBusy.Accept)
+                        TonalButton(accept, onClick = onAccept, modifier = target, enabled = canAccept, busy = row.busy == RowBusy.Accept)
                     }
-                    QuietButton("Edit", onClick = onEdit, enabled = !locked, modifier = Modifier.defaultMinSize(minWidth = 72.dp))
+                    QuietButton("Edit", onClick = onEdit, enabled = !locked, modifier = Modifier.defaultMinSize(minWidth = 72.dp)
+                        .semantics { contentDescription = "Edit ${row.fileName}" })
                 }
                 if (!row.ignored) {
                     RowMoreMenu(
@@ -152,10 +178,10 @@ fun formatRuntime(seconds: Double): String {
 
 /** A second choice on the rows after the first: `subtle` fill, text colour. */
 @Composable
-fun TonalButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy: Boolean = false) {
+private fun TonalButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, busy: Boolean) {
     FilledTonalButton(
-        onClick = { if (!busy) onClick() },
-        enabled = enabled || busy,
+        onClick = { if (enabled && !busy) onClick() },
+        enabled = enabled && !busy,
         shape = Popcorn.shapes.control,
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = Popcorn.colors.subtle,
@@ -164,10 +190,10 @@ fun TonalButton(text: String, onClick: () -> Unit, enabled: Boolean = true, busy
             disabledContentColor = Popcorn.colors.textMuted,
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        modifier = modifier.defaultMinSize(minHeight = 48.dp).semantics { if (busy) stateDescription = "Working" },
     ) {
         if (busy) {
-            androidx.compose.material3.CircularProgressIndicator(
+            com.thekozugroup.popcornstash.ui.components.BusyIndicator(
                 color = Popcorn.colors.text,
                 strokeWidth = 2.dp,
                 modifier = Modifier.padding(end = 10.dp).width(16.dp).height(16.dp),

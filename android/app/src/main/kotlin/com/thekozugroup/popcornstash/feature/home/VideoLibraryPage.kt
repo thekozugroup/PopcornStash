@@ -22,7 +22,6 @@ import com.thekozugroup.popcornstash.feature.library.LibraryFeedViewModel
 import com.thekozugroup.popcornstash.feature.library.LibraryScreen
 import com.thekozugroup.popcornstash.feature.library.LibraryServices
 import com.thekozugroup.popcornstash.feature.library.LibraryViewModel
-import com.thekozugroup.popcornstash.feature.library.VideoLibraryMenu
 import com.thekozugroup.popcornstash.feature.library.VideoLibraryView
 import com.thekozugroup.popcornstash.feature.library.displayTitle
 
@@ -81,8 +80,8 @@ internal fun VideoLibraryPage(route: HomeRoute.Library, library: Library, bottom
                     back = ::back, retry = model::retry, loadMore = model::loadMore, sort = model::setSort,
                     openItem = ::open, openShow = { nav.open(HomeRoute.Show(route.id, library.name, library.icon, it)) },
                     play = { nav.play(it.id, false) }, edit = { nav.manageLibrary(route.id) },
-                    search = { nav.open(HomeRoute.Files(route.id, library.name, false)) }, folders = ::files,
-                ), format = format, viewActions = { VideoLibraryMenu(view, ::showView) })
+                    search = { nav.open(HomeRoute.Files(route.id, library.name, false)) }, folders = ::files, view = ::showView,
+                ), format = format)
             }
         }
     }

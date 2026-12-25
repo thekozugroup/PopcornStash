@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.thekozugroup.popcornstash.data.api.ContentType
 import com.thekozugroup.popcornstash.data.api.Library
 import com.thekozugroup.popcornstash.data.repo.Loadable
 import com.thekozugroup.popcornstash.feature.item.ItemActions
@@ -71,7 +72,8 @@ class LibraryScreenshotTest {
 
     private fun library(name: String, dark: Boolean, library: Library, content: Content, owner: Boolean = true, before: () -> Unit = {}) =
         shoot(name, dark, before) { page ->
-            LibraryScreen(library.name, library.icon, Ui(library, content), owner, page.bottomClearance, LibraryActions(), format = SampleFormat)
+            val actions = if (library.contentType == ContentType.Video) LibraryActions(view = {}) else LibraryActions()
+            LibraryScreen(library.name, library.icon, Ui(library, content), owner, page.bottomClearance, actions, format = SampleFormat)
         }
 
     private val movies = Content.Items(
@@ -87,6 +89,10 @@ class LibraryScreenshotTest {
 
     @Test
     fun postersLight() = library("library-posters-light", false, SampleMedia.movies, movies)
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+    fun ownerAllVideosCompact() = library("library-all-videos-owner-320", false, SampleMedia.movies, movies)
 
     @Test
     fun postersDark() = library("library-posters-dark", true, SampleMedia.movies, movies, owner = false)

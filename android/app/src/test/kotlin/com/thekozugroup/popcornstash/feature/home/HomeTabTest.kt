@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsSelected
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.thekozugroup.popcornstash.TabRequests
 import com.thekozugroup.popcornstash.data.api.ApiClient
@@ -155,14 +157,14 @@ class HomeTabTest {
         restoration.setContent {
             PopcornTheme(darkTheme = false, reduceMotion = true) {
                 AppShell { page ->
-                    if (page.tab == Tab.Home) {
+                    if (page.tab == Tab.Home || page.tab == Tab.Search) {
                         HomeTab(
                             page,
                             services,
                             owner,
                             onPlay = { id, fromStart -> played += id to fromStart },
                             onManageLibrary = { managed += it },
-                            open = requests?.home,
+                            open = requests?.home.takeIf { page.tab == Tab.Home },
                             onOpened = { requests?.homeOpened() },
                         )
                     }
@@ -229,6 +231,25 @@ class HomeTabTest {
         compose.onNodeWithTag("tab Home").performClick()
         waitFor(hasText("Continue watching"))
         gone(hasTestTag("item page"))
+    }
+
+    @Test
+    fun openingAResultRetainsSearchAndLeavesTheHomeStackAlone() {
+        show()
+        openMovies()
+        compose.onNodeWithTag("tab Search").performClick()
+        waitFor(hasText("Search titles and filenames")).performTextInput("Paper")
+        waitFor(hasText("Paper Boats")).performClick()
+        waitFor(hasTestTag("item page"))
+        compose.onNodeWithTag("tab Search").assertIsSelected()
+        back()
+        waitFor(hasText("Paper"))
+        waitFor(hasText("Paper Boats")).performClick()
+        waitFor(hasTestTag("item page"))
+        compose.onNodeWithTag("tab Search").performClick()
+        waitFor(hasText("Paper"))
+        compose.onNodeWithTag("tab Home").performClick()
+        waitFor(hasTestTag("library grid"))
     }
 
     @Test

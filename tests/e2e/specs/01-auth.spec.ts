@@ -13,7 +13,7 @@ test('the owner signs out and signs back in with only the passkey', async ({page
 
   await page.getByRole('button', {name: 'Sign out'}).click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', {name: 'Sign in to PopcornStash'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Sign in', exact: true})).toBeVisible();
   // There is nothing to type: no username or password fields.
   await expect(page.getByRole('textbox')).toHaveCount(0);
   expect((await page.request.get('/api/me')).status()).toBe(401);
@@ -41,14 +41,14 @@ test('a browser without the passkey cannot get past the sign-in page', async ({b
   for (const path of ['/', '/movies', '/settings', '/inbox']) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login(\?next=.*)?$/);
-    await expect(page.getByRole('heading', {name: 'Sign in to PopcornStash'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Sign in', exact: true})).toBeVisible();
   }
 
   await page.getByRole('button', {name: 'Sign in with a passkey'}).click();
   // The browser has nothing to offer; the visitor stays on the sign-in page.
   await page.waitForTimeout(1500);
   await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByRole('heading', {name: 'Sign in to PopcornStash'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Sign in', exact: true})).toBeVisible();
 
   const state = await (await page.request.get('/api/auth/state')).json();
   expect(state).toMatchObject({setup_required: false, authenticated: false, user: null});

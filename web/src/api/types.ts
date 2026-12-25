@@ -25,6 +25,7 @@ export type ErrorCode =
   | 'setup_required'
   | 'passkeys_unavailable'
   | 'vpn_unavailable'
+  | 'upload_publishing'
   | 'payload_too_large'
   | 'method_not_allowed'
   | 'internal';
@@ -629,6 +630,7 @@ export interface ItemQuery extends PageParams {
   download_folder?: string;
   folder?: string;
   include_inbox?: boolean;
+  file_type?: 'video' | 'photo' | 'audio' | 'subtitle' | 'other';
   /** Items of one library (404 when the caller cannot see it). */
   library_id?: Id;
   place?: ItemPlace;
@@ -774,6 +776,7 @@ export interface DownloadCreateRequest {
 }
 
 export interface UploadCreateRequest {
+  expected_user_id?: Id;
   library_id?: Id;
   filename: string;
   size: number;
@@ -791,7 +794,7 @@ export interface UploadReceived {
   received: number;
 }
 
-export type UploadState = 'receiving' | 'complete' | 'cancelled';
+export type UploadState = 'receiving' | 'publishing' | 'complete' | 'cancelled';
 
 export interface UploadStatus {
   id: Id;
@@ -799,6 +802,7 @@ export interface UploadStatus {
   size: number;
   received: number;
   state: UploadState;
+  error?: string;
 }
 
 export interface NordVpnCountry {
@@ -981,6 +985,9 @@ export interface ConversionPolicy {
   compute: 'auto' | 'hardware' | 'cpu';
 }
 export interface ConversionView {
+  /** Absent on older servers. A token identifies the library and the policy the owner reviewed. */
+  policy_token?: string;
+  library_name?: string;
   policy: ConversionPolicy;
   encoders: {codec: string; name: string; label: string; device: string | null; hardware: boolean}[];
   pending: number; retryable?: number;
@@ -990,7 +997,7 @@ export interface ConversionView {
 
 export interface ConversionSavings {videos: number; original_bytes: number; current_bytes: number; saved_bytes: number; percent: number}
 export interface TranscodingOverview {
-  libraries: {id: string; name: string; policy: ConversionPolicy; pending: number; savings: ConversionSavings}[];
+  libraries: {id: string; name: string; policy_token?: string; policy: ConversionPolicy; pending: number; savings: ConversionSavings}[];
   jobs: (ConversionView['jobs'][number] & {library_id: string; library_name: string})[];
   savings: ConversionSavings;
   generated_at: number;

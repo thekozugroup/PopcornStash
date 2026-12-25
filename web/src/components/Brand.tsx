@@ -55,7 +55,7 @@ export function Brand({href = '/'}: {href?: string | null}) {
   const content = (
     <>
       <BrandMark />
-      <span {...stylex.props(styles.word)}>
+      <span data-brand-word {...stylex.props(styles.word)}>
         Popcorn<span {...stylex.props(styles.product)}>Stash</span>
       </span>
     </>

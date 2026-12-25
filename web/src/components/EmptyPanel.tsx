@@ -8,10 +8,14 @@ import type {ReactNode} from 'react';
 
 const styles = stylex.create({
   panel: {
+    minWidth: 0,
+    overflowWrap: 'anywhere',
     paddingBlock: {default: 44, '@media (max-width: 520px)': 32},
     paddingInline: {default: 24, '@media (max-width: 520px)': 20},
   },
   plain: {
+    minWidth: 0,
+    overflowWrap: 'anywhere',
     paddingBlock: 32,
   },
 });

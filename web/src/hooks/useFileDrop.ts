@@ -3,11 +3,12 @@
  *
  * Reports while files are dragged over the window and hands dropped files to
  * `onFiles`. Dropped folders are opened and every file inside is included
- * (hidden files such as .DS_Store are skipped). The app shell routes the
- * files to Downloads (`navigate('/downloads', {state: {droppedFiles}})`),
- * where the Downloads page starts the resumable uploads.
+ * (hidden files such as .DS_Store are skipped). The app shell hands the
+ * original files to Downloads in memory for the session that dropped them.
  */
 import {useEffect, useRef, useState} from 'react';
+import type {DownloadSession} from '../api/client';
+import {sameSession} from '../components/uploads/fileHandoff';
 
 /** Safety limit for one drop of nested folders. */
 const MAX_DROPPED_FILES = 5000;
@@ -34,11 +35,12 @@ function entryFile(entry: FileSystemFileEntry): Promise<File> {
   return new Promise((resolve, reject) => entry.file(resolve, reject));
 }
 
-async function collect(entry: FileSystemEntry, out: File[]): Promise<void> {
-  if (out.length >= MAX_DROPPED_FILES || isHidden(entry.name)) return;
+async function collect(entry: FileSystemEntry, out: File[], active: () => boolean): Promise<void> {
+  if (!active() || out.length >= MAX_DROPPED_FILES || isHidden(entry.name)) return;
   if (entry.isFile) {
     try {
-      out.push(await entryFile(entry as FileSystemFileEntry));
+      const file = await entryFile(entry as FileSystemFileEntry);
+      if (active()) out.push(file);
     } catch {
       // Unreadable file (permissions, removed meanwhile): skip it.
     }
@@ -54,51 +56,49 @@ async function collect(entry: FileSystemEntry, out: File[]): Promise<void> {
       } catch {
         return;
       }
-      if (batch.length === 0) return;
-      for (const child of batch) await collect(child, out);
-      if (out.length >= MAX_DROPPED_FILES) return;
+      if (batch.length === 0 || !active()) return;
+      for (const child of batch) {
+        await collect(child, out, active);
+        if (!active() || out.length >= MAX_DROPPED_FILES) return;
+      }
     }
   }
 }
 
 /** Files from a drop, opening folders. Entries must be taken during the drop event itself. */
-function droppedFiles(dataTransfer: DataTransfer): Promise<File[]> | File[] {
+async function droppedFiles(dataTransfer: DataTransfer, active: () => boolean): Promise<File[]> {
   const items = Array.from(dataTransfer.items ?? []).filter(item => item.kind === 'file');
   const entries = items.map(item => item.webkitGetAsEntry?.() ?? null);
   const plain = Array.from(dataTransfer.files ?? []);
   if (!entries.some(entry => entry?.isDirectory)) {
     return plain.filter(file => !isHidden(file.name));
   }
-  return (async () => {
-    const out: File[] = [];
-    for (const [index, entry] of entries.entries()) {
-      if (entry) {
-        await collect(entry, out);
-      } else {
-        const file = items[index]?.getAsFile();
-        if (file && !isHidden(file.name)) out.push(file);
-      }
+  const out: File[] = [];
+  for (const [index, entry] of entries.entries()) {
+    if (!active() || out.length >= MAX_DROPPED_FILES) break;
+    if (entry) {
+      await collect(entry, out, active);
+    } else {
+      const file = plain[index];
+      if (file && !isHidden(file.name)) out.push(file);
     }
-    return out;
-  })();
+  }
+  return out;
 }
 
 export interface FileDropOptions {
-  onFiles: (files: File[]) => void;
+  downloadSession: () => DownloadSession | null;
+  onFiles: (files: File[], session: DownloadSession) => void;
   enabled?: boolean;
 }
 
-export function useFileDrop({onFiles, enabled = true}: FileDropOptions): {isDragging: boolean} {
+export function useFileDrop({downloadSession, onFiles, enabled = true}: FileDropOptions): {isDragging: boolean} {
   const [isDragging, setIsDragging] = useState(false);
   const depth = useRef(0);
-  const latest = useRef(onFiles);
-
-  useEffect(() => {
-    latest.current = onFiles;
-  });
 
   useEffect(() => {
     if (!enabled) return;
+    let generation = 0;
     let watchdog: ReturnType<typeof setTimeout> | null = null;
 
     const stop = () => {
@@ -136,17 +136,19 @@ export function useFileDrop({onFiles, enabled = true}: FileDropOptions): {isDrag
       event.preventDefault();
       stop();
       if (!event.dataTransfer) return;
-      const result = droppedFiles(event.dataTransfer);
-      if (Array.isArray(result)) {
-        if (result.length > 0) latest.current(result);
-        return;
-      }
-      void result.then(files => {
-        if (files.length > 0) latest.current(files);
+      const session = downloadSession();
+      if (!session) return;
+      const started = generation;
+      const active = () => started === generation && sameSession(session, downloadSession());
+      void droppedFiles(event.dataTransfer, active).then(files => {
+        if (files.length && active()) onFiles(files, session);
       });
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') stop();
+      if (event.key === 'Escape' && !event.isComposing) {
+        generation++;
+        stop();
+      }
     };
 
     window.addEventListener('dragenter', onDragEnter);
@@ -156,6 +158,7 @@ export function useFileDrop({onFiles, enabled = true}: FileDropOptions): {isDrag
     window.addEventListener('dragend', stop);
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      generation++;
       stop();
       window.removeEventListener('dragenter', onDragEnter);
       window.removeEventListener('dragover', onDragOver);
@@ -164,7 +167,7 @@ export function useFileDrop({onFiles, enabled = true}: FileDropOptions): {isDrag
       window.removeEventListener('dragend', stop);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [enabled]);
+  }, [enabled, downloadSession, onFiles]);
 
   return {isDragging: enabled && isDragging};
 }

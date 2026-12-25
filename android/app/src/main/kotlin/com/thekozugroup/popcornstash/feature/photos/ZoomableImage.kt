@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,14 +27,34 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * How far a photo is zoomed and moved. 1x shows it whole; a pinch zooms to [MAX_SCALE] around
@@ -44,9 +67,9 @@ class ZoomState {
         internal set
     var offset by mutableStateOf(Offset.Zero)
         internal set
-    internal var size = IntSize.Zero
+    internal var size by mutableStateOf(IntSize.Zero)
 
-    val zoomed: Boolean get() = scale > 1.01f
+    val zoomed by derivedStateOf { scale > 1.01f }
 
     /** Zooms by [zoom] around [centroid] (in the box, from its top start) and moves by [pan]. */
     fun transform(centroid: Offset, pan: Offset, zoom: Float) {
@@ -72,6 +95,15 @@ class ZoomState {
         offset = Offset.Zero
     }
 
+    internal fun zoomBy(factor: Float) {
+        transform(Offset(size.width / 2f, size.height / 2f), Offset.Zero, factor)
+        if (!zoomed) reset()
+    }
+
+    // Directions describe the viewport. Moving right reveals the right side of the photo.
+    internal fun panTarget(x: Int, y: Int): Offset =
+        clamp(offset - Offset(x * size.width / 4f, y * size.height / 4f), scale)
+
     private fun clamp(offset: Offset, scale: Float): Offset {
         val maxX = (scale - 1) * size.width / 2f
         val maxY = (scale - 1) * size.height / 2f
@@ -82,6 +114,82 @@ class ZoomState {
         const val MAX_SCALE = 5f
         const val DOUBLE_TAP_SCALE = 2.5f
     }
+}
+
+/** One focus target for the current picture, independent of image loading and preloaded pages. */
+@Composable
+internal fun Modifier.photoControls(
+    label: String,
+    zoom: ZoomState?,
+    controlsVisible: Boolean,
+    onToggle: () -> Unit,
+    previous: (() -> Unit)?,
+    next: (() -> Unit)?,
+): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return this
+        .onFocusChanged { focused = it.isFocused }
+        .then(if (focused) Modifier.border(2.dp, Popcorn.colors.focus) else Modifier)
+        .onKeyEvent { event ->
+            if (!focused || event.isAltPressed || event.isCtrlPressed || event.isMetaPressed) return@onKeyEvent false
+            when (event.key) {
+                Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar -> {
+                    if (event.type == KeyEventType.KeyUp) onToggle()
+                    return@onKeyEvent true
+                }
+                else -> if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+            }
+            when (event.key) {
+                Key.PageUp -> previous?.invoke()
+                Key.PageDown -> next?.invoke()
+                Key.DirectionLeft, Key.DirectionRight -> {
+                    val right = event.key == Key.DirectionRight
+                    if (zoom != null && zoom.zoomed) zoom.offset = zoom.panTarget(if (right) 1 else -1, 0)
+                    else if (right != rtl) next?.invoke() else previous?.invoke()
+                }
+                Key.DirectionUp, Key.DirectionDown -> {
+                    if (zoom == null || !zoom.zoomed) return@onKeyEvent false
+                    zoom.offset = zoom.panTarget(0, if (event.key == Key.DirectionDown) 1 else -1)
+                }
+                Key.Plus, Key.Equals, Key.NumPadAdd -> zoom?.zoomBy(2f) ?: return@onKeyEvent false
+                Key.Minus, Key.NumPadSubtract -> zoom?.zoomBy(0.5f) ?: return@onKeyEvent false
+                Key.Zero, Key.NumPad0 -> zoom?.reset() ?: return@onKeyEvent false
+                else -> return@onKeyEvent false
+            }
+            true
+        }
+        .focusable()
+        .semantics {
+            contentDescription = label
+            onClick(if (controlsVisible) "Hide controls" else "Show controls") { onToggle(); true }
+            if (zoom != null) stateDescription = "${(zoom.scale * 100).roundToInt()}% zoom"
+            customActions = photoActions(zoom, previous, next)
+        }
+}
+
+private fun photoActions(
+    zoom: ZoomState?,
+    previous: (() -> Unit)?,
+    next: (() -> Unit)?,
+): List<CustomAccessibilityAction> = buildList {
+    fun action(name: String, perform: () -> Unit) {
+        add(CustomAccessibilityAction(name) { perform(); true })
+    }
+    if (previous != null) action("Previous photo", previous)
+    if (next != null) action("Next photo", next)
+    if (zoom == null) return@buildList
+    if (zoom.scale < ZoomState.MAX_SCALE) action("Zoom in") { zoom.zoomBy(2f) }
+    if (!zoom.zoomed) return@buildList
+    action("Zoom out") { zoom.zoomBy(0.5f) }
+    action("Reset zoom", zoom::reset)
+    fun pan(name: String, x: Int, y: Int) {
+        if (zoom.panTarget(x, y) != zoom.offset) action(name) { zoom.offset = zoom.panTarget(x, y) }
+    }
+    pan("Pan left", -1, 0)
+    pan("Pan right", 1, 0)
+    pan("Pan up", 0, -1)
+    pan("Pan down", 0, 1)
 }
 
 /**
@@ -109,7 +217,8 @@ fun Zoomable(
                     do {
                         val event = awaitPointerEvent()
                         val fingers = event.changes.count { it.pressed }
-                        if (fingers >= 2 || state.zoomed) {
+                        // The last finger lifting has no centroid to pan around.
+                        if (fingers >= 2 || (fingers == 1 && state.zoomed)) {
                             state.transform(event.calculateCentroid(useCurrent = true), event.calculatePan(), event.calculateZoom())
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         }

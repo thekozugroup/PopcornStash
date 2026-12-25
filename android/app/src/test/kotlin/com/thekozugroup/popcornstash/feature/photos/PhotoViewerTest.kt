@@ -5,8 +5,16 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -14,6 +22,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.DpRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.thekozugroup.popcornstash.testing.SampleMedia
@@ -41,9 +54,143 @@ class PhotoViewerTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val tokens = PlayerTokens()
+    private lateinit var inputMode: InputModeManager
 
     private fun bounds(description: String): DpRect =
         compose.onNodeWithContentDescription(description).getUnclippedBoundsInRoot()
+
+    private fun showPhotos(onPlay: (() -> Unit)? = null, onDetails: () -> Unit = {}) {
+        val photos = listOf(
+            SampleMedia.photo("s1", 1).copy(title = "Morning"),
+            SampleMedia.photo("s2", 2, video = onPlay != null).copy(title = "Evening"),
+        )
+        compose.setContent {
+            PopcornTheme(darkTheme = true, reduceMotion = true) {
+                inputMode = LocalInputModeManager.current
+                WithSampleImages {
+                    PhotoViewer(
+                        photos, photos.first().id, onClose = {}, onDetails = { onDetails() },
+                        onPlay = { onPlay?.invoke() }, onSaveOriginal = {},
+                    )
+                }
+            }
+        }
+    }
+
+    private fun actions(title: String) =
+        compose.onNodeWithContentDescription(title).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+
+    private fun act(title: String, label: String) {
+        val action = actions(title).single { it.label == label }
+        compose.runOnIdle { assertTrue(action.action()) }
+    }
+
+    private fun assertZoom(title: String, percent: Int) {
+        val config = compose.onNodeWithContentDescription(title).fetchSemanticsNode().config
+        assertEquals("$percent% zoom", config[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun talkBackCanToggleZoomPanAndChangePhotos() {
+        showPhotos()
+        val photo = compose.onNodeWithContentDescription("Morning")
+        assertEquals("Hide controls", photo.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        photo.performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("viewer plate").assertDoesNotExist()
+        assertEquals("Show controls", photo.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        photo.performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("viewer plate").assertIsDisplayed()
+
+        assertEquals(setOf("Next photo", "Zoom in"), actions("Morning").map { it.label }.toSet())
+        act("Morning", "Zoom in")
+        assertZoom("Morning", 200)
+        repeat(2) { act("Morning", "Pan left") }
+        assertTrue(actions("Morning").none { it.label == "Pan left" })
+        act("Morning", "Pan right")
+        act("Morning", "Pan down")
+        act("Morning", "Pan up")
+        act("Morning", "Zoom out")
+        assertZoom("Morning", 100)
+        repeat(3) { act("Morning", "Zoom in") }
+        assertZoom("Morning", 500)
+        assertTrue(actions("Morning").none { it.label == "Zoom in" })
+        act("Morning", "Reset zoom")
+        assertZoom("Morning", 100)
+        act("Morning", "Zoom in")
+        act("Morning", "Next photo")
+        assertZoom("Evening", 100)
+        assertTrue(actions("Evening").none { it.label == "Next photo" })
+        act("Evening", "Previous photo")
+        assertZoom("Morning", 100)
+    }
+
+    @Test
+    fun arrowsPanOnlyWhileZoomedAndKeysStayWithTheFocusedControl() {
+        var details = 0
+        showPhotos { details++ }
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val photo = compose.onNodeWithContentDescription("Morning")
+        photo.performSemanticsAction(SemanticsActions.RequestFocus)
+        photo.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("viewer plate").assertDoesNotExist()
+        photo.performKeyInput { pressKey(Key.Spacebar) }
+        compose.onNodeWithTag("viewer plate").assertIsDisplayed()
+        photo.performKeyInput { pressKey(Key.Plus) }
+        assertZoom("Morning", 200)
+        photo.performKeyInput {
+            repeat(2) { pressKey(Key.DirectionRight) }
+            repeat(2) { pressKey(Key.DirectionUp) }
+        }
+        assertTrue(actions("Morning").none { it.label == "Pan right" || it.label == "Pan up" })
+        photo.performKeyInput { pressKey(Key.Minus) }
+        assertZoom("Morning", 100)
+        photo.performKeyInput { pressKey(Key.DirectionRight) }
+        val next = compose.onNodeWithContentDescription("Evening")
+        next.assertIsFocused().performKeyInput { pressKey(Key.Plus) }
+        next.performKeyInput { pressKey(Key.Zero) }
+        assertZoom("Evening", 100)
+        next.performKeyInput { pressKey(Key.DirectionLeft) }
+        photo.assertIsFocused()
+        val button = compose.onNodeWithContentDescription("Details")
+        button.performSemanticsAction(SemanticsActions.RequestFocus)
+        button.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle { assertEquals(1, details) }
+        compose.onNodeWithTag("viewer plate").assertIsDisplayed()
+    }
+
+    @Test
+    fun pagingToAClipKeepsPlaySeparateFromPhotoControls() {
+        var plays = 0
+        showPhotos(onPlay = { plays++ })
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val photo = compose.onNodeWithContentDescription("Morning")
+        photo.performSemanticsAction(SemanticsActions.RequestFocus)
+        photo.performKeyInput { pressKey(Key.Equals) }
+        assertZoom("Morning", 200)
+        photo.performKeyInput { pressKey(Key.PageDown) }
+        assertEquals(listOf("Previous photo"), actions("Evening").map { it.label })
+        val play = compose.onNodeWithContentDescription("Play")
+        play.performSemanticsAction(SemanticsActions.RequestFocus)
+        play.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle { assertEquals(1, plays) }
+        compose.onNodeWithTag("viewer plate").assertIsDisplayed()
+        act("Evening", "Previous photo")
+        assertZoom("Morning", 100)
+    }
+
+    @Test
+    fun swipingPansAfterDoubleTapAndPagesAfterReset() {
+        showPhotos()
+        val photo = compose.onNodeWithContentDescription("Morning")
+        photo.performTouchInput { doubleClick() }
+        assertZoom("Morning", 250)
+        photo.performTouchInput { swipeLeft() }
+        assertZoom("Morning", 250)
+        act("Morning", "Pan left")
+        act("Morning", "Reset zoom")
+        photo.performTouchInput { swipeLeft() }
+        assertZoom("Evening", 100)
+    }
 
     @Test
     fun everyControlKeepsThePlayersEdge() {

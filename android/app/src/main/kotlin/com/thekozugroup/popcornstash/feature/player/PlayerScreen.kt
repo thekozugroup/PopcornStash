@@ -1,12 +1,16 @@
 package com.thekozugroup.popcornstash.feature.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -28,8 +32,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -50,7 +54,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import com.thekozugroup.popcornstash.ui.components.BusyIndicator
 import androidx.compose.material3.DropdownMenu
 import com.thekozugroup.popcornstash.ui.components.PopcornMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,15 +70,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
@@ -96,6 +116,7 @@ import com.thekozugroup.popcornstash.ui.components.MediaDisc
 import com.thekozugroup.popcornstash.ui.components.MediaPlate
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.SecondaryButton
+import com.thekozugroup.popcornstash.ui.components.actionFocus
 import com.thekozugroup.popcornstash.ui.icons.LucideIcon
 import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.theme.LocalPlayerTokens
@@ -135,9 +156,9 @@ data class PlayerActions(
  * the top start, the audio and quality menu at the top end, play and pause in the centre,
  * the seek bar with the times at the bottom, and "Next episode" beside it when there is one.
  *
- * The chrome fades away 3 seconds after the last touch while playing (never while paused,
- * loading, at the end, after a failure, or for TalkBack, which gets the recommended timeout)
- * and a tap on the picture brings it back. [chromeVisible] is hoisted so the host can hide
+ * While playing, the chrome fades 3 seconds after the last touch (TalkBack gets its recommended
+ * timeout). Keyboard focus keeps it visible. Tap the picture or activate it with the keyboard
+ * to toggle the controls. [chromeVisible] is hoisted so the host can hide
  * the system bars with it. In picture-in-picture only the picture shows.
  *
  * [surface] draws the video ([androidx.media3.ui.compose.ContentFrame] on a phone).
@@ -196,7 +217,14 @@ fun PlayerScreen(
         val flex = !inPictureInPicture && flexHinge != null && top > 0.dp && bottom >= top && bottom < maxHeight
         val split = flex
         val chromeShown = chromeVisible || !ready || split
-        val mayHide = playing && !menuOpen && !drawerOpen && !seeking && !inPictureInPicture && !split
+        var pictureFocused by remember(ready, split, inPictureInPicture) { mutableStateOf(false) }
+        var controlsFocused by remember(split, inPictureInPicture) { mutableStateOf(false) }
+        // A touch on the slider can leave it focused. Only keyboard focus holds the chrome open.
+        val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+        val navigating = keyboard && (pictureFocused || controlsFocused)
+        val overlayScroll = rememberScrollState()
+        val mayHide = playing && !menuOpen && !drawerOpen && !seeking && !inPictureInPicture &&
+            !split && !navigating && !overlayScroll.isScrollInProgress
         LaunchedEffect(chromeVisible, mayHide, touches) {
             if (chromeVisible && mayHide) {
                 delay(hideAfter)
@@ -214,37 +242,74 @@ fun PlayerScreen(
             PictureInPictureOverlay(state)
             return@BoxWithConstraints
         }
-        val seekBy: (Long) -> Unit = { delta ->
-            if (ready && state.durationMs > 0) {
+        val canSeek = ready && state.durationMs > 0
+        val canToggle = ready && !split
+        val currentSeek by rememberUpdatedState { delta: Long ->
+            if (canSeek) {
                 touched()
                 actions.onSeek((clock().positionMs + delta).coerceIn(0L, state.durationMs))
                 seekSide = delta > 0
                 seekNotice = if (delta > 0) "+15 seconds" else "−15 seconds"
                 seekSerial++
             }
+            canSeek
         }
-        val currentSeek by androidx.compose.runtime.rememberUpdatedState(seekBy)
-        val currentToggle by androidx.compose.runtime.rememberUpdatedState {
-            touched()
-            onChromeVisibleChange(if (split) true else !chromeVisible)
+        val currentToggle by rememberUpdatedState {
+            if (canToggle) {
+                touched()
+                onChromeVisibleChange(!chromeVisible)
+            }
+            canToggle
         }
-        Box(
-            (if (split) Modifier.fillMaxWidth().height(pictureHeight) else Modifier.fillMaxSize())
-                .testTag("player tap area")
-                .semantics {
-                    onClick(label = if (chromeShown && !split) "Hide controls" else "Show controls") { currentToggle(); true }
-                    customActions = listOf(
-                        CustomAccessibilityAction("Back 15 seconds") { currentSeek(-15_000L); true },
-                        CustomAccessibilityAction("Forward 15 seconds") { currentSeek(15_000L); true },
-                    )
+        val gestures = Modifier.pointerInput(canToggle, canSeek) {
+            if (canToggle || canSeek) {
+                detectTapGestures(
+                    onTap = if (canToggle) { _ -> currentToggle() } else null,
+                    onDoubleTap = if (canSeek) { point -> currentSeek(if (point.x < size.width / 2f) -15_000L else 15_000L) } else null,
+                )
+            }
+        }
+        // Handle activation on the picture alone. The slider and buttons own their keys.
+        val picture = if (split) Modifier.fillMaxWidth().height(pictureHeight) else Modifier.fillMaxSize()
+        val activation = if (canToggle) {
+            Modifier
+                .onFocusChanged { pictureFocused = it.isFocused }
+                .then(if (keyboard && pictureFocused) Modifier.border(2.dp, colors.focus) else Modifier)
+                .onKeyEvent { event ->
+                    if (event.isAltPressed || event.isCtrlPressed || event.isMetaPressed || event.isShiftPressed) return@onKeyEvent false
+                    when (event.key) {
+                        Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar -> {
+                            if (event.type == KeyEventType.KeyUp) currentToggle()
+                            true
+                        }
+                        else -> false
+                    }
                 }
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { currentToggle() }, onDoubleTap = { point -> currentSeek(if (point.x < size.width / 2f) -15_000L else 15_000L) })
-                },
+                .focusable()
+        } else Modifier
+        Box(
+            picture.then(activation).testTag("player tap area")
+                .semantics {
+                    if (canToggle || canSeek) contentDescription = "Video"
+                    if (canToggle) onClick(label = if (chromeShown) "Hide controls" else "Show controls") { currentToggle() }
+                    if (canSeek) {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Back 15 seconds") { currentSeek(-15_000L) },
+                            CustomAccessibilityAction("Forward 15 seconds") { currentSeek(15_000L) },
+                        )
+                    }
+                }
+                .then(gestures),
         ) {
+            // A child participates in the same pointer path as the picture. Only an actual
+            // vertical drag should claim a gesture here. Taps still reveal controls or seek.
+            if (!chromeShown) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp)
+                    .testTag("browse swipe area").browseSwipe(playerActions.onBrowse))
+            }
             seekNotice?.let { notice ->
                 Text(notice, style = Popcorn.type.action, color = colors.onMedia,
-                    modifier = Modifier.align(if (seekSide) Alignment.CenterEnd else Alignment.CenterStart)
+                    modifier = Modifier.align(if (seekSide) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft)
                         .padding(24.dp).clip(Popcorn.shapes.control).background(colors.mediaControl).padding(16.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite })
             }
@@ -265,27 +330,27 @@ fun PlayerScreen(
             }
             return@BoxWithConstraints
         }
-        if (!chromeShown) {
-            var upward by remember { mutableFloatStateOf(0f) }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).testTag("browse swipe area").pointerInput(Unit) {
-                detectVerticalDragGestures(onDragStart = { upward = 0f }, onVerticalDrag = { change, delta -> change.consume(); upward += delta }, onDragEnd = { if (upward < -24.dp.toPx()) drawerOpen = true })
-            })
-        }
         if (phase is PlayerPhase.Ended || phase is PlayerPhase.Failed) {
             Box(Modifier.fillMaxSize().background(colors.mediaControl))
         }
         // Waiting for the picture shows even with the chrome away, so a stalled frame never looks frozen.
         val waiting = phase == PlayerPhase.Loading || (ready && (state.buffering || state.switching))
-        if (waiting && !chromeShown) {
-            CentreDisc(state, loading = true, onClick = {}, modifier = Modifier.align(Alignment.Center))
+        val visibility = remember { MutableTransitionState(chromeShown) }
+        visibility.targetState = chromeShown
+        if (waiting && !chromeShown && visibility.isIdle) {
+            CentreDisc(state, loading = true, onClick = actions.onTogglePlay, modifier = Modifier.align(Alignment.Center))
         }
+        val stackNext = maxWidth < maxHeight || maxWidth < 480.dp * density.fontScale
         AnimatedVisibility(
-            visible = chromeShown,
+            visibleState = visibility,
             enter = fadeIn(PopcornMotion.fast()),
             exit = fadeOut(PopcornMotion.fast()),
-            modifier = Modifier.fillMaxSize(),
+            // The scrollable overlay receives picture taps in the gaps between its controls.
+            modifier = Modifier.fillMaxSize().then(gestures).onFocusChanged { controlsFocused = it.hasFocus }.focusGroup(),
         ) {
             Chrome(
+                scroll = overlayScroll,
+                stackNext = stackNext,
                 state = state,
                 previewFrames = previewFrames,
                 clock = clock,
@@ -309,7 +374,7 @@ fun PlayerScreen(
             Column(Modifier.fillMaxWidth().heightIn(max = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() * .8f }).padding(horizontal = 24.dp)) {
                 Text("More videos", style = Popcorn.type.section, modifier = Modifier.semantics { heading() })
                 when {
-                    state.recommendationsLoading -> CircularProgressIndicator(Modifier.padding(24.dp))
+                    state.recommendationsLoading -> BusyIndicator(colors.textMuted, Modifier.padding(24.dp).size(32.dp))
                     state.recommendationsError -> {
                         Text("Videos could not be loaded.", modifier = Modifier.padding(vertical = 16.dp))
                         SecondaryButton("Try again", onClick = actions.onReloadVideos)
@@ -317,7 +382,7 @@ fun PlayerScreen(
                     state.recommendations.isEmpty() -> Text("No other videos in this library.", modifier = Modifier.padding(vertical = 24.dp))
                     else -> LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                         items(state.recommendations, key = { it.id }) { video ->
-                            Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { drawerOpen = false; actions.onPlayVideo(video.id) }.padding(vertical = 16.dp)) {
+                            Column(Modifier.fillMaxWidth().actionFocus().clickable(role = Role.Button) { drawerOpen = false; actions.onPlayVideo(video.id) }.padding(vertical = 16.dp)) {
                                 Text(video.title, style = Popcorn.type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 video.durationS?.let { Text(PlayerFormat.clock(it), style = Popcorn.type.metadata, color = colors.textMuted) }
                             }
@@ -366,6 +431,8 @@ private fun ControlPanel(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Chrome(
+    scroll: ScrollState,
+    stackNext: Boolean,
     state: PlayerUiState,
     previewFrames: SeekPreviewFrames?,
     clock: () -> PlayerClock,
@@ -379,28 +446,41 @@ private fun Chrome(
     val tokens = LocalPlayerTokens.current
     // Insets that do not move when the system bars come and go with the chrome.
     val safe = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-    Box(
-        Modifier
+    Layout(
+        modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(safe)
-            .padding(tokens.edge),
-    ) {
-        TopRow(state, actions, menuOpen, onMenuOpen, Modifier.align(Alignment.TopStart))
-        when (val phase = state.phase) {
-            PlayerPhase.Loading, PlayerPhase.Ready -> CentreDisc(
-                state = state,
-                loading = waiting,
-                onClick = {
-                    touched()
-                    actions.onTogglePlay()
-                },
-                modifier = Modifier.align(Alignment.Center),
-            )
-            PlayerPhase.Ended -> EndMessage(state, actions, Modifier.align(Alignment.Center))
-            is PlayerPhase.Failed -> FailedMessage(phase, actions, Modifier.align(Alignment.Center))
-        }
-        if (state.phase == PlayerPhase.Ready) {
-            BottomRow(state, previewFrames, clock, actions, onSeeking, Modifier.align(Alignment.BottomCenter), stacked = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
+            .padding(tokens.edge)
+            .verticalScroll(scroll),
+        content = {
+            TopRow(state, actions, menuOpen, onMenuOpen)
+            when (val phase = state.phase) {
+                PlayerPhase.Loading, PlayerPhase.Ready -> CentreDisc(state, waiting, { touched(); actions.onTogglePlay() })
+                PlayerPhase.Ended -> EndMessage(state, actions)
+                is PlayerPhase.Failed -> FailedMessage(phase, actions)
+            }
+            if (state.phase == PlayerPhase.Ready) {
+                BottomRow(state, previewFrames, clock, actions, onSeeking, stacked = stackNext, overVideo = true)
+            }
+        },
+    ) { children, constraints ->
+        // Keep play centred unless a row needs the space. Scroll only when all three
+        // measured rows cannot fit, so large text never covers another touch target.
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val header = children[0].measure(loose)
+        val centre = children[1].measure(loose)
+        val footer = children.getOrNull(2)?.measure(loose)
+        val gap = tokens.gap.roundToPx()
+        val above = header.height + gap
+        val below = if (footer == null) 0 else footer.height + gap
+        val height = maxOf(constraints.minHeight, above + centre.height + below)
+        val width = constraints.maxWidth
+        val x = Alignment.CenterHorizontally.align(centre.width, width, layoutDirection)
+        layout(width, height) {
+            header.placeRelative(0, 0)
+            val y = Alignment.CenterVertically.align(centre.height, height)
+            centre.place(x, y.coerceIn(above, height - centre.height - below))
+            footer?.placeRelative(0, height - footer.height)
         }
     }
 }
@@ -425,16 +505,16 @@ private fun TopRow(
             if (state.title.isNotEmpty()) {
                 Spacer(Modifier.width(tokens.gap))
                 MediaPlate(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                    Column {
+                    Column(Modifier.padding(vertical = Popcorn.spacing.xxs)) {
                         Text(
                             state.title,
                             style = Popcorn.type.section,
                             color = colors.onMedia,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
                         state.subtitle?.let {
-                            Text(it, style = Popcorn.type.metadata, color = colors.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(it, style = Popcorn.type.metadata, color = colors.onMedia, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -461,6 +541,7 @@ private fun CentreDisc(state: PlayerUiState, loading: Boolean, onClick: () -> Un
     Box(
         modifier
             .size(tokens.playDisc)
+            .actionFocus(CircleShape, contrastGap = true)
             .clip(CircleShape)
             .background(colors.mediaControl)
             .clickable(enabled = canToggle, role = Role.Button, onClick = onClick)
@@ -472,7 +553,7 @@ private fun CentreDisc(state: PlayerUiState, loading: Boolean, onClick: () -> Un
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
-            CircularProgressIndicator(color = colors.onMedia, strokeWidth = 2.5.dp, modifier = Modifier.size(tokens.loadingRing))
+            BusyIndicator(color = colors.onMedia, strokeWidth = 2.5.dp, modifier = Modifier.size(tokens.loadingRing))
         } else {
             LucideIcon(
                 if (state.playWhenReady) PopcornIcons.Pause else PopcornIcons.Play,
@@ -493,6 +574,7 @@ private fun BottomRow(
     onSeeking: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
+    overVideo: Boolean = false,
 ) {
     val tokens = LocalPlayerTokens.current
     val colors = Popcorn.colors
@@ -504,41 +586,49 @@ private fun BottomRow(
             delay(tokens.tickMs)
         }
     }
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (stacked) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(tokens.gap), horizontalAlignment = Alignment.End) {
-            MediaPlate(Modifier.fillMaxWidth()) {
+    val timeline: @Composable (Modifier) -> Unit = { plate ->
+        MediaPlate(plate) {
+            TimelineLayout {
                 SeekBar(now.positionMs, now.bufferedMs, state.durationMs, actions.onSeek, onSeeking, state.itemId, previewFrames)
             }
-            NextEpisodeButton(state, actions)
         }
-    } else {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(tokens.gap),
-    ) {
-        MediaPlate(Modifier.weight(1f)) {
-            SeekBar(
-                positionMs = now.positionMs,
-                bufferedMs = now.bufferedMs,
-                durationMs = state.durationMs,
-                onSeek = actions.onSeek,
-                onSeeking = onSeeking,
-                itemId = state.itemId,
-                previewFrames = previewFrames,
-            )
+    }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (stacked) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(tokens.gap), horizontalAlignment = Alignment.End) {
+                timeline(Modifier.fillMaxWidth())
+                NextEpisodeButton(state, actions)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.gap)) {
+                timeline(Modifier.weight(1f))
+                NextEpisodeButton(state, actions)
+            }
         }
-        NextEpisodeButton(state, actions)
+        val browse = Modifier.heightIn(min = 48.dp).testTag("more videos")
+            .browseSwipe(actions.onBrowse).actionFocus(Popcorn.shapes.panel, contrastGap = overVideo)
+        if (overVideo) {
+            Spacer(Modifier.height(tokens.gap))
+            MediaPlate(browse.clip(Popcorn.shapes.panel).clickable(role = Role.Button, onClick = actions.onBrowse)) {
+                Text("More videos", style = Popcorn.type.action, color = colors.onMedia)
+            }
+        } else {
+            TextButton(onClick = actions.onBrowse, modifier = browse) { Text("More videos", color = colors.onMedia) }
+        }
     }
-    }
-    var upward by remember { mutableFloatStateOf(0f) }
-    TextButton(onClick = actions.onBrowse, modifier = Modifier.heightIn(min = 48.dp).testTag("more videos")
-        .pointerInput(actions.onBrowse) {
-            detectVerticalDragGestures(onDragStart = { upward = 0f }, onVerticalDrag = { change, delta -> change.consume(); upward += delta }, onDragEnd = { if (upward < -24.dp.toPx()) actions.onBrowse() })
-        }) { Text("More videos", color = colors.onMedia) }
-    }
+}
 
+@Composable
+private fun Modifier.browseSwipe(onBrowse: () -> Unit): Modifier {
+    val open by rememberUpdatedState(onBrowse)
+    return pointerInput(Unit) {
+        var upward = 0f
+        detectVerticalDragGestures(
+            onDragStart = { upward = 0f },
+            onVerticalDrag = { change, delta -> change.consume(); upward += delta },
+            onDragEnd = { if (upward < -24.dp.toPx()) open() },
+        )
+    }
 }
 
 @Composable
@@ -547,19 +637,49 @@ private fun NextEpisodeButton(state: PlayerUiState, actions: PlayerActions) {
         val description = next.label?.let { "Next episode: $it" } ?: "Next episode"
         MediaPlate(
             Modifier
+                .actionFocus(Popcorn.shapes.panel, contrastGap = true)
                 .clickable(role = Role.Button, onClick = actions.onPlayNext)
                 .semantics(mergeDescendants = true) { contentDescription = description },
         ) {
-            Text("Next episode", style = Popcorn.type.action, color = Popcorn.colors.onMedia, maxLines = 1)
+            Text("Next episode", style = Popcorn.type.action, color = Popcorn.colors.onMedia)
         }
     }
 }
 
 private enum class SeekTouch { Idle, Pressed, Cancelled }
 
+/** Move both times above the slider before large figures can squeeze out its touch target. */
+@Composable
+private fun TimelineLayout(content: @Composable () -> Unit) {
+    val spacing = Popcorn.spacing.s
+    Layout(content = content) { (elapsed, slider, total), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val start = elapsed.measure(loose)
+        val end = total.measure(loose)
+        val width = constraints.maxWidth
+        val gap = spacing.roundToPx()
+        val remaining = width - start.width - end.width - 2 * gap
+        // Reserve room for the elapsed time to grow to the same length as the duration.
+        // Changing rows during a drag would move the track out from under the finger.
+        val bothTimes = 2 * maxOf(start.width, end.width)
+        val stacked = width - bothTimes - 2 * gap < 48.dp.roundToPx()
+        val barWidth = if (stacked) width else remaining
+        val bar = slider.measure(loose.copy(minWidth = barWidth, maxWidth = barWidth))
+        val wrap = bothTimes + gap > width
+        val times = if (wrap) start.height + end.height else maxOf(start.height, end.height)
+        val height = if (stacked) times + bar.height else maxOf(times, bar.height)
+        layout(width, height) {
+            val centre = Alignment.CenterVertically
+            start.placeRelative(0, if (stacked) 0 else centre.align(start.height, height))
+            end.placeRelative(width - end.width, if (stacked) times - end.height else centre.align(end.height, height))
+            bar.placeRelative(if (stacked) 0 else start.width + gap, if (stacked) times else centre.align(bar.height, height))
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RowScope.SeekBar(
+private fun SeekBar(
     positionMs: Long,
     bufferedMs: Long,
     durationMs: Long,
@@ -575,6 +695,8 @@ private fun RowScope.SeekBar(
     var pressFraction by remember(itemId) { mutableStateOf<Float?>(null) }
     val previewFraction = dragFraction ?: pressFraction
     val thumbRing = if (previewFraction == null) tokens.seekThumbRing else tokens.seekThumbRing * 1.5f
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val direction = LocalLayoutDirection.current
     val currentOnSeeking by rememberUpdatedState(onSeeking)
     val duration = durationMs.coerceAtLeast(0)
@@ -591,7 +713,6 @@ private fun RowScope.SeekBar(
         // The seek bar says both times to TalkBack.
         modifier = Modifier.clearAndSetSemantics {},
     )
-    Spacer(Modifier.width(Popcorn.spacing.s))
     Slider(
         value = dragFraction ?: fraction,
         onValueChange = {
@@ -614,6 +735,12 @@ private fun RowScope.SeekBar(
                 Modifier
                     .size(tokens.seekThumb)
                     .testTag("seek thumb")
+                    .drawBehind {
+                        // Keep the outline outside the measured thumb so focus never shifts the track.
+                        if (keyboard && focused) {
+                            drawCircle(colors.focus, size.minDimension / 2 + 3.dp.toPx(), style = Stroke(2.dp.toPx()))
+                        }
+                    }
                     .background(colors.accent, CircleShape)
                     .border(thumbRing, colors.onMedia, CircleShape),
             )
@@ -625,8 +752,8 @@ private fun RowScope.SeekBar(
             }
         },
         modifier = Modifier
-            .weight(1f)
             .height(tokens.disc)
+            .onFocusChanged { focused = it.isFocused }
             .pointerInput(itemId, duration > 0, tokens.seekThumb, direction) {
                 if (duration == 0L) return@pointerInput
                 // Material can finish a cancelled drag. A touch may commit only after a real up,
@@ -670,7 +797,6 @@ private fun RowScope.SeekBar(
             }
             .testTag("seek bar"),
     )
-    Spacer(Modifier.width(Popcorn.spacing.s))
     Text(
         PlayerFormat.clock(totalS),
         style = Popcorn.type.metadata,
@@ -786,6 +912,15 @@ private fun MenuChoice(label: String, detail: String, selected: Boolean, onClick
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MessageActions(content: @Composable () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
+    ) { content() }
+}
+
 @Composable
 private fun EndMessage(state: PlayerUiState, actions: PlayerActions, modifier: Modifier = Modifier) {
     val tokens = LocalPlayerTokens.current
@@ -806,12 +941,12 @@ private fun EndMessage(state: PlayerUiState, actions: PlayerActions, modifier: M
                 )
                 Spacer(Modifier.height(Popcorn.spacing.gutter))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+            MessageActions {
                 PrimaryButton("Play next episode", actions.onPlayNext, glyph = PopcornIcons.Play, modifier = Modifier.testTag("play next"))
                 SecondaryButton("Back", actions.onClose)
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+            MessageActions {
                 PrimaryButton("Play again", actions.onPlayAgain, glyph = PopcornIcons.StartAgain)
                 SecondaryButton("Back", actions.onClose)
             }
@@ -847,7 +982,7 @@ private fun FailedMessage(phase: PlayerPhase.Failed, actions: PlayerActions, mod
                 Text(phase.message, style = Popcorn.type.body, color = colors.onMedia, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.height(Popcorn.spacing.gutter))
-            Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+            MessageActions {
                 PrimaryButton("Try again", actions.onRetry)
                 SecondaryButton("Back", actions.onClose)
             }
@@ -879,7 +1014,7 @@ private fun BoxScope.PictureInPictureOverlay(state: PlayerUiState) {
                     .background(colors.mediaControl),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = colors.onMedia, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                BusyIndicator(color = colors.onMedia, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
             }
         }
     }

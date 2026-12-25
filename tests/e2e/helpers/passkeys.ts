@@ -7,7 +7,21 @@
  * the same "device" signs in again from a fresh browser context.
  */
 import fs from 'node:fs';
+import {setTimeout as delay} from 'node:timers/promises';
 import type {CDPSession, Page} from '@playwright/test';
+
+// The serial tablet and idle tests use independent keys but share one IP.
+// Registration, sign-in and invitation/unlock take two requests each. Reserve
+// six before starting a flow and let the real 10/minute auth limit replenish
+// between tests. This never retries failed authentication or changes the server.
+let nextPasskeyFlow = 0;
+
+export async function pacePasskeyFlow() {
+  const now = performance.now();
+  const wait = Math.max(0, nextPasskeyFlow - now);
+  if (wait) await delay(Math.ceil(wait));
+  nextPasskeyFlow = performance.now() + 6 * 6_000;
+}
 
 export interface StoredCredential {
   credentialId: string;

@@ -1629,7 +1629,19 @@ impl Session {
         handle: &ManagedTorrentHandle,
         only_files: &HashSet<usize>,
     ) -> anyhow::Result<()> {
-        handle.update_only_files(only_files)?;
+        self.update_only_files_checked(handle, only_files, None)
+            .await
+    }
+
+    /// PopcornStash patch: Skip requires at least one unverified piece in the
+    /// target file when the selection changes. Ordinary edits pass None.
+    pub async fn update_only_files_checked(
+        self: &Arc<Self>,
+        handle: &ManagedTorrentHandle,
+        only_files: &HashSet<usize>,
+        require_incomplete: Option<usize>,
+    ) -> anyhow::Result<()> {
+        handle.update_only_files(only_files, require_incomplete)?;
         self.try_update_persistence_metadata(handle).await;
         Ok(())
     }

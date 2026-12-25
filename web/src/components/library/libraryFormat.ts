@@ -116,8 +116,12 @@ export function itemMeta(item: Item): string {
   switch (item.category) {
     case 'movie':
       return [item.year ? String(item.year) : null, formatDuration(item.duration_s)].filter(Boolean).join(' · ');
-    case 'episode':
-      return [formatEpisodeCode(item.season, item.episode), formatDuration(item.duration_s)].filter(Boolean).join(' · ');
+    case 'episode': {
+      const code = formatEpisodeCode(item.season, item.episode);
+      // Untitled episodes often use the season and episode as part of the file title.
+      const labelled = code && displayTitle(item).toUpperCase().split(/[^A-Z0-9]+/).includes(code);
+      return [labelled ? null : code, formatDuration(item.duration_s)].filter(Boolean).join(' · ');
+    }
     case 'home_video':
       return [takenOrAddedDate(item), formatDuration(item.duration_s)].filter(Boolean).join(' · ');
     case 'photo':

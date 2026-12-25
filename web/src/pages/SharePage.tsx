@@ -50,12 +50,12 @@ import {DestinationSelect} from '../components/downloads/DestinationSelect';
 import {VpnLine} from '../components/downloads/VpnLine';
 import {isNoVpnMode, torrentsAffected, torrentsOff, torrentsWait} from '../lib/vpn';
 import {PageHeader} from '../components/PageHeader';
+import {sameSession, useFileHandoff} from '../components/uploads/fileHandoff';
 import {
   deleteOldShares,
   discardShare,
   isShareId,
   loadShare,
-  releaseSharedCopy,
   type Share,
 } from '../components/uploads/sharedFiles';
 import {useVpnStatus} from '../hooks/useVpnStatus';
@@ -220,10 +220,6 @@ function extensionOf(name: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-function isTorrentFile(file: File): boolean {
-  return extensionOf(file.name) === 'torrent';
-}
-
 function kindOf(file: File): FileKind {
   const ext = extensionOf(file.name);
   const type = file.type.toLowerCase();
@@ -337,6 +333,8 @@ interface LoadedShare {
 }
 
 function SharedFiles({id}: {id: string}) {
+  const {downloadSession} = useAuth();
+  const handoff = useFileHandoff();
   const [libraryId, setLibraryId] = useState('');
   const navigate = useNavigate();
   const [loaded, setLoaded] = useState<LoadedShare | null>(null);
@@ -344,12 +342,15 @@ function SharedFiles({id}: {id: string}) {
   const [isCancelling, setIsCancelling] = useState(false);
 
   useEffect(() => {
+    const session = downloadSession();
+    if (!session) return;
     let isCurrent = true;
     const made: string[] = [];
     void (async () => {
       await deleteOldShares();
+      if (!isCurrent || !sameSession(session, downloadSession())) return;
       const share = isShareId(id) ? await loadShare(id) : null;
-      if (!isCurrent) return;
+      if (!isCurrent || !sameSession(session, downloadSession())) return;
       const previews = new Map<File, string>();
       for (const {file} of share?.files.slice(0, SHOWN_FILES) ?? []) {
         if (!canPreview(file)) continue;
@@ -363,7 +364,7 @@ function SharedFiles({id}: {id: string}) {
       isCurrent = false;
       for (const url of made) URL.revokeObjectURL(url);
     };
-  }, [id]);
+  }, [id, downloadSession]);
 
   if (!loaded) {
     return (
@@ -400,31 +401,21 @@ function SharedFiles({id}: {id: string}) {
   const hidden = files.length - SHOWN_FILES;
 
   const upload = async () => {
-    if (isSending) return;
+    const session = downloadSession();
+    if (!session || isSending || isCancelling) return;
     setIsSending(true);
-    const handOff: File[] = [];
-    for (const {record, file} of share.files) {
-      if (!isTorrentFile(file)) {
-        handOff.push(file);
-        continue;
-      }
-      // Added as a torrent, not through the upload queue: read it now, so its kept copy can go.
-      try {
-        const bytes = await file.arrayBuffer();
-        handOff.push(new File([bytes], file.name, {type: file.type, lastModified: file.lastModified}));
-        void releaseSharedCopy(record);
-      } catch {
-        handOff.push(file);
-      }
-    }
-    // Downloads uploads them exactly like dropped files; each kept copy goes once its upload is done.
-    navigate('/downloads', {replace: true, state: {droppedFiles: handOff, libraryId}});
+    // Keep the original cache-backed objects until Downloads accepts them.
+    await handoff.send(session, files, token => navigate('/downloads', {replace: true, state: token}), libraryId);
+    if (sameSession(session, downloadSession())) setIsSending(false);
   };
 
   const cancel = async () => {
+    const session = downloadSession();
+    if (!session || isSending || isCancelling) return;
     setIsCancelling(true);
+    handoff.discardUnless();
     await discardShare(share.id);
-    navigate('/', {replace: true});
+    if (sameSession(session, downloadSession())) navigate('/', {replace: true});
   };
 
   return (
@@ -499,7 +490,7 @@ function SharedLink() {
   const [libraryId, setLibraryId] = useState('');
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const {isOwner} = useAuth();
+  const {isOwner, downloadSession} = useAuth();
   const vpn = useVpnStatus();
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<{message: string; isVpn: boolean} | null>(null);
@@ -513,11 +504,13 @@ function SharedLink() {
   const received = [sharedTitle, sharedText, sharedUrl].filter(Boolean).join('\n');
 
   const send = async () => {
-    if (!link || isSending) return;
+    const session = downloadSession();
+    if (!link || isSending || !session) return;
     setIsSending(true);
     setError(null);
     try {
-      setSent(await downloadsApi.create({url: link.url, library_id: libraryId || undefined}));
+      const added = await downloadsApi.create({url: link.url, library_id: libraryId || undefined}, session);
+      if (!session.signal.aborted) setSent(added);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'vpn_unavailable') {
         setError({

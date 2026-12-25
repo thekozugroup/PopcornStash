@@ -6,10 +6,12 @@ import com.thekozugroup.popcornstash.data.api.DownloadState
 import com.thekozugroup.popcornstash.data.api.FinishCompletedRequest
 import com.thekozugroup.popcornstash.data.api.TorrentFile
 import com.thekozugroup.popcornstash.data.api.TorrentFileKind
+import com.thekozugroup.popcornstash.data.api.TorrentFileSelection
 import com.thekozugroup.popcornstash.data.api.TorrentFiles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -32,12 +34,12 @@ class TorrentFilesControllerTest {
 
     @Test
     fun reviewFiltersThenManualOverrideStartExactlyTheFinalSelection() = runTest {
-        val starts = mutableListOf<List<Int>>()
+        val starts = mutableListOf<TorrentFileSelection>()
         var manifest = TorrentFiles(true, files, reviewRequired = true)
         val controller = TorrentFilesController({ manifest }, { _, _ -> error("review must use start") }, this,
-            start = { _, indices ->
-                starts += indices
-                manifest = TorrentFiles(true, files.map { it.copy(selected = it.index in indices, verifiedBytes = 0, complete = false) })
+            start = { _, selection ->
+                starts += selection
+                manifest = TorrentFiles(true, files.map { it.copy(selected = it.index in selection.indices, verifiedBytes = 0, complete = false) })
             })
         controller.open(download)
         runCurrent()
@@ -51,7 +53,7 @@ class TorrentFilesControllerTest {
         controller.submit()
         controller.submit()
         runCurrent()
-        assertEquals(listOf(listOf(4, 8)), starts)
+        assertEquals(TorrentFileSelection(listOf(4, 8), listOf(4, 12, 15)), starts.single())
         val active = controller.state.value!!
         assertFalse(active.reviewRequired)
         assertFalse(active.filtersEdited)
@@ -77,21 +79,191 @@ class TorrentFilesControllerTest {
         controller.filter()
         assertEquals(setOf(4), controller.state.value!!.selected)
         assertNull(controller.state.value!!.filterError)
+        assertTrue(controller.state.value!!.canSave)
+    }
+
+    @Test
+    fun noTypesValidatesBeforeClearingAndAllowsManualStart() = runTest {
+        val starts = mutableListOf<List<Int>>()
+        val controller = TorrentFilesController({ TorrentFiles(true, files, reviewRequired = true) },
+            { _, _ -> error("Unexpected save") }, this, start = { _, selection -> starts += selection.indices })
+        controller.open(download)
+        runCurrent()
+        controller.toggle(12)
         controller.type(TorrentFileKind.Video)
         controller.type(TorrentFileKind.Subtitle)
-        controller.filter()
-        assertTrue(controller.state.value!!.selected.isEmpty())
+        for (invalid in listOf(TorrentRuleDraft(minimum = "-1"), TorrentRuleDraft(exclude = "..."))) {
+            controller.draft(invalid)
+            assertNull(controller.filter())
+            assertEquals(setOf(4, 15), controller.state.value!!.selected)
+            assertTrue(controller.state.value!!.filterError != null)
+            controller.submit()
+            runCurrent()
+            assertTrue(starts.isEmpty())
+        }
+        controller.draft(TorrentRuleDraft(minimum = "1,5"))
+        assertEquals(setOf(4, 15), controller.state.value!!.selected)
         assertFalse(controller.state.value!!.canSave)
-        controller.type(TorrentFileKind.Video)
-        controller.filter()
-        assertEquals(setOf(4), controller.state.value!!.selected)
+        assertEquals(emptySet<Int>(), controller.filter())
+        assertTrue(controller.state.value!!.selected.isEmpty())
+        assertNull(controller.state.value!!.filterError)
+        assertFalse(controller.state.value!!.canSave)
+        controller.toggle(8)
         assertTrue(controller.state.value!!.canSave)
+        controller.submit()
+        runCurrent()
+        assertEquals(listOf(listOf(8)), starts)
+    }
+
+    @Test
+    fun revertingToInitialFiltersKeepsManualStartChoices() = runTest {
+        val starts = mutableListOf<TorrentFileSelection>()
+        val controller = TorrentFilesController({ TorrentFiles(true, files, reviewRequired = true) },
+            { _, _ -> error("Unexpected save") }, this, start = { _, selection -> starts += selection })
+        controller.open(download)
+        runCurrent()
+        val initial = controller.state.value!!
+        controller.type(TorrentFileKind.Video)
+        controller.draft(initial.draft.copy(gigabytes = true))
+        controller.toggle(12)
+        controller.type(TorrentFileKind.Video)
+        assertFalse(controller.state.value!!.canSave)
+        controller.draft(initial.draft)
+        val restored = controller.state.value!!
+        assertEquals(initial.draft, restored.draft)
+        assertEquals(initial.types, restored.types)
+        assertFalse(restored.filtersEdited)
+        assertFalse(restored.filtersPending)
+        assertTrue(restored.canSave)
+        controller.submit()
+        runCurrent()
+        assertEquals(TorrentFileSelection(listOf(4, 15), listOf(4, 12, 15)), starts.single())
+    }
+
+    @Test
+    fun unchangedFilterAllowsProgressAndReset() = runTest {
+        val done = files[0].copy(verifiedBytes = files[0].size, complete = true)
+        val partial = files[1].copy(selected = true, verifiedBytes = 1L, complete = false)
+        val manifest = TorrentFiles(true, listOf(done, partial))
+        val controller = TorrentFilesController({ manifest }, { _, _ -> error("Unexpected write") }, this)
+        controller.open(download)
+        runCurrent()
+        val initial = controller.state.value!!
+        assertFalse(initial.hasDraft)
+        controller.draft(TorrentRuleDraft(include = "episode"))
+        assertTrue(controller.state.value!!.hasDraft)
+        assertEquals(initial.selected, controller.filter())
+        controller.refresh()
+        runCurrent()
+        val applied = controller.state.value!!
+        assertTrue(applied.selectionUnchanged)
+        assertFalse(applied.hasDraft)
+        assertFalse(applied.canSave)
+        assertTrue(applied.canSkip(partial))
+        assertEquals(setOf(done.index), applied.finishPlan?.completed)
+        controller.draft(initial.draft)
+        controller.discardFilterChanges()
+        assertEquals("episode", controller.state.value!!.draft.include)
+        controller.discardFilterChanges()
+        assertEquals(initial.draft, controller.state.value!!.draft)
+        assertFalse(controller.state.value!!.selectionUnchanged)
+        assertFalse(controller.state.value!!.hasDraft)
+        controller.toggle(4)
+        assertTrue(controller.state.value!!.hasDraft)
+        controller.toggle(4)
+        assertFalse(controller.state.value!!.hasDraft)
+    }
+
+    @Test
+    fun discardRestoresAppliedFiltersAndSavesManualChoices() = runTest {
+        val saves = mutableListOf<TorrentFileSelection>()
+        val controller = TorrentFilesController({ TorrentFiles(true, files) }, { _, selection -> saves += selection }, this)
+        controller.open(download)
+        runCurrent()
+        controller.draft(TorrentRuleDraft(minimum = "1", gigabytes = true))
+        controller.type(TorrentFileKind.Subtitle)
+        assertEquals(setOf(4), controller.filter())
+        val applied = controller.state.value!!
+        controller.toggle(8)
+        controller.type(TorrentFileKind.Image)
+        controller.draft(TorrentRuleDraft(include = "..."))
+        assertNull(controller.filter())
+        controller.toggle(15)
+        assertFalse(controller.state.value!!.canSave)
+        controller.discardFilterChanges()
+        controller.refresh()
+        runCurrent()
+        val restored = controller.state.value!!
+        assertEquals(applied.draft, restored.draft)
+        assertEquals(applied.types, restored.types)
+        assertFalse(restored.filtersPending)
+        assertNull(restored.filterError)
+        assertTrue(restored.canSave)
+        controller.submit()
+        runCurrent()
+        assertEquals(TorrentFileSelection(listOf(4, 8, 15), listOf(4, 12, 15)), saves.single())
+    }
+
+    @Test
+    fun revertingInvalidRulesPreservesManualChoicesAcrossRefresh() = runTest {
+        val writes = mutableListOf<List<Int>>()
+        val controller = TorrentFilesController({ TorrentFiles(true, files) }, { _, selection -> writes += selection.indices }, this)
+        controller.open(download)
+        runCurrent()
+        controller.draft(TorrentRuleDraft(minimum = "1,5"))
+        controller.filter()
+        controller.toggle(8)
+        controller.draft(TorrentRuleDraft(minimum = "1e3"))
+        assertNull(controller.filter())
+        controller.refresh()
+        runCurrent()
+        controller.submit()
+        runCurrent()
+        assertTrue(writes.isEmpty())
+        assertEquals(setOf(4, 8), controller.state.value!!.selected)
+        controller.draft(TorrentRuleDraft(minimum = "1,5"))
+        assertTrue(controller.state.value!!.canSave)
+        controller.submit()
+        runCurrent()
+        assertEquals(listOf(listOf(4, 8)), writes)
+    }
+
+    @Test
+    fun invalidAndPendingRulesBlockSkipAndFinishUntilReverted() = runTest {
+        val done = files[0].copy(verifiedBytes = files[0].size, complete = true)
+        val partial = files[1].copy(selected = true, verifiedBytes = 1L, complete = false)
+        val controller = TorrentFilesController({ TorrentFiles(true, listOf(done, partial)) },
+            { _, _ -> error("Unexpected save") }, this, skip = { _, _ -> error("Unexpected skip") },
+            finish = { _, _ -> error("Unexpected finish") })
+        controller.open(download)
+        runCurrent()
+        val plan = controller.state.value!!.finishPlan!!
+        assertTrue(controller.state.value!!.canSkip(partial))
+        controller.type(TorrentFileKind.Video)
+        controller.type(TorrentFileKind.Subtitle)
+        controller.draft(TorrentRuleDraft(include = "..."))
+        assertNull(controller.filter())
+        fun assertBlocked() {
+            assertEquals(plan.selected, controller.state.value!!.selected)
+            assertFalse(controller.state.value!!.canSkip(partial))
+            assertNull(controller.state.value!!.finishPlan)
+            controller.skipFile(download.id, partial)
+            controller.finishCompleted(plan)
+            assertFalse(controller.state.value!!.busy)
+        }
+        assertBlocked()
+        controller.draft(TorrentRuleDraft())
+        controller.type(TorrentFileKind.Subtitle)
+        assertBlocked()
+        controller.type(TorrentFileKind.Video)
+        assertEquals(plan, controller.state.value!!.finishPlan)
+        assertTrue(controller.state.value!!.canSkip(partial))
     }
 
     @Test
     fun openingPreservesExistingChoicesIncludingImagesAndOtherFilesAndCancelSendsNothing() = runTest {
         val writes = mutableListOf<List<Int>>()
-        val controller = TorrentFilesController({ TorrentFiles(true, files) }, { _, indices -> writes += indices }, this)
+        val controller = TorrentFilesController({ TorrentFiles(true, files) }, { _, selection -> writes += selection.indices }, this)
         controller.open(download)
         assertTrue(controller.state.value!!.loading)
         runCurrent()
@@ -107,9 +279,9 @@ class TorrentFilesControllerTest {
 
     @Test
     fun saveSendsActualManifestIndicesAndOnlyAfterAnExplicitChange() = runTest {
-        val writes = mutableListOf<Pair<String, List<Int>>>()
+        val writes = mutableListOf<Pair<String, TorrentFileSelection>>()
         var saved = 0
-        val controller = TorrentFilesController({ TorrentFiles(true, files) }, { id, indices -> writes += id to indices }, this, { saved++ })
+        val controller = TorrentFilesController({ TorrentFiles(true, files) }, { id, selection -> writes += id to selection }, this, { saved++ })
         controller.open(download.copy(state = DownloadState.Paused))
         runCurrent()
         controller.submit()
@@ -121,7 +293,7 @@ class TorrentFilesControllerTest {
         controller.close()
         assertTrue(controller.state.value!!.busy)
         runCurrent()
-        assertEquals(listOf(download.id to listOf(4, 15)), writes)
+        assertEquals(download.id to TorrentFileSelection(listOf(4, 15), listOf(4, 12, 15)), writes.single())
         assertEquals(1, saved)
         assertNull(controller.state.value)
     }
@@ -159,6 +331,167 @@ class TorrentFilesControllerTest {
     }
 
     @Test
+    fun metadataGapKeepsEdits() = runTest {
+        var manifest = TorrentFiles(true, files, reviewRequired = true)
+        val controller = TorrentFilesController({ manifest }, { _, _ -> error("Unexpected save") }, this)
+        controller.open(download)
+        runCurrent()
+        controller.toggle(8)
+        controller.draft(TorrentRuleDraft(exclude = "sample"))
+        manifest = TorrentFiles(false)
+        controller.refresh()
+        runCurrent()
+        val waiting = controller.state.value!!
+        assertTrue(waiting.reviewRequired)
+        assertTrue(waiting.needsRefresh)
+        assertEquals(files, waiting.files)
+        assertEquals(setOf(4, 8, 12, 15), waiting.selected)
+        assertEquals("sample", waiting.draft.exclude)
+        assertTrue(waiting.filtersPending)
+        controller.draft(TorrentRuleDraft())
+        assertFalse(controller.state.value!!.canSave)
+        manifest = TorrentFiles(true, files.reversed(), reviewRequired = true)
+        controller.refresh()
+        runCurrent()
+        assertEquals(waiting.selected, controller.state.value!!.selected)
+        assertTrue(controller.state.value!!.canSave)
+    }
+
+    @Test
+    fun saveAndStartRejectStaleReviews() = runTest {
+        for (review in listOf(false, true)) {
+            val original = TorrentFiles(true, files, reviewRequired = review)
+            val remote = files.map { if (it.index == 15) it.copy(selected = false) else it }
+            for (latest in listOf(
+                original.copy(files = remote),
+                original.copy(reviewRequired = !review),
+                original.copy(files = files.map { if (it.index == 8) it.copy(path = "new.srt") else it }),
+                original.copy(files = files.map { if (it.index == 8) it.copy(size = it.size + 1) else it }),
+            )) {
+                var manifest = original
+                val controller = TorrentFilesController({ manifest }, { _, _ -> error("Stale Save") }, this,
+                    start = { _, _ -> error("Stale Start") })
+                controller.open(download)
+                runCurrent()
+                controller.toggle(8)
+                assertTrue(controller.state.value!!.canSave)
+                manifest = latest // No intervening poll. A legacy server would accept the write.
+                controller.submit()
+                runCurrent()
+                val state = controller.state.value!!
+                assertFalse(state.busy)
+                assertTrue(state.requiresReopen)
+                assertFalse(state.canSave)
+                assertEquals(files, state.files)
+                assertEquals(setOf(4, 12, 15), state.expectedSelected)
+                assertEquals(setOf(4, 8, 12, 15), state.selected)
+            }
+        }
+    }
+
+    @Test
+    fun refreshPinsDraftToReviewedFiles() = runTest {
+        val active = files.map { it.copy(verifiedBytes = 0, complete = false) }
+        val writes = mutableListOf<TorrentFileSelection>()
+        var manifest = TorrentFiles(true, active)
+        val controller = TorrentFilesController({ manifest }, { _, selection -> writes += selection }, this)
+        for (replacement in listOf(active[1].copy(path = "new.srt"), active[1].copy(size = 1))) {
+            manifest = TorrentFiles(true, active)
+            controller.open(download)
+            runCurrent()
+            controller.toggle(8)
+            manifest = TorrentFiles(true, active.map { if (it.index == 8) replacement else it })
+            controller.refresh()
+            runCurrent()
+            val stale = controller.state.value!!
+            assertTrue(stale.requiresReopen)
+            assertEquals(active, stale.files)
+            assertTrue(8 in stale.selected)
+            controller.submit()
+            runCurrent()
+            assertTrue(writes.isEmpty())
+        }
+        manifest = TorrentFiles(true, active)
+        controller.open(download)
+        runCurrent()
+        controller.toggle(8)
+        manifest = TorrentFiles(true, active.reversed().map { it.copy(verifiedBytes = 1) })
+        controller.submit()
+        runCurrent()
+        assertEquals(TorrentFileSelection(listOf(4, 8, 12, 15), listOf(4, 12, 15)), writes.single())
+    }
+
+    @Test
+    fun timeoutsReleasePicker() = runTest {
+        val manifest = TorrentFiles(true, files)
+        var reads = 0
+        var writes = 0
+        val controller = TorrentFilesController(
+            load = {
+                if (++reads == 2) withContext(NonCancellable) { delay(9_100) }
+                manifest
+            },
+            save = { _, _ -> writes++; withContext(NonCancellable) { delay(15_100) } },
+            scope = this, onSaved = { error("Late success") },
+        )
+        controller.open(download)
+        runCurrent()
+        controller.toggle(8)
+        controller.submit()
+        advanceTimeBy(9_000)
+        runCurrent()
+        assertFalse(controller.state.value!!.busy)
+        assertTrue(controller.state.value!!.needsRefresh)
+        controller.refresh()
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(0, writes)
+        assertTrue(controller.state.value!!.canSave)
+        controller.submit()
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(1, writes)
+        assertFalse(controller.state.value!!.busy)
+        assertTrue(controller.state.value!!.needsRefresh)
+        assertEquals(setOf(4, 8, 12, 15), controller.state.value!!.selected)
+        controller.close()
+        advanceTimeBy(200)
+        runCurrent()
+        assertNull(controller.state.value)
+    }
+
+    @Test
+    fun startConflictKeepsEmptyExpectation() = runTest {
+        var manifest = TorrentFiles(true, files.map { it.copy(selected = false) }, reviewRequired = true)
+        val requests = mutableListOf<TorrentFileSelection>()
+        val controller = TorrentFilesController({ manifest }, { _, _ -> error("Unexpected save") }, this,
+            start = { _, selection ->
+                requests += selection
+                throw ApiException(409, "conflict", "Review changed.")
+            })
+        controller.open(download)
+        runCurrent()
+        controller.toggle(8)
+        controller.submit()
+        runCurrent()
+        assertTrue(controller.state.value!!.needsRefresh)
+        for (latest in listOf(manifest.copy(files = files), manifest.copy(reviewRequired = false))) {
+            manifest = latest
+            controller.refresh()
+            runCurrent()
+            val state = controller.state.value!!
+            assertEquals(setOf(8), state.selected)
+            assertTrue(state.reviewRequired)
+            assertTrue(state.expectedSelected.isEmpty())
+            assertFalse(state.canSave)
+            assertTrue(state.error!!.contains("reopen"))
+            controller.submit()
+            runCurrent()
+        }
+        assertEquals(TorrentFileSelection(listOf(8), emptyList()), requests.single())
+    }
+
+    @Test
     fun failedSaveKeepsChoicesForRetryAndFailedLoadCanRecover() = runTest {
         var failLoad = true
         var failSave = true
@@ -176,10 +509,17 @@ class TorrentFilesControllerTest {
         controller.toggle(15)
         controller.submit()
         runCurrent()
-        assertEquals("That torrent is no longer active.", controller.state.value!!.error)
+        assertTrue(controller.state.value!!.error!!.contains("That torrent is no longer active."))
+        assertTrue(controller.state.value!!.error!!.contains("Refresh files"))
         assertEquals(setOf(4, 12), controller.state.value!!.selected)
-        assertTrue(controller.state.value!!.canSave)
+        assertFalse(controller.state.value!!.canSave)
         failSave = false
+        controller.submit()
+        runCurrent()
+        assertTrue(controller.state.value!!.needsRefresh)
+        controller.refresh()
+        runCurrent()
+        assertTrue(controller.state.value!!.canSave)
         controller.submit()
         runCurrent()
         assertNull(controller.state.value)
@@ -228,17 +568,68 @@ class TorrentFilesControllerTest {
             })
         controller.open(download)
         runCurrent()
-        controller.skipFile(999)
-        controller.skipFile(partial.index)
-        controller.skipFile(partial.index)
+        controller.skipFile(download.id, partial.copy(index = 999))
+        controller.skipFile("different-download", partial)
+        assertFalse(controller.state.value!!.busy)
+        manifest = manifest.copy(files = listOf(kept, partial.copy(verifiedBytes = 100L)))
+        controller.skipFile(download.id, partial)
+        controller.skipFile(download.id, partial)
         runCurrent()
         assertEquals(listOf(partial.index), skipped)
         assertEquals(setOf(kept.index), controller.state.value!!.selected)
         assertFalse(controller.state.value!!.canSkip(kept.index))
-        controller.skipFile(kept.index)
+        controller.skipFile(download.id, kept)
         runCurrent()
         assertEquals(1, refreshed)
         assertEquals(1, skipped.size)
+    }
+
+    @Test
+    fun skipKeepsConcurrentChoices() = runTest {
+        val active = files.map { it.copy(verifiedBytes = 0, complete = false) }
+        val latest = active.map { it.copy(selected = it.index != 15, verifiedBytes = 7) }
+        val committed = latest.map { if (it.index == 4) it.copy(selected = false) else it }
+        var manifest = TorrentFiles(true, active)
+        val controller = TorrentFilesController({ manifest }, { _, _ -> error("Unexpected Save") }, this,
+            skip = { _, index ->
+                assertEquals(4, index)
+                manifest = TorrentFiles(false)
+            })
+        controller.open(download)
+        runCurrent()
+        manifest = TorrentFiles(true, latest)
+        controller.skipFile(download.id, active.first())
+        runCurrent()
+        val waiting = controller.state.value!!
+        assertTrue(waiting.needsRefresh)
+        assertEquals(committed, waiting.files)
+        assertEquals(setOf(8, 12), waiting.selected)
+        assertFalse(waiting.changed)
+        manifest = TorrentFiles(true, committed)
+        controller.refresh()
+        runCurrent()
+        assertTrue(controller.state.value!!.canSkip(8))
+        assertEquals(waiting.selected, controller.state.value!!.selected)
+    }
+
+    @Test
+    fun skippedChoiceSurvivesMetadataGap() = runTest {
+        val active = files.map { it.copy(verifiedBytes = 0, complete = false) }
+        var manifest = TorrentFiles(true, active)
+        val controller = TorrentFilesController({ manifest }, { _, _ -> error("Unexpected save") }, this,
+            skip = { _, _ -> manifest = TorrentFiles(false) })
+        controller.open(download)
+        runCurrent()
+        controller.skipFile(download.id, active.first())
+        runCurrent()
+        assertEquals(setOf(12, 15), controller.state.value!!.selected)
+        assertTrue(controller.state.value!!.needsRefresh)
+        manifest = TorrentFiles(true, active.map { if (it.index == 4) it.copy(selected = false) else it })
+        controller.refresh()
+        runCurrent()
+        assertFalse(controller.state.value!!.needsRefresh)
+        assertFalse(controller.state.value!!.changed)
+        assertTrue(controller.state.value!!.canSkip(12))
     }
 
     @Test
@@ -282,7 +673,7 @@ class TorrentFilesControllerTest {
     }
 
     @Test
-    fun progressRefreshMergesLocalEditsAndAccessLossClearsTheManifest() = runTest {
+    fun progressConflictPreservesDraftUntilReopenAndAccessLossClearsTheManifest() = runTest {
         var manifest = TorrentFiles(true, files)
         var denied = false
         val controller = TorrentFilesController({
@@ -296,9 +687,19 @@ class TorrentFilesControllerTest {
         manifest = manifest.copy(files = files.map { if (it.index == 8) it.copy(selected = true) else it })
         controller.refresh()
         runCurrent()
-        assertEquals(setOf(4, 8, 15), controller.state.value!!.selected)
+        assertEquals(setOf(4, 15), controller.state.value!!.selected)
+        assertEquals(setOf(4, 12, 15), controller.state.value!!.expectedSelected)
+        assertTrue(controller.state.value!!.error!!.contains("reopen"))
         assertEquals("10", controller.state.value!!.draft.minimum)
         assertTrue(controller.state.value!!.filtersPending)
+        controller.toggle(8)
+        controller.refresh()
+        runCurrent()
+        assertTrue(controller.state.value!!.needsRefresh)
+        controller.close()
+        controller.open(download)
+        runCurrent()
+        assertEquals(setOf(4, 8, 12, 15), controller.state.value!!.selected)
         denied = true
         controller.refresh()
         runCurrent()
@@ -462,17 +863,99 @@ class TorrentFilesControllerTest {
     }
 
     @Test
+    fun stalledRefreshAllowsRetry() = runTest {
+        val stalled = CompletableDeferred<TorrentFiles>()
+        var reads = 0
+        val controller = TorrentFilesController({ if (++reads == 2) stalled.await() else TorrentFiles(true, files) },
+            { _, _ -> error("Unexpected save") }, this)
+        controller.open(download)
+        runCurrent()
+        controller.refresh()
+        runCurrent()
+        controller.toggle(8)
+        controller.refresh()
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(2, reads)
+        assertFalse(controller.state.value!!.refreshing)
+        assertFalse(controller.state.value!!.canSave)
+        assertEquals(ApiException.network().message, controller.state.value!!.error)
+        controller.refresh()
+        runCurrent()
+        assertEquals(3, reads)
+        assertTrue(controller.state.value!!.canSave)
+        assertEquals(setOf(4, 8, 12, 15), controller.state.value!!.selected)
+    }
+
+    @Test
+    fun skipNeedsVerifiedProgressAtBothReads() = runTest {
+        val partial = files[0].copy(verifiedBytes = 3, complete = false)
+        val unknown = partial.copy(verifiedBytes = null)
+        var manifest = TorrentFiles(true, listOf(partial, files[2]))
+        val controller = TorrentFilesController({ manifest }, { _, _ -> }, this, skip = { _, _ -> error("Unexpected skip") })
+        controller.open(download)
+        runCurrent()
+        assertTrue(controller.state.value!!.canSkip(partial))
+        controller.skipFile(download.id, unknown)
+        assertFalse(controller.state.value!!.busy)
+        manifest = manifest.copy(files = listOf(unknown, files[2]))
+        controller.skipFile(download.id, partial)
+        runCurrent()
+        assertFalse(controller.state.value!!.canSkip(partial))
+        assertTrue(controller.state.value!!.error!!.contains("changed"))
+    }
+
+    @Test
     fun skipRechecksWhetherTheChosenFileHasCompleted() = runTest {
         var manifest = TorrentFiles(true, files.map { it.copy(verifiedBytes = 0, complete = false) })
         val controller = TorrentFilesController({ manifest }, { _, _ -> }, this, skip = { _, _ -> error("Unexpected skip") })
         controller.open(download)
         runCurrent()
-        assertTrue(controller.state.value!!.canSkip(4))
+        val reviewed = manifest.files.single { it.index == 4 }
+        assertTrue(controller.state.value!!.canSkip(reviewed))
         manifest = manifest.copy(files = manifest.files.map { if (it.index == 4) it.copy(verifiedBytes = it.size, complete = true) else it })
-        controller.skipFile(4)
+        controller.skipFile(download.id, reviewed)
         runCurrent()
         assertFalse(controller.state.value!!.canSkip(4))
         assertTrue(controller.state.value!!.error!!.contains("changed"))
+    }
+
+    @Test
+    fun skipRejectsAReplacementPublishedBeforeConfirmation() = runTest {
+        val initial = TorrentFiles(true, files.map { it.copy(verifiedBytes = 0, complete = false) })
+        val reviewed = initial.files.first()
+        var manifest = initial
+        var reads = 0
+        val controller = TorrentFilesController({ reads++; manifest }, { _, _ -> }, this,
+            skip = { _, _ -> error("Unexpected skip") })
+        controller.open(download)
+        runCurrent()
+        manifest = initial.copy(files = listOf(reviewed.copy(path = "Replacement.mkv")) + initial.files.drop(1))
+        controller.refresh()
+        runCurrent()
+        assertTrue(controller.state.value!!.canSkip(reviewed.index))
+        controller.skipFile(download.id, reviewed)
+        runCurrent()
+        assertEquals(2, reads)
+        assertFalse(controller.state.value!!.busy)
+    }
+
+    @Test
+    fun skipRechecksIdentityWhenAFileChangesAtTheSameIndex() = runTest {
+        val initial = TorrentFiles(true, files.map { it.copy(verifiedBytes = 0, complete = false) })
+        val reviewed = initial.files.single { it.index == 4 }
+        for (replacement in listOf(reviewed.copy(path = "Different.mp4"), reviewed.copy(size = reviewed.size + 1))) {
+            var manifest = initial
+            val controller = TorrentFilesController({ manifest }, { _, _ -> }, this, skip = { _, _ -> error("Unexpected skip") })
+            controller.open(download)
+            runCurrent()
+            manifest = initial.copy(files = initial.files.map { if (it.index == 4) replacement else it })
+            controller.skipFile(download.id, reviewed)
+            runCurrent()
+            val current = controller.state.value!!
+            assertFalse(current.canSkip(reviewed))
+            assertTrue(current.error!!.contains("changed"))
+        }
     }
 
     @Test
@@ -492,7 +975,7 @@ class TorrentFilesControllerTest {
         runCurrent()
         controller.refresh()
         runCurrent()
-        controller.skipFile(12)
+        controller.skipFile(download.id, old.single { it.index == 12 })
         runCurrent()
         late.complete(TorrentFiles(true, old))
         runCurrent()

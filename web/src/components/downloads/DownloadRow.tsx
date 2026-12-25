@@ -7,11 +7,12 @@ import {IconButton} from '@astryxdesign/core/IconButton';
 import {Badge} from '@astryxdesign/core/Badge';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {ArrowDown, ArrowUp, Globe, Magnet, Pause, Play, Upload, Users, type LucideIcon} from 'lucide-react';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {downloads as downloadsApi} from '../../api/client';
 import type {Download, DownloadKind} from '../../api/types';
+import {PUBLICATION_NOTE} from '../../api/upload';
 import {formatBytes, formatBytesOf, formatCount, formatEta} from '../../lib/format';
-import {activeStateWords, canPause, canResume, fetchingTorrentDetails} from './downloadText';
+import {activeStateWords, canPause, canResume, downloadActionError, fetchingTorrentDetails, transferReadings} from './downloadText';
 import {TransferRow} from './TransferRow';
 
 export const KIND_ICON: Record<DownloadKind, LucideIcon> = {
@@ -22,14 +23,15 @@ export const KIND_ICON: Record<DownloadKind, LucideIcon> = {
 
 export interface DownloadRowProps {
   download: Download;
-  onFiles: (download: Download) => void;
+  onFiles: (download: Download, trigger: HTMLButtonElement) => void;
   onChanged: (download: Download) => void;
-  onRemove: (download: Download) => void;
+  onRemove: (download: Download, trigger: HTMLButtonElement | null) => void;
   onError: (message: string) => void;
 }
 
 export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: DownloadRowProps) {
   const [isBusy, setIsBusy] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
   const review = download.error === 'Ready to choose files.';
   const pausable = canPause(download);
   const resumable = canResume(download);
@@ -40,14 +42,15 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
       const next = resumable ? await downloadsApi.resume(download.id) : await downloadsApi.pause(download.id);
       onChanged(next);
     } catch (error) {
-      onError(error instanceof Error && error.message ? error.message : 'That did not work. Try again.');
+      onError(downloadActionError(resumable ? 'resume' : 'pause', error));
     } finally {
       setIsBusy(false);
     }
   };
 
   const known = download.total_bytes !== null && download.total_bytes > 0;
-  const progress = known || download.progress > 0 ? Math.min(1, Math.max(0, download.progress)) : null;
+  const {progress, showTelemetry} = transferReadings(download);
+  const publishing = download.kind === 'upload' && download.state === 'queued';
   const moving = download.state === 'downloading';
   const fetchingDetails = fetchingTorrentDetails(download);
   const waiting = download.kind === 'torrent' && moving && !fetchingDetails &&
@@ -69,8 +72,8 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
       progress={progress}
       tone={download.state === 'paused' || download.state === 'queued' ? 'paused' : 'active'}
       detail={detail}
-      note={waiting ? 'PopcornStash will keep looking for peers.' : undefined}
-      telemetry={
+      note={publishing ? download.error || PUBLICATION_NOTE : waiting ? 'PopcornStash will keep looking for peers.' : undefined}
+      telemetry={showTelemetry &&
         <>
           <span role="img" aria-label={`Download speed: ${down}`}><Badge variant="neutral" icon={<ArrowDown size={12} />} label={down} /></span>
           {download.kind === 'torrent' ? <>
@@ -79,10 +82,10 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
           </> : null}
         </>
       }
-      actions={
+      actions={!publishing &&
         <>
           {download.kind === 'torrent' && <Button label={review ? 'Review files' : 'Files'} variant="ghost"
-            aria-label={`${review ? 'Review files for' : 'Files for'} ${download.name}`} onClick={() => onFiles(download)} />}
+            aria-label={`${review ? 'Review files for' : 'Files for'} ${download.name}`} onClick={event => onFiles(download, event.currentTarget)} />}
           {!review && (pausable || resumable) ? (
             <IconButton
               label={resumable ? `Resume ${download.name}` : `Pause ${download.name}`}
@@ -94,9 +97,10 @@ export function DownloadRow({download, onFiles, onChanged, onRemove, onError}: D
             />
           ) : null}
           <MoreMenu
+            ref={menu}
             label={`More for ${download.name}`}
             alignment="end"
-            items={[{label: 'Remove…', variant: 'destructive', onClick: () => onRemove(download)}]}
+            items={[{label: 'Remove…', variant: 'destructive', onClick: () => onRemove(download, menu.current)}]}
           />
         </>
       }

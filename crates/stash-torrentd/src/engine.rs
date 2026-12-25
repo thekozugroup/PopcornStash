@@ -451,6 +451,25 @@ fn verified_bytes(
     Some(verified)
 }
 
+/// Return the file that must still be incomplete when the tracker commits the edit.
+fn check_skip(file: &TorrentFile) -> Result<Option<usize>, BackendError> {
+    // A retry must still persist a previous skip, even if shared pieces finished.
+    if !file.selected {
+        return Ok(None);
+    }
+    if file.complete || file.verified_bytes.is_some_and(|bytes| bytes >= file.size) {
+        return Err(BackendError::Conflict(
+            "This file is already complete. Refresh the file list.".into(),
+        ));
+    }
+    if file.verified_bytes.is_none() {
+        return Err(BackendError::Conflict(
+            "Wait for this file to finish checking before skipping it.".into(),
+        ));
+    }
+    Ok(Some(file.index))
+}
+
 fn selected_indices(
     bytes: &[u8],
     types: Option<&[TorrentFileKind]>,
@@ -589,6 +608,7 @@ impl Engine {
         &self,
         id: String,
         indices: Vec<usize>,
+        require_incomplete: Option<usize>,
     ) -> Result<(), BackendError> {
         let session = self
             .live_session()
@@ -612,10 +632,16 @@ impl Engine {
                 "Choose at least one valid file.".into(),
             ));
         }
+        let indices = indices.into_iter().collect();
         session
-            .update_only_files(&handle, &indices.into_iter().collect())
+            .update_only_files_checked(&handle, &indices, require_incomplete)
             .await
             .map_err(|_| {
+                if require_incomplete.is_some() {
+                    return BackendError::Conflict(
+                        "File verification changed. Refresh the file list.".into(),
+                    );
+                }
                 BackendError::BadRequest(
                     "Files cannot be changed while this torrent is checking. Try again shortly."
                         .into(),
@@ -1844,7 +1870,7 @@ impl TorrentBackend for Engine {
 
     async fn select_files(&self, id: String, indices: Vec<usize>) -> Result<(), BackendError> {
         let _operation = self.pending_ops.lock().await;
-        self.select_files_locked(id, indices).await
+        self.select_files_locked(id, indices, None).await
     }
 
     async fn completion(
@@ -1955,9 +1981,12 @@ impl TorrentBackend for Engine {
                 "Start the download before skipping files.".into(),
             ));
         }
-        if !files.files.iter().any(|f| f.index == index) {
-            return Err(BackendError::BadRequest("Choose a valid file.".into()));
-        }
+        let file = files
+            .files
+            .iter()
+            .find(|f| f.index == index)
+            .ok_or_else(|| BackendError::BadRequest("Choose a valid file.".into()))?;
+        let require_incomplete = check_skip(file)?;
         let indices: Vec<_> = files
             .files
             .iter()
@@ -1971,7 +2000,8 @@ impl TorrentBackend for Engine {
         }
         // Re-persist on a retry even if the first call applied its in-memory update
         // but failed to store the session or remove an old automatic rule.
-        self.select_files_locked(id, indices).await
+        self.select_files_locked(id, indices, require_incomplete)
+            .await
     }
 
     async fn add(&self, torrent: NewTorrent) -> Result<AddTorrentResponse, BackendError> {
@@ -2019,7 +2049,7 @@ impl TorrentBackend for Engine {
                 "This torrent has already been reviewed.".into(),
             ));
         }
-        self.select_files_locked(id.clone(), indices).await?;
+        self.select_files_locked(id.clone(), indices, None).await?;
         // select_files_locked persisted the exact selection under this same lock.
         self.write_review(&id, false)
     }
@@ -2197,12 +2227,35 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicU32;
 
+    #[test]
+    fn skip_waits_for_verification_but_allows_retries() {
+        let mut file = TorrentFile {
+            index: 1,
+            path: "sample".into(),
+            size: 10,
+            kind: TorrentFileKind::Other,
+            selected: true,
+            verified_bytes: None,
+            complete: false,
+        };
+        assert!(matches!(check_skip(&file), Err(BackendError::Conflict(_))));
+        file.verified_bytes = Some(9);
+        assert_eq!(check_skip(&file).unwrap(), Some(file.index));
+        file.verified_bytes = Some(10);
+        assert!(matches!(check_skip(&file), Err(BackendError::Conflict(_))));
+        file.complete = true;
+        file.selected = false;
+        assert_eq!(check_skip(&file).unwrap(), None);
+        file.verified_bytes = None;
+        file.complete = false;
+        assert_eq!(check_skip(&file).unwrap(), None);
+    }
+
     /// A v1 piece crosses a selected file, virtual padding, and an unselected
     /// file. The second selected file is preallocated to its full length but corrupt.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn shared_piece_handoff_checks_real_storage_and_rechecks_after_restart() {
-        let dir = tempfile::tempdir().unwrap();
-        let opts = options(dir.path());
+    async fn shared_piece_fixture(
+        opts: &EngineOptions,
+    ) -> (Engine, Arc<Session>, Arc<ManagedTorrent>) {
         let folder = opts.downloads_dir.join("isolated");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("a"), vec![0x11; 4000]).unwrap();
@@ -2221,7 +2274,7 @@ mod tests {
             .unwrap(),
         );
         bytes.extend_from_slice(b"ee");
-        let session = selection_session(&opts).await;
+        let session = selection_session(opts).await;
         let handle = session
             .add_torrent(
                 AddTorrent::from_bytes(bytes),
@@ -2238,13 +2291,56 @@ mod tests {
             .unwrap()
             .into_handle()
             .unwrap();
-        let id = handle.info_hash().as_string();
         handle.wait_until_initialized().await.unwrap();
-        let engine = Engine::new(&opts);
+        let engine = Engine::new(opts);
         *engine.session.write().await = Some(Live {
             session: session.clone(),
             ifindex: None,
         });
+        (engine, session, handle)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn skip_rejects_a_piece_verified_after_the_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let (engine, session, handle) = shared_piece_fixture(&options(dir.path())).await;
+        let id = handle.info_hash().as_string();
+        let operation = engine.pending_ops.lock().await;
+        let current = engine.files_locked(id.clone()).await.unwrap();
+        assert!(current.files[0].complete);
+        // Replay the decision from just before the first shared piece verified.
+        // The tracker already has that piece, but the torrent is still unfinished.
+        let mut earlier = current.files[0].clone();
+        earlier.verified_bytes = Some(0);
+        earlier.complete = false;
+        let guard = check_skip(&earlier).unwrap();
+        for live in [false, true] {
+            if live {
+                session.unpause(&handle).await.unwrap();
+            }
+            assert_eq!(handle.live().is_some(), live);
+            assert!(matches!(
+                engine.select_files_locked(id.clone(), vec![3], guard).await,
+                Err(BackendError::Conflict(_))
+            ));
+            assert_eq!(engine.files_locked(id.clone()).await.unwrap(), current);
+            assert_eq!(handle.stats().progress_bytes, 16 * 1024);
+        }
+        drop(operation);
+        // A genuinely incomplete file is still skippable on the live tracker.
+        engine.skip_file(id, 3).await.unwrap();
+        assert_eq!(handle.only_files(), Some(vec![0]));
+        assert!(handle.stats().finished);
+        engine.stop_session().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn shared_piece_handoff_checks_real_storage_and_rechecks_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = options(dir.path());
+        let folder = opts.downloads_dir.join("isolated");
+        let (engine, session, handle) = shared_piece_fixture(&opts).await;
+        let id = handle.info_hash().as_string();
         let snap = engine.completion(id.clone(), false).await.unwrap();
         assert_eq!(snap.folder, "isolated");
         // A public name can be replaced while the hash handle still refers to
@@ -2297,6 +2393,12 @@ mod tests {
             ]
         );
         assert!(engine.skip_file(id.clone(), 1).await.is_err()); // padding
+        // Two selected files remain, so the last-file guard cannot mask a bad skip.
+        assert!(matches!(
+            engine.skip_file(id.clone(), 0).await,
+            Err(BackendError::Conflict(_))
+        ));
+        assert_eq!(engine.files(id.clone()).await.unwrap(), snap.files);
         engine.skip_file(id.clone(), 3).await.unwrap();
         engine.skip_file(id.clone(), 3).await.unwrap(); // repeat after a lost response
         assert!(matches!(

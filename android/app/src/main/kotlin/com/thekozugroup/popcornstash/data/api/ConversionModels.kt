@@ -1,7 +1,20 @@
 package com.thekozugroup.popcornstash.data.api
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encoding.Decoder
+
+internal val policyTokenPattern = Regex("[0-9a-f]{64}")
+
+// Only omission indicates a legacy server. Reject explicit null and malformed
+// strings before they can become an unguarded write or an invalid HTTP header.
+private object PolicyTokenSerializer : KSerializer<String?> by String.serializer().nullable {
+    override fun deserialize(decoder: Decoder): String =
+        decoder.decodeString().also { require(policyTokenPattern.matches(it)) }
+}
 
 @Serializable
 data class ConversionPolicy(
@@ -49,6 +62,8 @@ data class LibraryConversion(
     val jobs: List<ConversionJob> = emptyList(),
     val savings: ConversionSavings = ConversionSavings(),
     val retryable: Int = 0,
+    @Serializable(with = PolicyTokenSerializer::class) val policyToken: String? = null,
+    val libraryName: String? = null,
 )
 
 @Serializable
@@ -58,6 +73,7 @@ data class TranscodingLibrary(
     val policy: ConversionPolicy,
     val pending: Long,
     val savings: ConversionSavings,
+    @Serializable(with = PolicyTokenSerializer::class) val policyToken: String? = null,
 )
 
 @Serializable

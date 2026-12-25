@@ -1,5 +1,9 @@
 package com.thekozugroup.popcornstash.share
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -9,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The resumable upload API as the server answers it (docs/architecture.md section 8,
- * uploads): create, PUT at an offset (409 with `received` on a mismatch), status, complete.
+ * uploads): create, PUT at an offset, status, prefix check, complete.
  */
 class FakeUploadServer(private val chunkSize: Int = 5) : Dispatcher() {
     class Upload(val id: String, val filename: String, val size: Long, val body: Buffer = Buffer(), var state: String = "receiving")
@@ -17,6 +21,7 @@ class FakeUploadServer(private val chunkSize: Int = 5) : Dispatcher() {
     val uploads = linkedMapOf<String, Upload>()
     val requests = CopyOnWriteArrayList<RecordedRequest>()
     val createBodies = CopyOnWriteArrayList<String>()
+    val verifiedRanges = CopyOnWriteArrayList<Pair<Long, Long>>()
 
     /** Answers for the next requests to a path, before the normal behaviour. */
     val overrides = mutableMapOf<String, ArrayDeque<MockResponse>>()
@@ -61,6 +66,19 @@ class FakeUploadServer(private val chunkSize: Int = 5) : Dispatcher() {
             request.method == "GET" && segments.size == 1 -> {
                 val upload = uploads[segments[0]] ?: return json("""{"error":{"code":"not_found","message":"That upload does not exist."}}""", 404)
                 json("""{"id":"${upload.id}","filename":"${upload.filename}","size":${upload.size},"received":${upload.body.size},"state":"${upload.state}"}""")
+            }
+            request.method == "POST" && segments.size == 2 && segments[1] == "verify" -> {
+                val upload = uploads[segments[0]] ?: return json("{}", 404)
+                val check = Json.parseToJsonElement(request.body!!.utf8()).jsonObject
+                val offset = check.getValue("offset").jsonPrimitive.long
+                val received = check.getValue("received").jsonPrimitive.long
+                if (offset !in 0L until received) return json("{}", 400)
+                if (upload.state != "receiving" || received != upload.body.size) return json("{}", 409)
+                verifiedRanges += offset to received
+                val range = Buffer()
+                upload.body.copyTo(range, offset, minOf(16L * 1024 * 1024, received - offset))
+                val matches = range.sha256().hex() == check.getValue("sha256").jsonPrimitive.content
+                json("""{"matches":$matches}""")
             }
             request.method == "POST" && segments.size == 2 && segments[1] == "complete" -> {
                 val upload = uploads[segments[0]] ?: return json("""{"error":{"code":"not_found","message":"That upload does not exist."}}""", 404)

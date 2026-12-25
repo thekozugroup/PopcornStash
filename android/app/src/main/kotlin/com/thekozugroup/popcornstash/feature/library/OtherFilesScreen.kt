@@ -17,7 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import com.thekozugroup.popcornstash.ui.components.BusyIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -147,7 +147,7 @@ private fun FileRow(item: Item, opening: Boolean, format: MediaFormat, onOpen: (
         trailing = {
             Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                 if (opening) {
-                    CircularProgressIndicator(
+                    BusyIndicator(
                         color = Popcorn.colors.textMuted,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(20.dp).clearAndSetSemantics { contentDescription = "Opening" },

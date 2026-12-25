@@ -29,7 +29,7 @@ const styles = stylex.create({
   section: {
     display: 'flex',
     flexDirection: 'column',
-    gap: spacingVars['--spacing-3'],
+    gap: {default: spacingVars['--spacing-3'], '@media (max-height: 600px)': 8},
     minWidth: 0,
   },
   header: {
@@ -104,20 +104,25 @@ const styles = stylex.create({
     // Let the 2px outline and its 3px offset paint outside the content gutter.
     // On a phone the scrollport extends all the way to the edge of the page.
     marginInline: {default: -6, '@media (max-width: 799px)': -20},
-    paddingInline: {default: spacingVars['--spacing-1-5'], '@media (max-width: 799px)': spacingVars['--spacing-5']},
-    scrollPaddingInline: {default: spacingVars['--spacing-1-5'], '@media (max-width: 799px)': spacingVars['--spacing-5']},
-    paddingBlock: spacingVars['--spacing-1-5'],
+    // Keep these gutters tied to the negative bleed even at 200% type.
+    paddingInline: {default: 6, '@media (max-width: 799px)': 20},
+    scrollPaddingInline: {default: 6, '@media (max-width: 799px)': 20},
+    paddingBlock: 6,
     marginBlock: -6,
     scrollBehavior: {default: 'auto', '@media (prefers-reduced-motion: no-preference)': 'smooth'},
   },
   poster: {
-    gridAutoColumns: {default: 168, '@media (max-width: 520px)': 132},
+    gridAutoColumns: {default: 'min(100%, max(168px, 7.5rem))', '@media (max-width: 520px)': 'min(100%, max(132px, 7.5rem))'},
   },
   frame: {
     gridAutoColumns: 'min(100%, clamp(232px, 24vw, 308px))',
   },
   resume: {
-    gridAutoColumns: 'min(100%, clamp(270px, 40vw, 460px))',
+    gridAutoColumns: {
+      default: 'min(100%, clamp(270px, 40vw, 460px))',
+      '@media (max-width: 479px) and (max-height: 440px)': 'min(100%, clamp(192px, 52svh, 232px))',
+      '@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px)': 'min(100%, clamp(308px, (100% - 20px) / 2, 356px))',
+    },
   },
   square: {
     gridAutoColumns: {default: 148, '@media (max-width: 520px)': 112},

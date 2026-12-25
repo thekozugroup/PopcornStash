@@ -52,7 +52,7 @@ import com.thekozugroup.popcornstash.ui.icons.PopcornIcons
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import com.thekozugroup.popcornstash.ui.theme.PopcornMotion
 
-private val HeaderHeight = 64.dp
+internal val HeaderHeight = 64.dp
 private val LocalHeaderSource = staticCompositionLocalOf<GlassBackdrop?> { null }
 
 /** The scrolling body paints first. Only its layer is sampled by the circles above it. */
@@ -168,7 +168,7 @@ fun TopBarAction(glyph: LucideGlyph, label: String, onClick: () -> Unit) {
         state = rememberTooltipState(),
     ) {
         val source = LocalHeaderSource.current
-        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = onClick, modifier = Modifier.size(48.dp).actionFocus(shape = CircleShape, contrastGap = true)) {
             Box(
                 Modifier.size(40.dp).navigationGlass(if (source != null) GlassTier.Captured else GlassTier.Opaque, source, CircleShape, 2.dp, Popcorn.colors.controlGlass),
                 contentAlignment = Alignment.Center,

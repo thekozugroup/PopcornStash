@@ -9,9 +9,10 @@
  * they wait for sign-in when nobody is signed in. On a device that several
  * people use, nothing one person shared carries over to the next one.
  */
-import {expect, test, type Browser, type BrowserContext, type Page} from '@playwright/test';
-import {env, exists, expectFile, ownerContext} from '../helpers/env';
-import {VirtualAuthenticator} from '../helpers/passkeys';
+import {readdirSync} from 'node:fs';
+import {errors, expect, test, type Page, type Request} from '@playwright/test';
+import {LIBRARY, apiJson, env, exists, stashPath} from '../helpers/env';
+import {pacePasskeyFlow, VirtualAuthenticator} from '../helpers/passkeys';
 import {
   makeClip,
   makePhoto,
@@ -23,6 +24,36 @@ import {
 } from '../helpers/share';
 
 test.use({storageState: async ({}, use) => use(env.ownerState)});
+
+// Each signed-out tablet gets its own virtual passkey. Sharing a saved sign
+// counter with earlier specs can make the server reject a valid sign-in.
+const tabletTest = test.extend<{tablet: Page}>({
+  tablet: async ({browser, page: owner}, use) => {
+    await pacePasskeyFlow();
+    const source = await VirtualAuthenticator.attach(owner);
+    await owner.goto('/settings/security');
+    const [added] = await Promise.all([
+      owner.waitForResponse('**/api/me/passkeys/finish'),
+      owner.getByRole('button', {name: 'Add a passkey', exact: true}).click(),
+    ]);
+    expect(added.ok()).toBe(true);
+    const {id} = (await added.json()) as {id: string};
+    expect(id).toBeTruthy();
+    const device = await browser.newContext({storageState: {cookies: [], origins: []}});
+    try {
+      const tablet = await device.newPage();
+      const authenticator = await VirtualAuthenticator.attach(tablet);
+      const [key] = await source.credentials();
+      if (!key) throw new Error('Expected the newly registered tablet passkey');
+      await authenticator.add(key);
+      await use(tablet);
+    } finally {
+      await device.close();
+      const removed = await owner.request.delete(`/api/me/passkeys/${id}`, {headers: {Origin: env.publicUrl}});
+      expect(removed.ok()).toBe(true);
+    }
+  },
+});
 
 interface DownloadSummary {
   id: string;
@@ -36,6 +67,30 @@ interface DownloadSummary {
 async function downloadsNamed(page: Page, name: string): Promise<DownloadSummary[]> {
   const body = (await (await page.request.get('/api/downloads?state=all')).json()) as {items: DownloadSummary[]};
   return body.items.filter(download => download.name === name);
+}
+
+/** Completed uploads keep their original filename one level below the library. */
+function sharedFiles(library: string, name: string): string[] {
+  return readdirSync(stashPath(library), {withFileTypes: true})
+    .filter(entry => entry.isDirectory())
+    .map(entry => `${library}/${entry.name}/${name}`)
+    .filter(exists);
+}
+
+async function expectSortedShare(page: Page, name: string, metadata: {title: string; year: number} | {taken_local: string}, timeout = 30_000) {
+  const photo = 'taken_local' in metadata;
+  const library = photo ? 'Photos' : 'Movies';
+  await expect.poll(() => downloadsNamed(page, name), {timeout}).toMatchObject([
+    {kind: 'upload', state: 'sorted', item_ids: [expect.any(String)]},
+  ]);
+  const [download] = await downloadsNamed(page, name);
+  if (!download) throw new Error(`Sorted upload disappeared: ${name}`);
+  const item = await apiJson<{rel_path: string}>(page.request, `/api/items/${download.item_ids[0]}`);
+  expect(item).toMatchObject({
+    source_download_id: download.id, library_id: photo ? LIBRARY.photos : LIBRARY.movies,
+    category: photo ? 'photo' : 'movie', ...metadata,
+  });
+  expect(sharedFiles(library, name)).toEqual([item.rel_path]);
 }
 
 test('the manifest offers PopcornStash for photos, videos and other files as well as links', async ({request}) => {
@@ -90,15 +145,10 @@ test('a photo and a video shared from another app upload through Downloads and a
   await expect(page).toHaveURL(/\/downloads$/);
 
   // Both pass through Downloads/Completed and are sorted into the library.
-  await expectFile('Movies/Juniper Hollow (2015)/Juniper Hollow (2015).mp4', 30_000);
-  await expectFile('Photos/2024/06/IMG_20240612_101500.jpg', 30_000);
+  await expectSortedShare(page, videoName, {title: 'Juniper Hollow', year: 2015});
+  await expectSortedShare(page, photoName, {taken_local: '2024-06-12T10:15:00'});
   await expect.poll(() => sortedFromCompleted(videoName)).toBe(true);
   await expect.poll(() => sortedFromCompleted(photoName)).toBe(true);
-  for (const name of [videoName, photoName]) {
-    await expect
-      .poll(async () => (await downloadsNamed(page, name)).map(download => [download.kind, download.state]))
-      .toEqual([['upload', 'sorted']]);
-  }
 
   // The copies kept on the device are deleted once the uploads are done.
   await expect.poll(() => storedShareKeys(page), {timeout: 15_000}).toEqual([]);
@@ -122,14 +172,9 @@ test('cancelling a share deletes the kept files and uploads nothing', async ({pa
   expect(await downloadsNamed(page, name)).toEqual([]);
 });
 
-test('files shared while signed out wait for sign-in, then upload', async ({browser}) => {
+tabletTest('files shared while signed out wait for sign-in, then upload', async ({tablet: page}) => {
   const name = 'Marble.Stairs.2012.720p.WEB.mp4';
   const clip = makeClip(name, 3, 90);
-  // An explicitly empty state: new contexts would otherwise inherit this file's signed-in state.
-  const context = await browser.newContext({storageState: {cookies: [], origins: []}});
-  const page = await context.newPage();
-  const authenticator = await VirtualAuthenticator.attach(page);
-  await authenticator.load(env.ownerCredential);
 
   await withServiceWorker(page, '/login');
   const landed = await postShare(page, {files: [{path: clip, type: 'video/mp4'}]});
@@ -140,42 +185,61 @@ test('files shared while signed out wait for sign-in, then upload', async ({brow
   expect(await storedShareKeys(page)).toHaveLength(2);
 
   await page.getByRole('button', {name: 'Sign in with a passkey'}).click();
-  await authenticator.save(env.ownerCredential);
-  await expect(page).toHaveURL(/\/share\?files=/);
-  await expect(page.getByRole('list', {name: 'Shared files'}).getByRole('listitem')).toHaveCount(1);
+  await expect(page).toHaveURL(landed.url);
+  const files = page.getByRole('list', {name: 'Shared files'}).getByRole('listitem');
+  await expect(files).toHaveCount(1);
+  await expect(files).toContainText(name);
   await page.getByRole('button', {name: 'Upload to Downloads'}).click();
   await expect(page).toHaveURL(/\/downloads$/);
-  await expectFile('Movies/Marble Stairs (2012)/Marble Stairs (2012).mp4', 30_000);
+  await expectSortedShare(page, name, {title: 'Marble Stairs', year: 2012});
   await expect.poll(() => storedShareKeys(page), {timeout: 15_000}).toEqual([]);
-  await context.close();
 });
+
+const chunkUrl = /\/api\/uploads\/[^/]+\?offset=\d+$/;
 
 test('a shared upload cut off by a reload continues from the copy kept on the device', async ({page}) => {
   const name = 'Lamp.Market.2010.720p.WEB.mp4';
   const clip = makeClip(name, 3, 320);
-  // Hold each chunk long enough to reload the page while it is on its way.
-  await page.route(/\/api\/uploads\/[^/]+\?offset=\d+$/, async route => {
-    await new Promise(resolve => setTimeout(resolve, 2500));
-    await route.continue().catch(() => undefined);
+  // Hold the first chunk across reload, then release only its retry.
+  const chunks: Request[] = [];
+  let releaseRetry!: () => void;
+  const ready = new Promise<void>(resolve => { releaseRetry = resolve; });
+  await page.route(chunkUrl, async route => {
+    const request = route.request();
+    chunks.push(request);
+    if (chunks.length === 1) {
+      // Interrupt the PUT at the leave prompt, while this handler still owns it.
+      const dialog = await page.waitForEvent('dialog');
+      await route.abort('aborted');
+      await dialog.accept();
+      return;
+    }
+    await ready;
+    await route.continue();
   });
-  // Leaving while files send asks first; the person chooses to leave.
-  page.on('dialog', dialog => void dialog.accept());
-
   await withServiceWorker(page);
   const landed = await postShare(page, {files: [{path: clip, type: 'video/mp4'}]});
   await page.goto(landed.url);
   await page.getByRole('button', {name: 'Upload to Downloads'}).click();
   await expect(page).toHaveURL(/\/downloads$/);
-  await expect(page.getByRole('progressbar', {name: `${name} progress`})).toBeVisible();
-  await expect(page.getByText(/^Upload · Uploading/).first()).toBeVisible();
+  const progress = page.getByRole('progressbar', {name: `${name} progress`, exact: true});
+  const upload = page.getByRole('list', {name: 'In progress', exact: true}).getByRole('listitem').filter({has: progress});
+  await expect(progress).toBeVisible();
+  await expect(upload.getByText('Uploading', {exact: true})).toBeVisible();
+  await expect.poll(() => chunks.length).toBe(1);
 
   await page.reload();
   // The upload carries on by itself: nobody has to choose the file again.
-  await expect(page.getByRole('progressbar', {name: `${name} progress`})).toBeVisible();
-  await expectFile('Movies/Lamp Market (2010)/Lamp Market (2010).mp4', 40_000);
-  await expect.poll(async () => (await downloadsNamed(page, name)).map(download => download.state)).toEqual(['sorted']);
+  await expect.poll(() => chunks.length).toBe(2);
+  const [original, retry] = chunks;
+  if (!original || !retry) throw new Error('Expected the interrupted chunk and its retry');
+  await expect.poll(() => original.failure()).not.toBeNull();
+  expect(retry.url()).toBe(original.url());
+  await expect(progress).toBeVisible();
+  await expect(upload.getByText('Uploading', {exact: true})).toBeVisible();
+  releaseRetry();
+  await expectSortedShare(page, name, {title: 'Lamp Market', year: 2010}, 40_000);
   await expect.poll(() => storedShareKeys(page), {timeout: 15_000}).toEqual([]);
-  await page.unroute(/\/api\/uploads\//);
 });
 
 test('a link shared from another app still opens the link flow', async ({page, baseURL}) => {
@@ -252,9 +316,7 @@ async function rememberedUploads(page: Page): Promise<{uploadId: string; name: s
 }
 
 /** An invite link for a new family member, made by the owner on the owner's own device. */
-async function memberInvite(browser: Browser): Promise<string> {
-  const owner = await ownerContext(browser);
-  const page = await owner.newPage();
+async function memberInvite(page: Page): Promise<string> {
   await page.goto('/settings/people');
   await page.getByRole('button', {name: 'Invite someone'}).click();
   const dialog = page.getByRole('dialog');
@@ -262,47 +324,54 @@ async function memberInvite(browser: Browser): Promise<string> {
   await expect(dialog.getByText('Send this link')).toBeVisible();
   const link = (await dialog.locator('output').textContent())?.trim() ?? '';
   expect(link).toMatch(/\/invite\//);
-  await owner.close();
   return link;
 }
 
 /**
  * One family tablet: the owner signs in on it, shares a clip from another app
- * and starts its upload, which is held mid-way. Resolves with the upload's id.
+ * and starts its upload, which is held mid-way.
  */
 async function ownerSharesOnTablet(
-  browser: Browser,
+  page: Page,
   name: string,
   hue: number,
-): Promise<{device: BrowserContext; page: Page; uploadId: string}> {
+): Promise<{uploadId: string; shareUrl: string}> {
   const clip = makeClip(name, 3, hue);
-  const device = await browser.newContext({storageState: {cookies: [], origins: []}});
-  const page = await device.newPage();
-  const authenticator = await VirtualAuthenticator.attach(page);
-  await authenticator.load(env.ownerCredential);
   await withServiceWorker(page, '/login');
   await page.getByRole('button', {name: 'Sign in with a passkey'}).click();
   await expect(page).toHaveURL(/\/$/);
-  await authenticator.save(env.ownerCredential);
+  expect(await apiJson(page.request, '/api/me')).toMatchObject({role: 'owner'});
 
-  await page.route(/\/api\/uploads\/[^/]+\?offset=\d+$/, async route => {
-    await new Promise(resolve => setTimeout(resolve, 2500));
-    await route.continue().catch(() => undefined);
-  });
+  // Hold only the owner's first PUT until the session ends.
+  await page.route(chunkUrl, async route => {
+    await page.waitForURL(/\/login/);
+    await route.abort('aborted');
+  }, {times: 1});
   page.on('dialog', dialog => void dialog.accept());
   const landed = await postShare(page, {files: [{path: clip, type: 'video/mp4'}]});
   await page.goto(landed.url);
-  await page.getByRole('button', {name: 'Upload to Downloads'}).click();
+  const [chunk] = await Promise.all([
+    page.waitForRequest(chunkUrl),
+    page.getByRole('button', {name: 'Upload to Downloads'}).click(),
+  ]);
   await expect(page).toHaveURL(/\/downloads$/);
   await expect(page.getByRole('progressbar', {name: `${name} progress`})).toBeVisible();
   await expect.poll(async () => (await rememberedUploads(page)).map(record => record.name)).toContain(name);
-  const uploadId = (await rememberedUploads(page)).find(record => record.name === name)?.uploadId ?? '';
+  const uploadId = (await rememberedUploads(page)).find(record => record.name === name)?.uploadId;
+  if (!uploadId) throw new Error('Expected a remembered shared upload');
+  expect(new URL(chunk.url()).pathname).toBe(`/api/uploads/${uploadId}`);
   expect(await storedShareKeys(page)).toHaveLength(2);
-  return {device, page, uploadId};
+  return {uploadId, shareUrl: landed.url};
 }
 
 /** A family member joins on the tablet with the invite, then opens Downloads. */
 async function memberJoinsAndOpensDownloads(page: Page, link: string, displayName: string): Promise<void> {
+  // Catch even failed resume attempts during sign-in and on both page loads.
+  const uploads = /\/api\/uploads(?:\/|$)/;
+  const attempts: string[] = [];
+  page.on('request', request => {
+    if (uploads.test(request.url())) attempts.push(request.method());
+  });
   await page.goto(link);
   await page.getByLabel('Your name').fill(displayName);
   await page.getByRole('button', {name: 'Create passkey and join'}).click();
@@ -310,56 +379,62 @@ async function memberJoinsAndOpensDownloads(page: Page, link: string, displayNam
   expect(await (await page.request.get('/api/me')).json()).toMatchObject({role: 'member'});
   await page.goto('/downloads');
   await expect(page.getByRole('heading', {level: 1, name: 'Downloads'})).toBeVisible();
+  expect(attempts).toEqual([]);
+  await expect(page.waitForRequest(uploads, {timeout: 8_000})).rejects.toThrow(errors.TimeoutError);
 }
 
-/** Gives a wrongly continued upload time to land, then checks that nothing did. */
+/** Check the UI, download history and both file layouts for leaked uploads. */
 async function expectNothingUploaded(page: Page, name: string, sorted: string): Promise<void> {
-  await page.waitForTimeout(8_000);
   await expect(page.getByRole('progressbar', {name: `${name} progress`})).toHaveCount(0);
   expect(await downloadsNamed(page, name)).toEqual([]);
   expect(exists(sorted)).toBe(false);
+  expect(sharedFiles('Movies', name)).toEqual([]);
 }
 
-test('signing out stops shared uploads and deletes the kept files, so the next person gets none of them', async ({
-  browser,
+tabletTest('signing out stops shared uploads and deletes the kept files, so the next person gets none of them', async ({
+  page: owner,
   baseURL,
+  tablet: page,
 }) => {
-  const link = await memberInvite(browser);
+  const link = await memberInvite(owner);
   const name = 'Quiet.Orchard.2009.720p.WEB.mp4';
-  const {device, page, uploadId} = await ownerSharesOnTablet(browser, name, 140);
+  const {uploadId} = await ownerSharesOnTablet(page, name, 140);
 
   await page.getByRole('button', {name: 'Sign out'}).click();
   await expect(page).toHaveURL(/\/login/);
   // Nothing of the owner's is left on the device, and the partial upload is gone from the server.
   await expect.poll(() => storedShareKeys(page)).toEqual([]);
   expect(await rememberedUploads(page)).toEqual([]);
-  await page.unroute(/\/api\/uploads\//);
-  const owner = await ownerContext(browser);
   const status = await owner.request.get(`/api/uploads/${uploadId}`, {headers: {Origin: baseURL ?? ''}});
   expect(await status.json()).toMatchObject({state: 'cancelled'});
-  await owner.close();
 
   await memberJoinsAndOpensDownloads(page, link, 'Alex Example');
   await expectNothingUploaded(page, name, 'Movies/Quiet Orchard (2009)/Quiet Orchard (2009).mp4');
-  await device.close();
 });
 
-test('an upload cut off when the session ends never continues under the next person on the device', async ({browser, baseURL}) => {
-  const link = await memberInvite(browser);
+tabletTest('an upload cut off when the session ends never continues under the next person on the device', async ({
+  page: owner,
+  baseURL,
+  tablet: page,
+}) => {
+  const link = await memberInvite(owner);
   const name = 'Paper.Lantern.2013.720p.WEB.mp4';
-  const {device, page} = await ownerSharesOnTablet(browser, name, 260);
+  const {shareUrl} = await ownerSharesOnTablet(page, name, 260);
 
   // The session ends without the Sign out button (it expired, or was ended elsewhere).
   expect((await page.request.post('/api/auth/logout', {data: {}, headers: {Origin: baseURL ?? ''}})).status()).toBe(204);
-  await page.unroute(/\/api\/uploads\//);
   await page.goto('/login');
   await expect(page.getByRole('button', {name: 'Sign in with a passkey'})).toBeVisible();
 
   // Someone else signs in on the same device: the owner's upload does not continue as theirs.
   await memberJoinsAndOpensDownloads(page, link, 'Jo Example');
   await expectNothingUploaded(page, name, 'Movies/Paper Lantern (2013)/Paper Lantern (2013).mp4');
+  // Reopening the original share URL must not expose the previous person's files.
+  await page.goto(shareUrl);
+  await expect(page.getByRole('heading', {name: 'Nothing left to upload'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Upload to Downloads'})).toHaveCount(0);
+  await expect(page.getByText(name, {exact: true})).toHaveCount(0);
   // It stays the owner's: still remembered on the device for them, and still kept.
   expect((await rememberedUploads(page)).map(record => record.name)).toContain(name);
   expect(await storedShareKeys(page)).toHaveLength(2);
-  await device.close();
 });

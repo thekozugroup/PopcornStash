@@ -294,18 +294,38 @@ pub async fn delete_user(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     user.require_owner()?;
-    let target = load_user(&state.db, &id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("That person no longer exists."))?;
-    let done = sqlx::query(
-        "DELETE FROM users WHERE id = ? AND (role = 'member' OR (SELECT count(*) FROM users WHERE role = 'owner') > 1)",
+    // The uploader is part of the publication journal's authority. A cascade
+    // must not remove it between reservation and release of the sort job.
+    let mut tx = stash_core::db::begin_write(&state.db).await?;
+    let removed: Option<String> = sqlx::query_scalar(
+        "DELETE FROM users WHERE id=?1
+           AND (role='member' OR (SELECT count(*) FROM users WHERE role='owner') > 1)
+           AND NOT EXISTS (
+               SELECT 1 FROM uploads u JOIN downloads d ON d.id=u.id
+               WHERE u.user_id=?1 AND d.kind='upload' AND (d.state='queued' OR d.completed_at IS NULL)
+           )
+         RETURNING display_name",
     )
     .bind(&id)
-    .execute(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
-    if done.rows_affected() == 0 {
-        return Err(last_owner());
-    }
+    let Some(display_name) = removed else {
+        let only_owner: Option<bool> = sqlx::query_scalar(
+            "SELECT role='owner' AND (SELECT count(*) FROM users WHERE role='owner')=1
+             FROM users WHERE id=?",
+        )
+        .bind(&id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        return Err(match only_owner {
+            None => ApiError::not_found("That person no longer exists."),
+            Some(true) => last_owner(),
+            Some(false) => ApiError::conflict(
+                "This person has an upload waiting to finish. Check Downloads and remove them after it finishes.",
+            ),
+        });
+    };
+    tx.commit().await?;
     state
         .events
         .publish(stash_core::events::Event::UserRemoved {
@@ -316,7 +336,7 @@ pub async fn delete_user(
         .audit(
             Some(&user.user_id),
             "user_removed",
-            serde_json::json!({"user_id": id, "display_name": target.display_name}),
+            serde_json::json!({"user_id": id, "display_name": display_name}),
             ip.as_string().as_deref(),
         )
         .await;

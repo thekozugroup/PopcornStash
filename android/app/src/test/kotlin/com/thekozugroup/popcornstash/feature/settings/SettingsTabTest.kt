@@ -3,6 +3,10 @@ package com.thekozugroup.popcornstash.feature.settings
 import com.thekozugroup.popcornstash.testing.hasPlainText
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -10,8 +14,11 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -23,7 +30,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -73,8 +83,10 @@ class SettingsTabTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val reselections = mutableIntStateOf(0)
     private lateinit var routes: Routes
+    private lateinit var input: InputModeManager
 
     private val owner = User("u-owner", "Ana Ribeiro", PersonRole.Owner)
+    private val account = mutableStateOf(owner)
     private val member = User("u-tomas", "Tomas", PersonRole.Member)
 
     @Before
@@ -88,14 +100,16 @@ class SettingsTabTest {
 
     private fun show(routes: Routes, user: User = owner, requests: TabRequests? = null, uploadsRunning: Int = 0) {
         this.routes = routes
+        account.value = user
         server.dispatcher = routes
         val api = ApiClient(server.url("/"), baseHttpClient("t"))
         val services = SettingsServices(api, StashData(api, events, scope, settleMillis = 0), ViewModelStores())
         compose.setContent {
             PopcornTheme(darkTheme = false, reduceMotion = true) {
+                input = LocalInputModeManager.current
                 SettingsTab(
                     page = TabPage(Tab.Settings, 120.dp, reselections.intValue),
-                    user = user,
+                    user = account.value,
                     serverDisplay = "stash.example.com",
                     serverVersion = "0.2.0",
                     onOpenWeb = {},
@@ -179,6 +193,36 @@ class SettingsTabTest {
     }
 
     @Test
+    fun rejectedIconRevealsAndFocusesTheError() {
+        val message = "Choose another icon."
+        show(F.ownerServer().on("POST", "/api/libraries",
+            """{"error":{"code":"bad_request","message":"$message","field":"icon"}}""", 400))
+        waitFor("make a library")
+        compose.onNodeWithTag("make a library").performClick()
+        waitFor("library name")
+        compose.onNodeWithTag("library name").performTextInput("Kids")
+        val save = compose.onNodeWithTag("save library")
+        save.performScrollTo().performClick()
+        waitForText(message)
+        val error = compose.onNodeWithText(message)
+        val back = compose.onNodeWithContentDescription("Back")
+        assertTrue(error.assertIsDisplayed().getUnclippedBoundsInRoot().top >= back.getUnclippedBoundsInRoot().bottom)
+        val icon = compose.onNodeWithTag("icon baby")
+        icon.performScrollTo()
+        val bounds = icon.getUnclippedBoundsInRoot()
+        assertTrue(bounds.top >= back.getUnclippedBoundsInRoot().bottom)
+        icon.performClick()
+        icon.assertIsSelected()
+        error.assertDoesNotExist()
+        save.performScrollTo()
+        compose.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        save.performSemanticsAction(SemanticsActions.OnClick)
+        waitForText(message)
+        error.assertIsDisplayed().assertIsFocused()
+        compose.onNodeWithTag("library name").assertTextContains("Kids")
+    }
+
+    @Test
     fun moveUpFromTheMenuSavesTheNewOrder() {
         show(F.ownerServer().on("PUT", "/api/libraries/order", F.list(F.SHOWS, F.MOVIES, F.HOME_VIDEOS, F.PHOTOS)))
         waitFor("library row Shows")
@@ -249,6 +293,63 @@ class SettingsTabTest {
     }
 
     @Test
+    fun bothBackActionsProtectANewLibraryUntilDiscarded() {
+        show(F.ownerServer())
+        waitFor("make a library")
+        compose.onNodeWithTag("make a library").performClick()
+        waitFor("library name")
+        compose.onNodeWithTag("library name").performTextInput("Kids")
+        back()
+        compose.onNodeWithText("Discard changes?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("library name").assertTextContains("Kids")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        waitGone("library editor")
+        assertTrue(routes.drain().all { it.startsWith("GET ") })
+    }
+
+    @Test
+    fun reselectionProtectsEditsButRevertingClosesWithoutAPrompt() {
+        show(F.ownerServer().on("GET", "/api/libraries/${F.MOVIES_ID}", F.MOVIES))
+        waitFor("library row Movies")
+        compose.onNodeWithTag("library row Movies").performClick()
+        waitFor("library name")
+        compose.onNodeWithTag("library name").performTextReplacement("Films")
+        reselections.intValue++
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("library name").assertTextContains("Films").performTextReplacement("Movies")
+        back()
+        waitGone("library editor")
+        assertTrue(routes.drain().all { it.startsWith("GET ") })
+    }
+
+    @Test
+    fun replacementChecksConversionThenTheUnderlyingLibraryDraft() {
+        val requests = TabRequests()
+        show(F.ownerServer()
+            .on("GET", "/api/libraries/${F.MOVIES_ID}", F.MOVIES)
+            .on("GET", "/api/libraries/${F.MOVIES_ID}/conversion", TranscodingFixtures.detail), requests = requests)
+        waitFor("library row Movies")
+        compose.onNodeWithTag("library row Movies").performClick()
+        waitFor("icon baby")
+        compose.onNodeWithTag("icon baby").performClick()
+        compose.onNodeWithText("Manage video conversion").performScrollTo().performClick()
+        waitForText("Smaller files")
+        compose.onNodeWithText("Smaller files").performScrollTo().performClick()
+        compose.runOnUiThread { requests.openSettings(SettingsRoute.NewLibrary()) }
+        compose.onNodeWithText("Your changes to video conversion settings won’t be saved.").assertIsDisplayed()
+        compose.onNodeWithText("Discard").performClick()
+        waitForText("Your changes to this library won’t be saved.")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("icon baby").assertIsSelected()
+        compose.runOnUiThread { requests.openSettings(SettingsRoute.NewLibrary()) }
+        compose.onNodeWithText("Discard").performClick()
+        waitForText("New library")
+        assertTrue(routes.drain().all { it.startsWith("GET ") })
+    }
+
+    @Test
     fun tappingSettingsAgainClosesTheEditor() {
         show(F.ownerServer())
         waitFor("make a library")
@@ -310,6 +411,7 @@ class SettingsTabTest {
     fun ownerOpensTranscodingAndOptionsInSettingsAndReturns() {
         show(F.ownerServer()
             .on("GET", "/api/transcoding", TranscodingFixtures.overview)
+            .on("GET", "/api/libraries/films", F.MOVIES.replace(F.MOVIES_ID, "films"))
             .on("GET", "/api/libraries/films/conversion", TranscodingFixtures.detail))
         waitFor("library row Movies")
         compose.onNodeWithText("Transcoding").performClick()
@@ -324,6 +426,67 @@ class SettingsTabTest {
         waitGone("transcoding")
         waitFor("library row Movies")
         assertTrue(routes.drain().all { it.startsWith("GET ") })
+    }
+
+    @Test
+    fun failedActivityOpensRetryControlsWithoutStartingWork() {
+        val failed = TranscodingFixtures.encoding.replace("encoding", "failed")
+        val dashboard = TranscodingFixtures.overview.replace(TranscodingFixtures.encoding, failed)
+        val detail = TranscodingFixtures.detail.replace("\"jobs\":[]", "\"jobs\":[$failed]")
+        show(F.ownerServer()
+            .on("GET", "/api/transcoding", dashboard)
+            .on("GET", "/api/libraries/films", F.MOVIES.replace(F.MOVIES_ID, "films"))
+            .on("GET", "/api/libraries/films/conversion", detail))
+        waitFor("library row Movies")
+        compose.onNodeWithText("Transcoding").performClick()
+        waitForText("Video libraries")
+        compose.onNodeWithTag("transcoding").performScrollToNode(hasText("Review retry options"))
+        compose.onNodeWithText("Review retry options").performClick()
+        waitForText("Retry stopped conversions")
+        compose.onNodeWithText("Retry stopped conversions").assertIsDisplayed()
+        assertTrue(routes.drain().all { it.startsWith("GET ") })
+    }
+
+    private fun editConversionQuality(): TabRequests {
+        val requests = TabRequests()
+        show(F.ownerServer()
+            .on("GET", "/api/libraries/${F.MOVIES_ID}", F.MOVIES)
+            .on("GET", "/api/libraries/${F.MOVIES_ID}/conversion", TranscodingFixtures.detail), requests = requests)
+        waitFor("library row Movies")
+        compose.runOnUiThread { requests.openSettings(SettingsRoute.ConversionOptions(F.MOVIES_ID)) }
+        waitForText("Smaller files")
+        compose.onNodeWithText("Smaller files").performScrollTo().performClick()
+        compose.onNodeWithText("Smaller files").assertIsSelected()
+        return requests
+    }
+
+    @Test
+    fun bothBackActionsProtectUnsavedConversionChoices() {
+        editConversionQuality()
+        back()
+        compose.onNodeWithText("Discard changes?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Smaller files").assertIsSelected()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        waitFor("library row Movies")
+        compose.onNodeWithText("Smaller files").assertDoesNotExist()
+        assertTrue(routes.drain().all { it.startsWith("GET ") })
+    }
+
+    @Test
+    fun anotherOwnerNeverInheritsADraftOrDiscardPrompt() {
+        val requests = editConversionQuality()
+        compose.runOnUiThread { requests.openSettings(SettingsRoute.NewLibrary()) }
+        compose.onNodeWithText("Discard changes?").assertIsDisplayed()
+        compose.runOnIdle { account.value = owner.copy(id = "second-owner") }
+        waitFor("library row Movies")
+        compose.onNodeWithText("Discard changes?").assertDoesNotExist()
+        compose.onNodeWithText("Smaller files").assertDoesNotExist()
+        compose.runOnUiThread { requests.openSettings(SettingsRoute.ConversionOptions(F.MOVIES_ID)) }
+        waitForText("Higher quality")
+        compose.onNodeWithText("Higher quality").assertIsSelected()
+        compose.onNodeWithText("Smaller files").assertIsNotSelected()
     }
 
     @Test

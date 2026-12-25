@@ -25,15 +25,17 @@ import com.thekozugroup.popcornstash.data.api.Role
 import com.thekozugroup.popcornstash.data.api.User
 import com.thekozugroup.popcornstash.data.repo.Loadable
 import com.thekozugroup.popcornstash.feature.library.LibraryServices
+import com.thekozugroup.popcornstash.feature.library.FileBrowserScreen
 import com.thekozugroup.popcornstash.feature.library.displayTitle
 import com.thekozugroup.popcornstash.feature.photos.PhotoViewerOverlay
 import com.thekozugroup.popcornstash.navigation.PageStackHost
+import com.thekozugroup.popcornstash.navigation.Tab
 import com.thekozugroup.popcornstash.navigation.TabPage
 import com.thekozugroup.popcornstash.navigation.rememberPageStack
 import com.thekozugroup.popcornstash.ui.components.TabSnackbarHost
 
 /**
- * Home, the start tab: Home itself, and the pages it opens (a library, a show, an item,
+ * Home and Search each own a separate stack of the same media pages (a library, a show, an item,
  * Other files), each on top of the last with its own state (android/DESIGN.md, Tab
  * transitions). Tapping Home again closes every page above Home, or scrolls Home to the top.
  * A library that the person no longer sees closes, with its pages, and a snackbar says so.
@@ -52,6 +54,7 @@ fun HomeTab(
     open: HomeRoute? = null,
     onOpened: () -> Unit = {},
 ) {
+    val search = page.tab == Tab.Search
     val stack = rememberPageStack<HomeRoute>(HomeRoute.Root, HomeRoute.serializer())
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -80,7 +83,8 @@ fun HomeTab(
     }
 
     // Libraries the person stops seeing (deleted, or no longer shared) close with their pages.
-    LaunchedEffect(services) { services.data.refreshLibraries() }
+    // Search refreshes the list alongside its results.
+    LaunchedEffect(services) { if (!search) services.data.refreshLibraries() }
     val libraries by services.data.libraries.collectAsStateWithLifecycle()
     LaunchedEffect(libraries) {
         val visible = (libraries as? Loadable.Ready)?.value?.map { it.id }?.toSet() ?: return@LaunchedEffect
@@ -90,10 +94,18 @@ fun HomeTab(
     }
 
     Box(Modifier.fillMaxSize()) {
-        PageStackHost(stack, services.pages, name = "home") { entry ->
+        PageStackHost(stack, services.pages, name = if (search) "search" else "home") { entry ->
             when (val route = entry.route) {
-                HomeRoute.Root -> HomeRootPage(page.copy(reselections = rootReselections), services, isOwner, nav)
-                is HomeRoute.Files -> com.thekozugroup.popcornstash.feature.library.FileBrowserScreen(
+                HomeRoute.Root -> if (search) {
+                    FileBrowserScreen(
+                        services = services, bottomClearance = page.bottomClearance, isOwner = isOwner,
+                        onSettings = page.openSettings, reselect = rootReselections,
+                        onOpen = { nav.open(HomeRoute.Item(it.id, services.format.displayTitle(it))) },
+                    )
+                } else {
+                    HomeRootPage(page.copy(reselections = rootReselections), services, isOwner, nav)
+                }
+                is HomeRoute.Files -> FileBrowserScreen(
                     services = services, bottomClearance = page.bottomClearance, libraryId = route.id, libraryName = route.name,
                     organize = route.organize, isOwner = isOwner, onBack = nav::back,
                     onOpen = { nav.open(HomeRoute.Item(it.id, it.title)) },
@@ -101,7 +113,7 @@ fun HomeTab(
                 is HomeRoute.Library -> LibraryPage(route, page.bottomClearance, services, isOwner, nav)
                 is HomeRoute.Show -> ShowPage(route, page.bottomClearance, services, nav)
                 is HomeRoute.Item -> ItemPage(route, page.bottomClearance, services, nav)
-                HomeRoute.InboxFiles -> com.thekozugroup.popcornstash.feature.library.FileBrowserScreen(
+                HomeRoute.InboxFiles -> FileBrowserScreen(
                     services = services, bottomClearance = page.bottomClearance, isOwner = isOwner,
                     inbox = true, onBack = nav::back, onOpen = { nav.open(HomeRoute.Item(it.id, it.title)) },
                 )

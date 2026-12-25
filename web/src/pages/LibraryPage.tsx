@@ -134,7 +134,9 @@ export default function LibraryPage() {
   );
 
   const byDownload = library.content_type === 'video' && (params.get('view') === 'folders' || params.has('download'));
-  const isFeed = library.content_type === 'video' && !byDownload && params.get('view') !== 'all';
+  // Bookmarks from before the feed still represent a sorted or filtered grid.
+  const gridQuery = !params.has('view') && ['sort', 'q', 'fav'].some(key => params.has(key));
+  const isFeed = library.content_type === 'video' && !byDownload && !gridQuery && params.get('view') !== 'all';
   const header = (folderActions: ComponentProps<typeof DropdownMenu>['items'] = []) => {
     return <PageHeader title={library.name} subtitle={libraryCountLine(library)} keepActionsInline actions={<HStack gap={1}>
       <Button label="Search this library" tooltip="Search this library" icon={<Search size={16} />} isIconOnly variant="ghost" href={`/search?library=${encodeURIComponent(library.id)}`} />
@@ -151,11 +153,11 @@ export default function LibraryPage() {
       ]} />
     </HStack>} />;
   };
-  if (byDownload) return <DownloadFoldersView key={library.id} id={library.id} isOwner={isOwner} renderHeader={header} />;
+  if (byDownload) return <DownloadFoldersView icon={Icon} key={library.id} id={library.id} isOwner={isOwner} renderHeader={header} />;
 
   let view;
   if (isFeed) {
-    view = <VideoFeedView key={library.id} id={library.id} empty={empty} />;
+    view = <VideoFeedView icon={Icon} key={library.id} id={library.id} empty={empty} />;
   } else if (library.layout === 'series') {
     view = <SeriesView key={library.id} libraryId={library.id} libraryName={library.name} icon={Icon} empty={empty} />;
   } else if (library.layout === 'timeline') {

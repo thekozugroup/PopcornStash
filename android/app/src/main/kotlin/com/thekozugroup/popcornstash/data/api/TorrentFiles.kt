@@ -20,9 +20,9 @@ data class TorrentFile(
     val isVerifiedIncomplete: Boolean get() = complete == false && verifiedBytes != null && verifiedBytes >= 0 && verifiedBytes < size
 }
 
-/** `PUT /api/downloads/:id/files`: the complete set of wanted file indices. */
+/** Start and Save compare the reviewed server choices with the current ones before replacing them. */
 @Serializable
-data class TorrentFileSelection(val indices: List<Int>)
+data class TorrentFileSelection(val indices: List<Int>, val expectedSelected: List<Int>)
 
 /** Selection must match exactly. Confirmed complete files must still be complete. */
 @Serializable

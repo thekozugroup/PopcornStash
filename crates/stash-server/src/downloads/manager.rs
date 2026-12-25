@@ -26,9 +26,12 @@ use url::Url;
 
 use super::source::{self, Magnet};
 use super::ssrf::AddressGuard;
-use super::torrents::InFlight;
+use super::torrents::{InFlight, check_expected_selection};
 use crate::error::{ApiError, ApiResult, ErrorCode};
 use crate::torrentd_client::{TorrentdClient, TorrentdError, blocked_not_protected};
+
+#[path = "upload.rs"]
+mod upload;
 
 /// Largest `.torrent` file accepted (upload or link).
 pub const MAX_TORRENT_FILE: usize = 10 * 1024 * 1024;
@@ -214,6 +217,8 @@ pub struct DownloadManager {
     pub(crate) adding: DashSet<String>,
     /// Names claimed in `In Progress` by downloads that have not written their file yet.
     reserved: Mutex<HashSet<String>>,
+    /// Serialize upload name reservations with web downloads claiming a Completed name.
+    completed_names: tokio::sync::Mutex<()>,
     pub(crate) http_wake: Notify,
     pub(crate) torrent_wake: Notify,
     /// Held while deciding whether a torrent may take a slot and starting it, so two
@@ -269,6 +274,7 @@ impl DownloadManager {
             running: DashMap::new(),
             adding: DashSet::new(),
             reserved: Mutex::new(HashSet::new()),
+            completed_names: tokio::sync::Mutex::new(()),
             http_wake: Notify::new(),
             torrent_wake: Notify::new(),
             torrent_slots: tokio::sync::Mutex::new(()),
@@ -572,81 +578,6 @@ impl DownloadManager {
             .await
     }
 
-    /// A finished browser upload that now sits at `rel_path` (in the private partial
-    /// uploads folder): moves it straight to Completed under `filename` (sanitized,
-    /// never overwriting), records the download and queues the sort. If the download
-    /// cannot be recorded, the file goes back to `rel_path` so completing can be tried
-    /// again.
-    pub async fn upload_finished(
-        &self,
-        user_id: &str,
-        filename: &str,
-        rel_path: &str,
-        size: i64,
-    ) -> ApiResult<Download> {
-        self.upload_finished_to(user_id, filename, rel_path, size, None)
-            .await
-    }
-
-    pub async fn upload_finished_to(
-        &self,
-        user_id: &str,
-        filename: &str,
-        rel_path: &str,
-        size: i64,
-        library_id: Option<&str>,
-    ) -> ApiResult<Download> {
-        let single_part = rel_path
-            .strip_prefix(paths::UPLOADS_TMP)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(|name| {
-                !name.is_empty() && !name.contains('/') && name != "." && name != ".."
-            });
-        if !single_part {
-            return Err(ApiError::bad_request(
-                "That upload is not in the partial uploads folder.",
-            ));
-        }
-        let src = self.layout.abs(rel_path)?;
-        match tokio::fs::symlink_metadata(&src).await {
-            Ok(meta) if meta.is_file() => {}
-            _ => return Err(ApiError::not_found("The uploaded file is missing.")),
-        }
-        let name = paths::sanitize_filename(filename);
-        let (dest, rel) = self.move_to_completed(&src, &name).await.map_err(|e| {
-            tracing::error!(error = %e, "could not move an upload to Completed");
-            ApiError::new(
-                ErrorCode::Internal,
-                "The upload could not be moved to Downloads/Completed.",
-            )
-        })?;
-        let inserted = self
-            .insert_row(NewDownload {
-                library_id,
-                kind: DownloadKind::Upload,
-                name: &name,
-                source: &name,
-                state: DownloadState::Completed,
-                created_by: user_id,
-                rel_path: Some(&rel),
-                total_bytes: Some(size),
-                done_bytes: size,
-                error: None,
-            })
-            .await;
-        let id = match inserted {
-            Ok(id) => id,
-            Err(e) => {
-                if let Err(back) = paths::move_path(&dest, &src).await {
-                    tracing::warn!(error = %back, "could not return an upload after a failure");
-                }
-                return Err(e);
-            }
-        };
-        self.complete_and_sort(&id, &rel, Some(size)).await?;
-        self.get(&id).await
-    }
-
     pub async fn list(&self, filter: DownloadFilter, limit: u32) -> ApiResult<Vec<Download>> {
         let limit = i64::from(limit.clamp(1, 500));
         let filter_sql = match filter {
@@ -721,7 +652,39 @@ impl DownloadManager {
             .map_err(|e| engine_error(&e))
     }
 
-    pub async fn start_torrent(&self, id: &str, indices: Vec<usize>) -> ApiResult<Download> {
+    /// Hold torrent_slots from this live read through approval or selection.
+    async fn check_file_review_locked(
+        &self,
+        engine_id: &str,
+        starting: bool,
+        expected_selected: Option<Vec<usize>>,
+    ) -> ApiResult<()> {
+        let files = self.torrentd.files(engine_id).await.map_err(|e| match e {
+            // A handle without metadata reports a pending file list as a 400.
+            TorrentdError::Api { status: 400, .. } => {
+                ApiError::conflict("Wait for the torrent's file list.")
+            }
+            _ => engine_error(&e),
+        })?;
+        if !files.ready {
+            return Err(ApiError::conflict("Wait for the torrent's file list."));
+        }
+        if files.review_required != starting {
+            return Err(ApiError::conflict(if starting {
+                "This torrent has already been reviewed. Use Resume to continue it."
+            } else {
+                "Review the files and start the download before saving changes."
+            }));
+        }
+        check_expected_selection(&files, expected_selected)
+    }
+
+    pub async fn start_torrent(
+        &self,
+        id: &str,
+        indices: Vec<usize>,
+        expected_selected: Option<Vec<usize>>,
+    ) -> ApiResult<Download> {
         {
             let _slots = self.torrent_slots.lock().await;
             let row = self.load_row(id).await?;
@@ -736,17 +699,8 @@ impl DownloadManager {
             let engine_id = row
                 .engine_id
                 .ok_or_else(|| ApiError::conflict("Wait for the torrent's file list."))?;
-            if !self
-                .torrentd
-                .files(&engine_id)
-                .await
-                .map_err(|e| engine_error(&e))?
-                .review_required
-            {
-                return Err(ApiError::conflict(
-                    "This torrent has already been reviewed. Use Resume to continue it.",
-                ));
-            }
+            self.check_file_review_locked(&engine_id, true, expected_selected)
+                .await?;
             self.torrentd
                 .approve(&engine_id, indices)
                 .await
@@ -763,24 +717,19 @@ impl DownloadManager {
         self.publish_id(id).await
     }
 
-    pub async fn select_torrent_files(&self, id: &str, indices: Vec<usize>) -> ApiResult<()> {
+    pub async fn select_torrent_files(
+        &self,
+        id: &str,
+        indices: Vec<usize>,
+        expected_selected: Option<Vec<usize>>,
+    ) -> ApiResult<()> {
         let _slots = self.torrent_slots.lock().await;
         let row = self.load_row(id).await?;
-        if row.kind != DownloadKind::Torrent
-            || !matches!(
-                row.state,
-                DownloadState::Downloading | DownloadState::Paused | DownloadState::Seeding
-            )
-        {
-            return Err(ApiError::conflict(
-                "Files can only be chosen for an active torrent.",
-            ));
-        }
-        let engine_id = row
-            .engine_id
-            .ok_or_else(|| ApiError::conflict("Wait for the torrent's file list."))?;
+        let engine_id = active_engine_id(&row)?;
+        self.check_file_review_locked(engine_id, false, expected_selected)
+            .await?;
         self.torrentd
-            .select_files(&engine_id, indices)
+            .select_files(engine_id, indices)
             .await
             .map_err(|e| engine_error(&e))?;
         self.torrent_wake.notify_one();
@@ -983,6 +932,11 @@ impl DownloadManager {
             _ => None,
         };
         let row = self.load_row(id).await?;
+        // A queued upload has a reserved path, possibly occupied by an unrelated
+        // replacement. Never clear its recovery record or delete by pathname.
+        if row.kind == DownloadKind::Upload && row.state == DownloadState::Queued {
+            return Err(ApiError::conflict(MSG_BEING_SORTED));
+        }
         // A frozen torrent still in staging can be held for a foreign entry or a
         // replaced root before the core handoff exists. Never remove it by pathname.
         if row.kind == DownloadKind::Torrent
@@ -1181,12 +1135,6 @@ impl DownloadManager {
             .publish(Event::Download(row.to_download(Vec::new())));
     }
 
-    pub(crate) async fn insert_row(&self, new: NewDownload<'_>) -> ApiResult<String> {
-        let id = new_id();
-        self.insert_row_as(&id, new).await?;
-        Ok(id)
-    }
-
     pub(crate) async fn validate_destination(
         &self,
         user_id: &str,
@@ -1202,6 +1150,15 @@ impl DownloadManager {
 
     /// Insert a row with a chosen id.
     pub(crate) async fn insert_row_as(&self, id: &str, new: NewDownload<'_>) -> ApiResult<()> {
+        let mut connection = self.db.acquire().await?;
+        Self::insert_on(&mut connection, id, new).await
+    }
+
+    async fn insert_on(
+        connection: &mut sqlx::SqliteConnection,
+        id: &str,
+        new: NewDownload<'_>,
+    ) -> ApiResult<()> {
         let t = now();
         let progress = match new.total_bytes {
             Some(total) if total > 0 => (new.done_bytes as f64 / total as f64).clamp(0.0, 1.0),
@@ -1229,7 +1186,7 @@ impl DownloadManager {
         .bind(t)
         .bind(completed_at)
         .bind(new.library_id)
-        .execute(&self.db)
+        .execute(connection)
         .await?;
         Ok(())
     }
@@ -1317,9 +1274,20 @@ impl DownloadManager {
     ) -> stash_core::Result<(PathBuf, String)> {
         let name = paths::sanitize_filename(name);
         let completed = self.layout.completed();
+        let _names = self.completed_names.lock().await;
+        let reserved: Vec<String> = sqlx::query_scalar(
+            "SELECT rel_path FROM downloads WHERE kind='upload' AND state='queued' AND rel_path IS NOT NULL",
+        )
+        .fetch_all(&self.db)
+        .await?;
         let mut last = None;
         for _ in 0..8 {
-            let dest = paths::unique_path(&completed.join(&name));
+            let dest = if reserved.is_empty() {
+                paths::unique_path(&completed.join(&name))
+            } else {
+                let leaf = upload::available_name(&completed, &name, &reserved)?;
+                completed.join(leaf)
+            };
             match paths::move_path(src, &dest).await {
                 Ok(()) => {
                     let rel = self.layout.rel(&dest).ok_or_else(|| {

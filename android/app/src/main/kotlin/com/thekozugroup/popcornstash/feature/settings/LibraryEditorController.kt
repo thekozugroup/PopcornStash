@@ -95,6 +95,20 @@ data class LibraryDraft(
     }
 }
 
+private fun LibraryDraft.createRequest() = LibraryCreate(
+    name = name.trim(),
+    icon = icon,
+    contentType = contentType,
+    structure = if (contentType == ContentType.Video) structure else null,
+    claims = claims,
+    folder = when (folderMode) {
+        FolderMode.New -> FolderChoice("new", newFolder.trim())
+        FolderMode.Existing -> FolderChoice("existing", existingFolder.orEmpty())
+    },
+    visibility = visibility,
+    memberIds = if (visibility == Visibility.Selected) memberIds else emptyList(),
+)
+
 sealed interface EditorLoad {
     data object Loading : EditorLoad
 
@@ -136,8 +150,19 @@ data class LibraryEditorUi(
     val confirmingClaims: ClaimMove? = null,
     val confirmingDelete: Boolean = false,
     val finished: EditorFinished? = null,
+    /** Keep the original suggestions even if a later folder listing changes. */
+    val initialNewDraft: LibraryDraft? = null,
 ) {
     val busy: Boolean get() = saving || deleting
+
+    /** Compare what Save would send, ignoring touched flags and reverted edits. */
+    val dirty: Boolean
+        get() {
+            val current = draft ?: return false
+            if (finished != null || (load as? EditorLoad.Failed)?.gone == true) return false
+            return if (isNew) current.createRequest() != initialNewDraft?.createRequest()
+            else library != null && LibraryEditorController.changesBetween(library, current) != null
+        }
 
     /** Type and structure can change only while the library holds nothing (section 8, Edit). */
     val locked: Boolean get() = !isNew && library?.isEmpty == false
@@ -212,19 +237,23 @@ class LibraryEditorController(
         try {
             val folders = api.unassignedFolders()
             _state.update { state ->
+                val initial = state.initialNewDraft ?: LibraryDraft.new(folders.firstOrNull { it.name == fromFolder }, fromFolder)
                 state.copy(
                     folders = folders,
                     foldersError = null,
-                    draft = state.draft ?: LibraryDraft.new(folders.firstOrNull { it.name == fromFolder }, fromFolder),
+                    initialNewDraft = initial,
+                    draft = state.draft ?: initial,
                     load = EditorLoad.Ready,
                 )
             }
         } catch (e: ApiException) {
             // The folders are needed only to take one; a new folder still works.
             _state.update { state ->
+                val initial = state.initialNewDraft ?: LibraryDraft.new(null, fromFolder)
                 state.copy(
                     foldersError = if (fromFolder != null) e.message else null,
-                    draft = state.draft ?: LibraryDraft.new(null, fromFolder),
+                    initialNewDraft = initial,
+                    draft = state.draft ?: initial,
                     load = EditorLoad.Ready,
                 )
             }
@@ -377,21 +406,7 @@ class LibraryEditorController(
     }
 
     private suspend fun create(draft: LibraryDraft): String {
-        val created = api.createLibrary(
-            LibraryCreate(
-                name = draft.name.trim(),
-                icon = draft.icon,
-                contentType = draft.contentType,
-                structure = if (draft.contentType == ContentType.Video) draft.structure else null,
-                claims = draft.claims,
-                folder = when (draft.folderMode) {
-                    FolderMode.New -> FolderChoice("new", draft.newFolder.trim())
-                    FolderMode.Existing -> FolderChoice("existing", draft.existingFolder.orEmpty())
-                },
-                visibility = draft.visibility,
-                memberIds = if (draft.visibility == Visibility.Selected) draft.memberIds else emptyList(),
-            ),
-        )
+        val created = api.createLibrary(draft.createRequest())
         data.refreshLibraries().join()
         return "${created.name} is ready."
     }

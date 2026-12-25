@@ -19,6 +19,7 @@ import {downloads as downloadsApi, home as homeApi} from '../api/client';
 import {useStashEvents} from '../api/events';
 import type {DownloadState, HomeLibrary, HomeResponse, Item} from '../api/types';
 import {useLibraries} from '../app/LibrariesProvider';
+import {useRestoreBrowsePosition} from '../app/browsePosition';
 import {useAuth} from '../auth/AuthProvider';
 import {EmptyPanel} from '../components/EmptyPanel';
 import {FirstRunPanel} from '../components/library/FirstRunPanel';
@@ -43,6 +44,15 @@ import {layoutShape, libraryCountLine, libraryHref, libraryShowHref} from '../li
 import {libraryIcon} from '../lib/libraryIcons';
 
 const styles = stylex.create({
+  // The selected Home tab and the shelf heading already identify this screen.
+  // Retain an accessible h1 while leaving room for titles above the dock.
+  shortHeading: {
+    position: {default: null, '@media (max-width: 799px) and (max-height: 600px)': 'absolute'},
+    clipPath: {default: null, '@media (max-width: 799px) and (max-height: 600px)': 'inset(50%)'},
+    width: {default: null, '@media (max-width: 799px) and (max-height: 600px)': 1},
+    height: {default: null, '@media (max-width: 799px) and (max-height: 600px)': 1},
+    overflow: {default: null, '@media (max-width: 799px) and (max-height: 600px)': 'hidden'},
+  },
   stack: {
     display: 'flex',
     flexDirection: 'column',
@@ -212,6 +222,7 @@ export default function HomePage() {
   const {libraries} = useLibraries();
   const [nonce, setNonce] = useState(0);
   const [data, setData] = useState<HomeResponse | null>(null);
+  useRestoreBrowsePosition(Boolean(data));
   const [error, setError] = useState<unknown>(null);
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [downloadStates, setDownloadStates] = useState<Record<string, DownloadState>>({});
@@ -356,7 +367,9 @@ export default function HomePage() {
 
   return (
     <>
-      <PageHeader title="Home" />
+      <div {...stylex.props(data.continue_watching.length > 0 && !!data.libraries.length && styles.shortHeading)}>
+        <PageHeader title="Home" />
+      </div>
       <div {...stylex.props(styles.stack)}>
         {body}
       </div>

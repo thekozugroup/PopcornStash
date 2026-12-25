@@ -9,8 +9,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -103,16 +103,26 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
 
     suspend fun libraryConversion(id: String): LibraryConversion = get("/api/libraries/${seg(id)}/conversion", LibraryConversion.serializer())
 
-    suspend fun saveLibraryConversion(id: String, policy: ConversionPolicy): LibraryConversion = send(
-        request("/api/libraries/${seg(id)}/conversion").put(json.encodeToString(ConversionPolicy.serializer(), policy).toRequestBody(JSON)).build(), LibraryConversion.serializer(),
+    private fun Request.Builder.reviewedPolicy(token: String?) = apply {
+        if (token != null) {
+            if (!policyTokenPattern.matches(token)) throw ApiException.unexpected(200)
+            header("X-Stash-Policy-Token", token)
+        }
+    }
+
+    suspend fun saveLibraryConversion(id: String, policy: ConversionPolicy, policyToken: String? = null): LibraryConversion = send(
+        request("/api/libraries/${seg(id)}/conversion").reviewedPolicy(policyToken)
+            .put(json.encodeToString(ConversionPolicy.serializer(), policy).toRequestBody(JSON)).build(),
+        LibraryConversion.serializer(),
     )
 
     suspend fun clearLibraryConversionActivity(id: String): LibraryConversion = send(
         request("/api/libraries/${seg(id)}/conversion/clear").post(EMPTY_JSON).build(), LibraryConversion.serializer(),
     )
 
-    suspend fun retryLibraryConversion(id: String): LibraryConversion = send(
-        request("/api/libraries/${seg(id)}/conversion/retry").post(EMPTY_JSON).build(), LibraryConversion.serializer(),
+    suspend fun retryLibraryConversion(id: String, policyToken: String? = null): LibraryConversion = send(
+        request("/api/libraries/${seg(id)}/conversion/retry").reviewedPolicy(policyToken).post(EMPTY_JSON).build(),
+        LibraryConversion.serializer(),
     )
 
     suspend fun library(id: String): Library = get("/api/libraries/${seg(id)}", Library.serializer())
@@ -224,6 +234,7 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
             "include_inbox" to query.includeInbox?.toString(),
             "place" to query.place?.let { wire(Place.serializer(), it) },
             "category" to query.category?.wire,
+            "file_type" to query.fileType,
             "q" to query.q,
             "sort" to query.sort,
             "order" to query.order,
@@ -294,13 +305,13 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
     suspend fun finishCompletedTorrentFiles(id: String, request: FinishCompletedRequest = FinishCompletedRequest()): Download =
         post("/api/downloads/${seg(id)}/finish-completed", request, FinishCompletedRequest.serializer(), Download.serializer())
 
-    suspend fun selectTorrentFiles(id: String, indices: List<Int>) = sendEmpty(
+    suspend fun selectTorrentFiles(id: String, selection: TorrentFileSelection) = sendEmpty(
         request("/api/downloads/${seg(id)}/files")
-            .put(json.encodeToString(TorrentFileSelection.serializer(), TorrentFileSelection(indices)).toRequestBody(JSON)).build(),
+            .put(json.encodeToString(TorrentFileSelection.serializer(), selection).toRequestBody(JSON)).build(),
     )
 
-    suspend fun startTorrent(id: String, indices: List<Int>): Download =
-        post("/api/downloads/${seg(id)}/start", TorrentFileSelection(indices), TorrentFileSelection.serializer(), Download.serializer())
+    suspend fun startTorrent(id: String, selection: TorrentFileSelection): Download =
+        post("/api/downloads/${seg(id)}/start", selection, TorrentFileSelection.serializer(), Download.serializer())
 
     suspend fun pauseDownload(id: String): Download =
         send(request("/api/downloads/${seg(id)}/pause").post(EMPTY_JSON).build(), Download.serializer())
@@ -319,30 +330,51 @@ class ApiClient(val server: HttpUrl, private val http: OkHttpClient) {
     // ------------------------------------------------------------ uploads ----
 
     suspend fun startUpload(create: UploadCreate): UploadStarted =
-        post("/api/uploads", create, UploadCreate.serializer(), UploadStarted.serializer())
+        post("/api/uploads", create, UploadCreate.serializer(), UploadStarted.serializer()).also {
+            if (it.id.isBlank() || it.received != 0L) throw ApiException.unexpected(200)
+        }
 
-    /**
-     * Sends one chunk at [offset]. When the server holds a different amount (an earlier try
-     * did arrive), it answers 409 with what it has, returned here so the upload goes on there.
-     */
+    /** A 409 can also mean cancellation. The uploader must reconcile it against GET. */
     suspend fun uploadChunk(id: String, offset: Long, bytes: RequestBody): UploadReceived {
         val request = Request.Builder()
             .url(url("/api/uploads/${seg(id)}").newBuilder().addQueryParameter("offset", offset.toString()).build())
             .put(bytes)
             .build()
-        execute(request).use { response ->
-            val text = response.text()
-            if (response.isSuccessful) return decode(UploadReceived.serializer(), text, response.code)
-            if (response.code == 409) {
-                val received = runCatching { json.parseToJsonElement(text).jsonObject["received"]?.jsonPrimitive?.content?.toLong() }
-                    .getOrNull()
-                if (received != null) return UploadReceived(received)
-            }
-            throw errorFrom(response.code, text, json)
-        }
+        return send(request, UploadReceived.serializer())
     }
 
-    suspend fun uploadStatus(id: String): UploadStatus = get("/api/uploads/${seg(id)}", UploadStatus.serializer())
+    suspend fun uploadStatus(id: String): UploadStatus {
+        val body = get("/api/uploads/${seg(id)}", JsonObject.serializer())
+        // The model defaults missing counts to zero. Those defaults cannot prove completion.
+        for (key in listOf("size", "received")) {
+            val count = body[key] as? JsonPrimitive ?: throw ApiException.unexpected(200)
+            if (count.isString || count.longOrNull == null) throw ApiException.unexpected(200)
+        }
+        val status = try {
+            json.decodeFromJsonElement(UploadStatus.serializer(), body)
+        } catch (_: IllegalArgumentException) {
+            throw ApiException.unexpected(200)
+        }
+        if (status.id != id || status.received !in 0L..status.size ||
+            ((status.state == "complete" || status.state == "publishing") && status.received != status.size)
+        ) throw ApiException.unexpected(200)
+        return status
+    }
+
+    /** Only a literal boolean for this exact receipt can authorize a resumed upload. */
+    suspend fun verifyUpload(id: String, offset: Long, received: Long, sha256: String): Boolean {
+        val check = buildJsonObject {
+            put("offset", offset)
+            put("received", received)
+            put("sha256", sha256)
+        }
+        val response = post("/api/uploads/${seg(id)}/verify", check, JsonObject.serializer(), JsonObject.serializer())
+        return when (response["matches"]) {
+            JsonPrimitive(true) -> true
+            JsonPrimitive(false) -> false
+            else -> throw ApiException.unexpected(200)
+        }
+    }
 
     suspend fun completeUpload(id: String): Download =
         send(request("/api/uploads/${seg(id)}/complete").post(EMPTY_JSON).build(), Download.serializer())

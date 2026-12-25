@@ -6,26 +6,27 @@ It is a Manifest V3 extension for Chrome 116 or newer. Other Chromium browsers (
 
 ## Install
 
-The extension is not in the Chrome Web Store. Each PopcornStash release ships `popcornstash-extension.zip`.
-
-1. Download `popcornstash-extension.zip` from the [latest release](https://github.com/thekozugroup/PopcornStash/releases/latest) and unzip it into a folder you will keep (Chrome loads the extension from that folder every time it starts).
-2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the unzipped folder (the one that contains `manifest.json`).
-4. The options page opens by itself. Pin the extension from the puzzle menu if you want the toolbar button visible.
-
-To update, unzip the new release over the same folder and click the reload arrow on the extension's card in `chrome://extensions`. Your pairing and options are kept.
-
-Build it yourself from this repository:
+Build the extension from the [repository](https://github.com/thekozugroup/PopcornStash) with Node.js 22 and npm. The Android test releases contain the phone app only.
 
 ```sh
+git clone https://github.com/thekozugroup/PopcornStash.git
+cd PopcornStash
 npm --prefix extension ci
-npm --prefix extension run zip     # builds extension/dist and extension/popcornstash-extension.zip
+npm --prefix extension run zip
 ```
+
+If you already cloned the repository, run the last two commands from its root. They produce the unpacked extension in `extension/dist` and a portable copy in `extension/popcornstash-extension.zip`.
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and choose `extension/dist`. On another computer, unzip the portable copy first and choose the folder containing `manifest.json`.
+3. Pin the extension from the puzzle menu if you want the toolbar button. The options page opens automatically.
+
+Keep the folder in place. To update, rebuild or unzip the updated copy into the same location and click the reload arrow on the extension card. This keeps your pairing and options.
 
 ## Pair with your server
 
 1. In the options page, type the address you open PopcornStash at, for example `https://stash.example.com`, and click **Connect**.
-   - Only `https://` addresses are accepted. Plain `http://` works only for `localhost` and `127.0.0.1` (local testing), the same rule PopcornStash itself uses for passkeys.
+   - Use the same `https://` address that you use to sign in. For a local test, use `http://localhost:8788`. The extension also accepts `127.0.0.1`, but PopcornStash requires `localhost` for local passkey sign-in.
    - A path is ignored (`https://stash.example.com/downloads` connects to `https://stash.example.com`). Addresses with a user name or password in them are refused.
 2. Chrome asks to let the extension reach that address. This is the only site the extension needs for sending links. Choose **Allow**.
 3. The page shows a code such as `KQ7M-2XWD`. Click **Open PopcornStash to approve**: PopcornStash opens its pairing page with the code filled in. Check that the codes match and approve. If you closed that page, open **Settings, Devices** in PopcornStash: the request waits under **Waiting for approval** with its code, and you can approve it there once the codes match. To type a code by hand, open `/pair` on your server (for example `https://stash.example.com/pair`), enter it under **Code on the device** and choose **Find device**.
@@ -40,6 +41,8 @@ The key the extension receives can only **add downloads** and **see their progre
 - **Right-click menu:** "Send link to PopcornStash" on links (including `magnet:` links), "Send video to PopcornStash", "Send audio to PopcornStash" and "Send image to PopcornStash" on media. A notification confirms "Sent to PopcornStash" with the file name, and clicking it opens Downloads in PopcornStash.
 - **Toolbar popup:** paste a web link or a magnet link and click **Send**. The popup also shows the connection, the VPN state, and the five most recent downloads with their progress.
 - **Every browser download** (optional, see below).
+
+After sending a magnet, open **Downloads** in PopcornStash. When the file list is ready, choose **Review files**, check which files to keep and select **Start download**. The transfer waits for this review.
 
 Web links reach the server with the page's address as `Referer` (following Chrome's own rule: the full address for the same site, only the site's origin across sites) and Chrome's user agent, so download sites that check those still work. Magnet links are sent on their own, with no browser headers.
 

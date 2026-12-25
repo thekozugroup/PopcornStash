@@ -81,17 +81,17 @@ fn allowed(rel: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) const SUBTITLE_EXTENSIONS: &[&str] = &[
+    "srt", "ass", "ssa", "sub", "idx", "vtt", "sup", "smi", "ttml",
+];
+
 pub fn file_kind(path: &Path) -> &'static str {
     let ext = path
         .extension()
         .unwrap_or_default()
         .to_string_lossy()
         .to_ascii_lowercase();
-    if [
-        "srt", "ass", "ssa", "sub", "idx", "vtt", "sup", "smi", "ttml",
-    ]
-    .contains(&ext.as_str())
-    {
+    if SUBTITLE_EXTENSIONS.contains(&ext.as_str()) {
         return "subtitle";
     }
     match media_kind(path) {

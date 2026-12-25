@@ -5,8 +5,8 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{
     DefaultBodyLimit, FromRequest, FromRequestParts, Multipart, Path, Query, Request, State,
 };
-use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::de::DeserializeOwned;
@@ -169,21 +169,40 @@ async fn destinations(
     ))
 }
 
+// Browser cookies can change between requests in the same file picker batch.
+// Older clients omit this guard. It never replaces the authenticated principal.
+fn check_creator(user: &AuthUser, headers: &HeaderMap) -> ApiResult<()> {
+    let mut expected = headers.get_all("x-popcornstash-user").iter();
+    if let Some(id) = expected.next()
+        && (id.as_bytes() != user.user_id.as_bytes() || expected.next().is_some())
+    {
+        return Err(ApiError::conflict(
+            "The signed-in account changed. Check your account before adding downloads.",
+        )
+        .with_field("expected_user_id"));
+    }
+    Ok(())
+}
+
 async fn add(
     State(state): State<AppState>,
     user: AuthUser,
+    headers: HeaderMap,
     ApiJson(request): ApiJson<AddDownloadRequest>,
 ) -> ApiResult<Json<Download>> {
     user.require(Scope::DownloadsCreate)?;
+    check_creator(&user, &headers)?;
     Ok(Json(state.downloads.add_url(&user.user_id, request).await?))
 }
 
 async fn add_torrent(
     State(state): State<AppState>,
     user: AuthUser,
+    headers: HeaderMap,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> ApiResult<Json<Download>> {
     user.require(Scope::DownloadsCreate)?;
+    check_creator(&user, &headers)?;
     let mut multipart =
         multipart.map_err(|_| ApiError::bad_request("Send the .torrent file as a form upload."))?;
     let too_large = || ApiError::bad_request("The .torrent file is larger than 10 MB.");
@@ -367,11 +386,30 @@ async fn files(
     Ok(Json(state.downloads.torrent_files(&id).await?))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileSelection {
+    indices: Vec<usize>,
+    #[serde(default, deserialize_with = "reviewed_indices")]
+    expected_selected: Option<Vec<usize>>,
+}
+
+// Only omission opts older clients out of the check. A present null is invalid.
+fn reviewed_indices<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<usize>>, D::Error> {
+    let indices = Vec::<usize>::deserialize(deserializer)?;
+    if indices.len() > 100_000 {
+        return Err(serde::de::Error::custom("Too many reviewed files."));
+    }
+    Ok(Some(indices))
+}
+
 async fn select_files(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
-    ApiJson(selection): ApiJson<stash_core::internal_api::SelectTorrentFiles>,
+    ApiJson(selection): ApiJson<FileSelection>,
 ) -> ApiResult<StatusCode> {
     require_torrent_owner(&state, &user, &id).await?;
     if selection.indices.is_empty() || selection.indices.len() > 100_000 {
@@ -379,7 +417,7 @@ async fn select_files(
     }
     state
         .downloads
-        .select_torrent_files(&id, selection.indices)
+        .select_torrent_files(&id, selection.indices, selection.expected_selected)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -388,7 +426,7 @@ async fn start_torrent(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
-    ApiJson(selection): ApiJson<stash_core::internal_api::SelectTorrentFiles>,
+    ApiJson(selection): ApiJson<FileSelection>,
 ) -> ApiResult<Json<Download>> {
     require_torrent_owner(&state, &user, &id).await?;
     if selection.indices.is_empty() || selection.indices.len() > 100_000 {
@@ -396,7 +434,7 @@ async fn start_torrent(
     }
     state
         .downloads
-        .start_torrent(&id, selection.indices)
+        .start_torrent(&id, selection.indices, selection.expected_selected)
         .await?;
     Ok(Json(as_seen(&state, &user, &id).await?))
 }
@@ -456,8 +494,29 @@ async fn remove(
 }
 
 #[cfg(test)]
-mod finish_request_tests {
+mod file_request_tests {
     use super::*;
+
+    #[test]
+    fn selection_distinguishes_legacy_empty_and_invalid_expectations() {
+        let parse = |body: &str| serde_json::from_str::<FileSelection>(body);
+        let legacy = parse(r#"{"indices":[2]}"#).unwrap();
+        assert_eq!(legacy.indices, [2]);
+        assert_eq!(legacy.expected_selected, None);
+        let empty = parse(r#"{"indices":[2],"expected_selected":[]}"#).unwrap();
+        assert_eq!(empty.expected_selected, Some(vec![]));
+        let edit = parse(r#"{"indices":[2],"expected_selected":[3,1]}"#).unwrap();
+        assert_eq!(edit.expected_selected, Some(vec![3, 1]));
+        for invalid in ["null", "false", "{}", "1", "[-1]", "[0.5]", r#"["1"]"#] {
+            let body = format!(r#"{{"indices":[2],"expected_selected":{invalid}}}"#);
+            assert!(parse(&body).is_err());
+        }
+        assert!(
+            parse(r#"{"indices":[2],"expected_selected":[],"expected_selected":[2]}"#).is_err()
+        );
+        let oversized = serde_json::json!({"indices": [2], "expected_selected": vec![0; 100_001]});
+        assert!(parse(&oversized.to_string()).is_err());
+    }
 
     #[test]
     fn finish_current_or_exact_reviewed_selection() {

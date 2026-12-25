@@ -167,6 +167,8 @@ pub async fn test_state(dir: &std::path::Path) -> anyhow::Result<AppState> {
 pub async fn start_background(state: &AppState, cancel: CancellationToken) -> anyhow::Result<()> {
     // Finish or restore explicit file moves before scans or workers can observe them.
     state.library.recover_flattened_files().await?;
+    // Resolve parked upload sorts before the watcher or job workers see Completed.
+    state.uploads.recover_uploads().await?;
     if let Err(error) = stash_core::library::conversion::recover(&state.library).await {
         tracing::error!(%error, "automatic conversion needs recovery; other services remain available");
     }

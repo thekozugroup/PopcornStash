@@ -219,7 +219,7 @@ unraid_flags() {
 }
 
 docs_flags() {
-  normalize_flags "$(awk '/^docker run -d --name popcornstash/ { on = 1 } on { print } on && /popcornstash:latest/ { exit }' \
+  normalize_flags "$(awk '/^docker run -d --name popcornstash/ { on = 1 } on { print } on && /popcornstash:local[[:space:]]*$/ { exit }' \
     docs/deployment.md | sed 's/\\$//' | tr '\n' ' ')"
 }
 

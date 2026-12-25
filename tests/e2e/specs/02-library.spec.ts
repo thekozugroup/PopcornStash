@@ -5,8 +5,22 @@
  */
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import {expect, test, type Locator} from '@playwright/test';
+import {expect, test, type Locator, type Page} from '@playwright/test';
 import {LIBRARY, env, libraryPath, showPath, stashPath} from '../helpers/env';
+
+/** The sample includes an August photo only when vips can write HEIC. */
+function hasAugustPhoto(): boolean {
+  return fs.existsSync(stashPath('Photos/2022/08/PXL_20220814_093000.heic'));
+}
+
+/** Video libraries open on the feed. Choose All videos for sortable grids and grouped shows. */
+async function openAllVideos(page: Page, id: string): Promise<void> {
+  await page.goto(libraryPath(id));
+  await expect(page.getByRole('list', {name: 'Recently added', exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'Library options'}).click();
+  await page.getByRole('menuitem', {name: 'All videos', exact: true}).click();
+  await expect(page).toHaveURL(`${libraryPath(id)}?view=all`);
+}
 
 /** Whether exiftool can rewrite a photo's date (the sample photos carry EXIF only with it). */
 function hasExiftool(): boolean {
@@ -81,7 +95,7 @@ test('Home has a shelf for each library, in order, each with its icon', async ({
   await expect(shows.getByText('2 shows, 4 episodes')).toBeVisible();
   await expect(shows.getByRole('link', {name: /^Quiet Meadow/})).toBeVisible();
   // Every library keeps its shelf (its own newest items, not the newest overall), photos included.
-  const photoCount = 3 + Number(fs.existsSync(stashPath('Photos/2022/08/PXL_20220814_093000.heic')));
+  const photoCount = 3 + Number(hasAugustPhoto());
   await expect(page.getByRole('region', {name: 'Photos', exact: true}).getByRole('listitem')).toHaveCount(photoCount);
   const homeVideos = page.getByRole('region', {name: 'Home Videos', exact: true});
   await expect(homeVideos.getByRole('listitem')).toHaveCount(2);
@@ -95,6 +109,8 @@ test('Home has a shelf for each library, in order, each with its icon', async ({
   await expect(page).toHaveURL(new RegExp(`${libraryPath(LIBRARY.movies)}$`));
   await expect(page.getByRole('heading', {level: 1, name: 'Movies'})).toBeVisible();
   await expect(page.getByText('4 videos', {exact: true})).toBeVisible();
+  await expect(page.getByRole('list', {name: 'Suggested for you'})).toBeVisible();
+  await expect(page.getByRole('list', {name: 'Recently added'}).getByRole('link')).toHaveCount(4);
 });
 
 test('the old addresses lead to the library that takes that kind', async ({page}) => {
@@ -109,6 +125,9 @@ test('the old addresses lead to the library that takes that kind', async ({page}
   ] as const) {
     await page.goto(old);
     await expect(page, old).toHaveURL(new RegExp(`${escape(target)}$`));
+    if (old === '/movies?sort=title') {
+      await expect(page.getByRole('list', {name: 'Movies'}).getByRole('link').first()).toHaveAccessibleName(/^Glass Orchard 2016/);
+    }
     await expect(page.getByRole('heading', {level: 1}).first()).toBeVisible();
   }
   // Replaced, not pushed: Back does not bounce through the old address.
@@ -120,7 +139,7 @@ test('the old addresses lead to the library that takes that kind', async ({page}
 });
 
 test('Movies lists the films, with thumbnails, and opens a movie', async ({page}) => {
-  await page.goto(libraryPath(LIBRARY.movies));
+  await openAllVideos(page, LIBRARY.movies);
   const grid = page.getByRole('list', {name: 'Movies'});
   for (const title of ['Paper Boats', 'Glass Orchard', 'Tin Lighthouse', 'Harbor Lights']) {
     await expect(grid.getByRole('link', {name: new RegExp(`^${title} \\d{4}`)})).toBeVisible();
@@ -134,8 +153,9 @@ test('Movies lists the films, with thumbnails, and opens a movie', async ({page}
     .toBeGreaterThan(0);
 
   // The subtitle does not promise an order the sort menu can change.
-  await page.goto(`${libraryPath(LIBRARY.movies)}?sort=title`);
+  await page.goto(`${libraryPath(LIBRARY.movies)}?view=all&sort=title`);
   await expect(grid.getByRole('link', {name: /^Glass Orchard/})).toBeVisible();
+  await expect(grid.getByRole('link').first()).toHaveAccessibleName(/^Glass Orchard 2016/);
   await expect(page.getByText(/most recently added first/)).toHaveCount(0);
 
   await grid.getByRole('link', {name: /^Paper Boats 2011/}).click();
@@ -146,7 +166,13 @@ test('Movies lists the films, with thumbnails, and opens a movie', async ({page}
 test('Shows lists each show and the show page lists its seasons', async ({page}) => {
   await page.goto(libraryPath(LIBRARY.shows));
   await expect(page.getByText('2 shows, 4 episodes', {exact: true})).toBeVisible();
+  // The feed lists individual episodes. See all groups them into shows.
+  const recent = page.getByRole('region', {name: 'Recently added', exact: true});
+  await expect(recent.getByRole('listitem')).toHaveCount(4);
+  await recent.getByRole('link', {name: 'See all, Recently added'}).click();
+  await expect(page).toHaveURL(`${libraryPath(LIBRARY.shows)}?view=all`);
   const shows = page.getByRole('list', {name: 'Shows'});
+  await expect(shows.getByRole('listitem')).toHaveCount(2);
   await expect(shows.getByRole('link', {name: 'The Lantern Keepers 2 seasons · 3 episodes'})).toBeVisible();
   await expect(shows.getByRole('link', {name: /^Quiet Meadow 1 episode/})).toBeVisible();
 
@@ -185,7 +211,7 @@ test('a show has the same picture on Home, on Shows and on its own page', async 
   const shelf = page.getByRole('region', {name: 'Shows', exact: true});
   expect(await pictured(shelf.getByRole('link', {name: /^The Lantern Keepers/}).locator('img'))).toBe(poster);
 
-  await page.goto(libraryPath(LIBRARY.shows));
+  await openAllVideos(page, LIBRARY.shows);
   const grid = page.getByRole('list', {name: 'Shows'});
   expect(await pictured(grid.getByRole('link', {name: /^The Lantern Keepers/}).locator('img'))).toBe(poster);
 
@@ -196,7 +222,7 @@ test('a show has the same picture on Home, on Shows and on its own page', async 
 });
 
 test('Home Videos shows the phone clip with the date it was filmed', async ({page}) => {
-  await page.goto(libraryPath(LIBRARY.homeVideos));
+  await openAllVideos(page, LIBRARY.homeVideos);
   const grid = page.getByRole('list', {name: 'Home Videos'});
   // Dated from the QuickTime creation time, not the file's modified time.
   await expect(grid.getByRole('link', {name: /^IMG_1234 Jun 13, 2024/})).toBeVisible();
@@ -279,7 +305,7 @@ test('Other files lists the audio file and the document, each with its own icon'
 test("an item's page marks its library in the sidebar, and a show's page marks the show's library", async ({page}) => {
   const nav = page.getByRole('navigation', {name: 'Main navigation'});
   await page.goto(libraryPath(LIBRARY.movies));
-  await page.getByRole('list', {name: 'Movies'}).getByRole('link', {name: /^Paper Boats 2011/}).click();
+  await page.getByRole('list', {name: 'Recently added', exact: true}).getByRole('link', {name: /^Paper Boats 2011/}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'Paper Boats'})).toBeVisible();
   // /item/:id is not under the library's address; the page names its library for the sidebar.
   await expect(nav.getByRole('link', {name: 'Movies', exact: true})).toHaveAttribute('aria-current', 'page');
@@ -328,7 +354,8 @@ test('a photo whose date changes moves to its month on the open page', async ({p
     await expect(may.getByText('2 photos')).toBeVisible();
     await expect(may.getByRole('list', {name: 'May 2022'}).getByRole('link')).toHaveCount(2);
     // Months stay newest first.
-    await expect(page.locator('section[aria-labelledby^="month-"] h2')).toHaveText(['May 2022', 'April 2022']);
+    const months = hasAugustPhoto() ? ['August 2022', 'May 2022', 'April 2022'] : ['May 2022', 'April 2022'];
+    await expect(page.locator('section[aria-labelledby^="month-"] h2')).toHaveText(months);
     expect(await page.evaluate(() => (window as unknown as {stillOpen?: boolean}).stillOpen)).toBe(true);
   } finally {
     setPhotoDate(rel, '2022:05:21 14:03:00');
@@ -453,10 +480,14 @@ test.describe('on a phone', () => {
     }
     for (const path of [
       '/',
+      '/search',
       libraryPath(LIBRARY.movies),
+      `${libraryPath(LIBRARY.movies)}?view=all`,
       libraryPath(LIBRARY.shows),
+      `${libraryPath(LIBRARY.shows)}?view=all`,
       showPath(LIBRARY.shows, 'The Lantern Keepers'),
       libraryPath(LIBRARY.homeVideos),
+      `${libraryPath(LIBRARY.homeVideos)}?view=all`,
       libraryPath(LIBRARY.photos),
       '/other',
       '/inbox',
@@ -466,6 +497,7 @@ test.describe('on a phone', () => {
       '/settings/libraries',
       '/settings/libraries/new',
       `/settings/libraries/${LIBRARY.movies}`,
+      '/settings/transcoding',
       '/pair',
     ]) {
       await page.goto(path);
@@ -531,7 +563,7 @@ test.describe('on a phone', () => {
     const picker = page.getByRole('navigation', {name: 'Settings sections'}).getByRole('combobox', {name: 'Section'});
     await expect(picker).toHaveText('VPN');
     await picker.click();
-    for (const name of ['VPN', 'Devices', 'People', 'Security', 'Libraries', 'System']) {
+    for (const name of ['VPN', 'Devices', 'People', 'Security', 'Libraries', 'Transcoding', 'System']) {
       await expect(page.getByRole('option', {name})).toBeVisible();
     }
     await page.getByRole('option', {name: 'System'}).click();

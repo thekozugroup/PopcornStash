@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -17,6 +18,7 @@ import com.thekozugroup.popcornstash.testing.json
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.builtins.ListSerializer
 import mockwebserver3.*
@@ -26,6 +28,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -37,8 +41,12 @@ class DownloadFoldersTest {
     private val paths = CopyOnWriteArrayList<String>()
     private val writes = CopyOnWriteArrayList<String>()
     @Volatile private var groups = listOf(DownloadFolder("download:one", "Harbor collection", 2, 900_000_000, 1), DownloadFolder("custom:archive", "Archive", 0, 0, 0, true))
-    private val videos = listOf(Item(id = "one", title = "Harbor One", relPath = "Movies/Original/deep/a.mkv", kind = MediaKind.Video), Item(id = "two", title = "Harbor Two", relPath = "Movies/Other/b.mkv", kind = MediaKind.Video))
+    @Volatile private var videos = listOf(Item(id = "one", title = "Harbor One", relPath = "Movies/Original/deep/a.mkv", kind = MediaKind.Video), Item(id = "two", title = "Harbor Two", relPath = "Movies/Other/b.mkv", kind = MediaKind.Video))
     @Volatile private var failMove = false
+    @Volatile private var failFolders = false
+    @Volatile private var failNextPage = false
+    @Volatile private var holdNextPage: CountDownLatch? = null
+    private val reconnects = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     @Volatile private var blockFlatten = false
     private lateinit var services: LibraryServices
     @Before fun setup() {
@@ -52,11 +60,27 @@ class DownloadFoldersTest {
                     target.endsWith("/flatten") -> """{"completed":["one"],"failed":[]}"""
                     target.endsWith("/download-folders/move") -> return MockResponse.Builder().code(if (failMove) 409 else 204).body(if (failMove) """{"error":{"code":"conflict","message":"A video moved. Refresh and select it again."}}""" else "").build()
                     target.endsWith("/download-folders/create") && request.method == "POST" -> { groups = groups + DownloadFolder("custom:new", "My collection", 0, 0, 0, true); """{"key":"custom:new"}""" }
+                    target.endsWith("/contents") && "folder=Clips" in request.target -> """{"folder":"Clips","folders":[]}"""
                     target.endsWith("/contents") -> """{"folder":"","folders":[{"name":"Clips","folder":"Clips","item_count":1,"size":100}]}"""
                     target.endsWith("/rename-preview") -> """{"from":"Movies/Original","to":"Movies/Renamed","file_count":3,"folder_count":2,"blocked":[],"token":"rename-proof"}"""
                     target.endsWith("/rename") -> return MockResponse.Builder().code(204).build()
+                    target.endsWith("/download-folders") && failFolders -> return MockResponse.Builder().code(503).build()
                     target.endsWith("/download-folders") -> json(ListSerializer(DownloadFolder.serializer()), groups)
-                    target == "/api/items" -> json(ItemPage.serializer(), ItemPage(if (request.target.contains("custom%3Anew")) emptyList() else videos))
+                    target == "/api/items" -> {
+                        val start = request.url.queryParameter("cursor")?.toInt() ?: 0
+                        if (start > 0) {
+                            holdNextPage?.await(5, TimeUnit.SECONDS)
+                            if (failNextPage) return MockResponse.Builder().code(503).build()
+                        }
+                        val source = when {
+                            "custom%3Anew" in request.target -> emptyList()
+                            "download_folder=Clips" in request.target -> listOf(Item("clip", title = "Short clip", kind = MediaKind.Video))
+                            else -> videos
+                        }
+                        val page = source.drop(start).take(request.url.queryParameter("limit")!!.toInt())
+                        val next = (start + page.size).takeIf { it < source.size }?.toString()
+                        json(ItemPage.serializer(), ItemPage(page, next))
+                    }
                     else -> "{}"
                 }
                 return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body(body).build()
@@ -64,7 +88,7 @@ class DownloadFoldersTest {
         }
         server.start()
         val api = ApiClient(server.url("/"), baseHttpClient("test"))
-        services = LibraryServices(api, StashData(api, emptyFlow(), scope), emptyFlow(), emptyFlow(), FileFetcher(baseHttpClient("test")), temporary.newFolder("opened"), ViewModelStores())
+        services = LibraryServices(api, StashData(api, emptyFlow(), scope), emptyFlow(), reconnects, FileFetcher(baseHttpClient("test")), temporary.newFolder("opened"), ViewModelStores())
     }
     @After fun cleanup() { scope.cancel(); server.close() }
     private fun waitFor(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
@@ -72,11 +96,31 @@ class DownloadFoldersTest {
         compose.setContent { PopcornTheme(darkTheme = dark, reduceMotion = true) { Box(Modifier.fillMaxSize().background(Popcorn.colors.page)) {
             DownloadFoldersScreen("movies", "Movies", services, owner, 96.dp, onBack, {}, {}, {}, initialKey = initialKey)
         } } }
-        waitFor("Harbor collection")
+        waitFor(if (failFolders) fallbackMessage(503) else "Harbor collection")
     }
     private fun open() { compose.onNodeWithText("Harbor collection").performClick(); waitFor("Harbor One") }
     private fun libraryMenu() { compose.onNodeWithContentDescription("Library view").performClick() }
     private fun action(label: String) { libraryMenu(); compose.onNodeWithText(label).performClick() }
+    private fun waitEnabled(label: String) = compose.waitUntil(5_000) {
+        compose.onAllNodes(hasText(label) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+    }
+    private fun selectFirstVideo() {
+        action("Select videos")
+        compose.onNodeWithText("Select Harbor One").performClick()
+        compose.onNodeWithText("Move to folder").performClick()
+        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText("Move selected").assertIsEnabled()
+    }
+    @Test fun sortAnnouncesAndMarksTheCurrentOrder() {
+        show()
+        val sort = compose.onNodeWithContentDescription("Sort folders")
+        sort.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Name")).performClick()
+        compose.onNode(hasText("Name") and isSelectable()).assertIsSelected()
+        compose.onNodeWithText("Largest first").assertIsNotSelected().performClick()
+        sort.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Largest first")).performClick()
+        compose.onNode(hasText("Largest first") and isSelectable()).assertIsSelected()
+        compose.onNodeWithText("Name").assertIsNotSelected()
+    }
     @Test fun flatSourceContentsUseTheScopedPagedQuery() {
         show(); open()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Harbor Two"))
@@ -111,7 +155,9 @@ class DownloadFoldersTest {
         action("Select videos")
         compose.onNodeWithText("Select shown").performClick()
         compose.onNodeWithText("Move to folder").performClick()
+        compose.onNodeWithText("Archive").assertIsNotSelected().performClick()
         compose.onNodeWithText("Archive").performClick()
+        compose.onNode(hasText("Archive") and isSelectable()).assertIsSelected().performClick()
         compose.onNodeWithText("Move selected").performClick()
         waitFor("A video moved. Refresh and select it again.")
         compose.onNodeWithText("2 selected").assertExists()
@@ -144,9 +190,9 @@ class DownloadFoldersTest {
     @Test fun renameRequiresTheExplicitPhysicalPreview() {
         show();open();action("Rename folder…")
         compose.onNodeWithText("Folder name").performTextReplacement("Renamed")
-        compose.onNodeWithText("Preview rename").performClick();waitFor("Rename on Atlas")
+        compose.onNodeWithText("Preview rename").performClick();waitFor("Rename on your server")
         assertTrue(paths.none{it.endsWith("/rename")})
-        compose.onNodeWithText("Rename on Atlas").performClick()
+        compose.onNodeWithText("Rename on your server").performClick()
         compose.waitUntil(5_000){paths.any{it.endsWith("/rename")}}
         assertTrue(writes.last().contains("rename-proof"))
     }
@@ -154,6 +200,179 @@ class DownloadFoldersTest {
         show(); open(); action("Show subfolders"); waitFor("Clips"); compose.onNodeWithText("Clips").performClick()
         compose.waitUntil(5_000){paths.any{it.contains("download_folder=Clips")}}
         assertTrue(writes.isEmpty())
+    }
+    @Test fun breadcrumbRequiresConsentBeforeClearingChildSelectionAndDestination() {
+        show(); open(); action("Show subfolders"); waitFor("Clips")
+        compose.onNodeWithText("Clips").performClick()
+        waitFor("Short clip")
+        action("Select videos")
+        compose.onNodeWithText("Select shown").performClick()
+        compose.onNodeWithText("Move to folder").performClick()
+        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText("Move selected").assertIsEnabled()
+        compose.onNodeWithText("Harbor collection").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Select Short clip").assertIsOn()
+        compose.onNodeWithText("Move selected").assertIsEnabled()
+        compose.onNodeWithText("Harbor collection").performClick()
+        compose.onNodeWithText("Clear selection").performClick()
+        waitFor("Harbor One")
+        compose.onNodeWithText("Move selected").assertDoesNotExist()
+        action("Select videos")
+        compose.onNodeWithText("0 selected").assertExists()
+        compose.onNodeWithText("Move selected").assertIsNotEnabled()
+        compose.onNodeWithText("Select shown").performClick()
+        compose.onNodeWithText("Move to folder").performClick()
+        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText("Move selected").performClick()
+        compose.waitUntil(5_000) { writes.isNotEmpty() }
+        assertTrue(writes.single().contains("\"item_ids\":[\"one\",\"two\"]"))
+    }
+    @Test fun queryChangeKeepsSelectionAndDestinationUntilConfirmed() {
+        show(); open(); selectFirstVideo()
+        val search = compose.onNode(hasSetTextAction())
+        search.performTextInput("Two")
+        compose.onNodeWithText("Cancel").performClick()
+        search.assertTextContains("")
+        compose.onNodeWithText("Select Harbor One").assertIsOn()
+        compose.onNodeWithText("Move selected").assertIsEnabled()
+        search.performTextReplacement("Two")
+        compose.onNodeWithText("Clear selection?").assertIsDisplayed()
+        assertTrue(paths.none { "q=Two" in it })
+        videos = videos.takeLast(1)
+        compose.onNodeWithText("Clear selection").performClick()
+        waitEnabled("Select shown")
+        assertTrue(paths.any { "q=Two" in it })
+        search.assertTextContains("Two")
+        compose.onNodeWithText("0 selected").assertIsDisplayed()
+        compose.onNodeWithText("Move to folder").assertIsDisplayed()
+        compose.onNodeWithText("Move selected").assertIsNotEnabled()
+        assertTrue(writes.isEmpty())
+    }
+    @Test fun systemAndToolbarBackProtectTheSameSelection() {
+        var exits = 0
+        show(initialKey = "download:one", onBack = { exits++ })
+        waitFor("Harbor One")
+        selectFirstVideo()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Select Harbor One").assertIsOn()
+        compose.onNodeWithText("Move selected").assertIsEnabled()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(0, exits)
+        compose.onNodeWithText("Clear selection").performClick()
+        assertEquals(1, exits)
+        assertTrue(writes.isEmpty())
+    }
+    @Test fun changingHierarchyAndOpeningAChildWaitForConsent() {
+        show(); open(); selectFirstVideo()
+        action("Show subfolders")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Move selected").assertIsEnabled()
+        assertTrue(paths.none { "download_folder=" in it })
+        action("Show subfolders")
+        compose.onNodeWithText("Clear selection").performClick()
+        waitFor("Clips")
+        selectFirstVideo()
+        compose.onNodeWithText("Clips").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Select Harbor One").assertIsOn()
+        assertTrue(paths.none { "download_folder=Clips" in it })
+        compose.onNodeWithText("Clips").performClick()
+        compose.onNodeWithText("Clear selection").performClick()
+        waitFor("Short clip")
+        compose.onNodeWithText("Move selected").assertDoesNotExist()
+    }
+    @Test fun pinnedActionsMoveExactSelectionAfterPageRetry() {
+        videos = videos + List(59) { Item("extra-$it", title = "Extra $it", kind = MediaKind.Video) }
+        failNextPage = true
+        show(); open(); selectFirstVideo()
+        val grid = compose.onNodeWithTag("folder results")
+        grid.performScrollToKey("more")
+        compose.onNodeWithText("Select Harbor One").assertDoesNotExist()
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithText("Load more videos").performClick()
+        waitEnabled("Retry loading videos")
+        compose.onNodeWithText(fallbackMessage(503)).assertIsDisplayed()
+        failNextPage = false
+        compose.onNodeWithText("Retry loading videos").performScrollTo().performClick()
+        waitEnabled("Move selected")
+        grid.performScrollToKey("extra-58")
+        compose.onNodeWithText("Select Extra 58").performClick()
+        compose.onNodeWithText(fallbackMessage(503)).assertDoesNotExist()
+        assertEquals(2, paths.count { "cursor=60" in it })
+        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        compose.onNodeWithText("Select shown").assertIsDisplayed()
+        compose.onNodeWithText("Clear").assertIsDisplayed()
+        compose.onNodeWithText("Archive").assertIsDisplayed()
+        compose.onNodeWithText("Move selected").assertIsDisplayed().performClick()
+        compose.waitUntil(5_000) { writes.isNotEmpty() }
+        assertTrue(writes.single().contains("\"item_ids\":[\"one\",\"extra-58\"]"))
+    }
+    @Test fun initialFolderFailureOffersInlineRefreshInsteadOfEmptyState() {
+        failFolders = true
+        show()
+        compose.onNodeWithText("No download folders match.", substring = true).assertDoesNotExist()
+        failFolders = false
+        compose.onNodeWithText("Refresh folders").assertIsDisplayed().performClick()
+        waitFor("Harbor collection")
+        compose.onNodeWithText(fallbackMessage(503)).assertDoesNotExist()
+    }
+    @Test fun failedRefreshRetriesInlineWithoutLosingSelection() {
+        show(); open(); selectFirstVideo()
+        failFolders = true
+        action("Refresh folders")
+        waitFor(fallbackMessage(503))
+        waitEnabled("Refresh folders")
+        compose.onNodeWithText(fallbackMessage(503)).assertIsDisplayed()
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithText("Move selected").assertIsNotEnabled()
+        failFolders = false
+        compose.onNodeWithText("Refresh folders").performClick()
+        waitEnabled("Move selected")
+        compose.onNodeWithText("Select Harbor One").assertIsOn()
+        compose.onNodeWithText(fallbackMessage(503)).assertDoesNotExist()
+        assertTrue(writes.isEmpty())
+    }
+    @Test fun reconnectDuringPagingWaitsAndReplaysBothPages() {
+        videos = videos + List(59) { Item("extra-$it", title = "Extra $it", kind = MediaKind.Video) }
+        show(); open(); selectFirstVideo()
+        val before = paths.count { it.endsWith("/download-folders") }
+        val held = CountDownLatch(1)
+        holdNextPage = held
+        try {
+            compose.onNodeWithTag("folder results").performScrollToKey("more")
+            compose.onNodeWithText("Load more videos").performClick()
+            compose.waitUntil(5_000) { paths.any { "cursor=60" in it } }
+            compose.runOnIdle { assertTrue(reconnects.tryEmit(Unit)) }
+            compose.mainClock.advanceTimeBy(500)
+            compose.onNodeWithText("1 selected").assertIsDisplayed()
+            compose.onNodeWithText("Move selected").assertIsNotEnabled()
+            assertEquals(before, paths.count { it.endsWith("/download-folders") })
+        } finally {
+            held.countDown()
+        }
+        compose.waitUntil(5_000) { paths.count { "cursor=60" in it } == 2 }
+        waitEnabled("Move selected")
+        assertEquals(before + 1, paths.count { it.endsWith("/download-folders") })
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithText("Select shown").performClick()
+        compose.onNodeWithText("61 selected").assertIsDisplayed()
+    }
+    @Test fun refreshDropsMissingVideosAndRequiresChoosingDestinationAgain() {
+        show(); open(); action("Select videos")
+        compose.onNodeWithText("Select shown").performClick()
+        compose.onNodeWithText("Move to folder").performClick()
+        compose.onNodeWithText("Archive").performClick()
+        videos = videos.takeLast(1)
+        action("Refresh folders")
+        waitFor("1 selected")
+        compose.onNodeWithText("Move selected").assertIsNotEnabled()
+        compose.onNodeWithText("Move to folder").performClick()
+        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText("Move selected").performClick()
+        compose.waitUntil(5_000) { writes.isNotEmpty() }
+        assertTrue(writes.single().contains("\"item_ids\":[\"two\"]"))
     }
     @Test fun chosenCollectionIncludesNestedVideosAndBackExitsToTheFeed() {
         var returned = false

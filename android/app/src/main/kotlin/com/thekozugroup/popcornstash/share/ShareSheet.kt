@@ -16,11 +16,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -32,11 +39,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.thekozugroup.popcornstash.data.api.Download
+import com.thekozugroup.popcornstash.data.api.DownloadKind
 import com.thekozugroup.popcornstash.feature.downloads.breakableName
 import com.thekozugroup.popcornstash.feature.downloads.breakableUrl
+import com.thekozugroup.popcornstash.feature.downloads.canChooseTorrentFiles
 import com.thekozugroup.popcornstash.feature.downloads.describeLink
 import com.thekozugroup.popcornstash.feature.downloads.displayName
 import com.thekozugroup.popcornstash.feature.downloads.formatBytes
+import com.thekozugroup.popcornstash.feature.downloads.isTorrent
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.QuietButton
 import com.thekozugroup.popcornstash.ui.components.SecondaryButton
@@ -54,6 +65,7 @@ class ShareActions(
     val onOpenDownloads: () -> Unit = {},
     val onClose: () -> Unit = {},
     val onLibrary: (String?) -> Unit = {},
+    val onReviewFiles: (Download) -> Unit = {},
 )
 
 /** The share sheet over the app that shared: a Material bottom sheet with [ShareSheetContent]. */
@@ -79,6 +91,8 @@ fun ShareSheetContent(state: ShareSheetState, actions: ShareActions, modifier: M
         modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
+            // Files has its own lazy scroll container for potentially large batches.
+            .then(if (state is ShareSheetState.Files) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .padding(start = Popcorn.spacing.gutter, end = Popcorn.spacing.gutter, top = Popcorn.spacing.xs, bottom = Popcorn.spacing.m)
             .testTag("share sheet"),
     ) {
@@ -111,23 +125,39 @@ fun ShareSheetContent(state: ShareSheetState, actions: ShareActions, modifier: M
 
 @Composable
 private fun ColumnScope.LinkContent(state: ShareSheetState.Link, actions: ShareActions) {
-    if (state.addedName != null) {
+    val added = state.added
+    if (added != null) {
         Title("Added to Downloads")
         Text(
-            breakableName(state.addedName),
+            breakableName(added.name),
             style = Popcorn.type.item,
             color = Popcorn.colors.text,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Spacer(Modifier.height(Popcorn.spacing.xxs))
-        Sentence("It shows under In progress, then goes to the library that takes it.")
-        Buttons {
-            PrimaryButton("Done", onClick = actions.onClose, modifier = Modifier.fillMaxWidth())
-            QuietButton("Open Downloads", onClick = actions.onOpenDownloads, modifier = Modifier.fillMaxWidth())
+        if (added.canChooseTorrentFiles()) {
+            Sentence("Choose files now or later in Downloads. Tap Start download to begin.")
+            if (state.error != null) ErrorSentence(state.error)
+            Buttons {
+                PrimaryButton("Review files", onClick = { actions.onReviewFiles(added) }, modifier = Modifier.fillMaxWidth())
+                QuietButton("Later", onClick = actions.onClose, modifier = Modifier.fillMaxWidth())
+            }
+        } else {
+            if (added.kind == DownloadKind.Torrent) {
+                Sentence("Check the torrent’s status in Downloads.")
+            } else {
+                Sentence("It shows under In progress, then goes to the library that takes it.")
+            }
+            Buttons {
+                PrimaryButton("Done", onClick = actions.onClose, modifier = Modifier.fillMaxWidth())
+                QuietButton("Open Downloads", onClick = actions.onOpenDownloads, modifier = Modifier.fillMaxWidth())
+            }
         }
         return
     }
     Title("Add to Downloads?")
+    var expanded by remember(state.link) { mutableStateOf(false) }
+    var truncated by remember(state.link) { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.Top) {
         GlyphTile(PopcornIcons.Link)
         Spacer(Modifier.width(Popcorn.spacing.s))
@@ -136,21 +166,30 @@ private fun ColumnScope.LinkContent(state: ShareSheetState.Link, actions: ShareA
                 breakableName(state.link.displayName()),
                 style = Popcorn.type.item,
                 color = Popcorn.colors.text,
-                maxLines = 2,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                breakableUrl(state.link.url),
+                state.link.url,
                 style = Popcorn.type.metadata,
                 color = Popcorn.colors.textMuted,
-                maxLines = 2,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow },
                 modifier = Modifier.testTag("shared link"),
             )
+            if (expanded || truncated) {
+                QuietButton(
+                    if (expanded) "Show less" else "Show full link",
+                    onClick = { expanded = !expanded },
+                    enabled = !state.busy,
+                )
+            }
         }
     }
     Spacer(Modifier.height(Popcorn.spacing.s))
     Sentence(describeLink(state.link, state.viaVpn))
+    if (state.link.isTorrent()) Sentence("After adding, choose files and tap Start download.")
     if (state.error != null) {
         Spacer(Modifier.height(Popcorn.spacing.xs))
         ErrorSentence(state.error)
@@ -164,41 +203,49 @@ private fun ColumnScope.LinkContent(state: ShareSheetState.Link, actions: ShareA
 }
 
 @Composable
-private fun ColumnScope.FilesContent(state: ShareSheetState.Files, actions: ShareActions) {
+private fun FilesContent(state: ShareSheetState.Files, actions: ShareActions) {
     val count = state.files.size
-    Title(if (count == 1) "Upload this file?" else "Upload $count files?")
-    state.files.take(SHOWN_FILES).forEach { file ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .semantics(mergeDescendants = true) { },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlyphTile(glyphFor(file.mime))
-            Spacer(Modifier.width(Popcorn.spacing.s))
-            Text(
-                file.name,
-                style = Popcorn.type.item,
-                color = Popcorn.colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.MiddleEllipsis,
-                modifier = Modifier.weight(1f),
-            )
-            file.size?.let {
-                Spacer(Modifier.width(Popcorn.spacing.s))
-                Text(formatBytes(it), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+    var expanded by remember(state.files) { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxWidth().testTag("shared files")) {
+        item { Title(if (count == 1) "Upload this file?" else "Upload $count files?") }
+        items(if (expanded) count else minOf(count, SHOWN_FILES)) { index ->
+            FileRow(state.files[index])
+        }
+        if (count > SHOWN_FILES) {
+            item {
+                QuietButton(
+                    if (expanded) "Show fewer files" else "Show all $count files",
+                    onClick = { expanded = !expanded },
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
+        item { Column { UploadConfirmation(state, actions) } }
     }
-    if (count > SHOWN_FILES) {
-        Text(
-            "and ${count - SHOWN_FILES} more",
-            style = Popcorn.type.metadata,
-            color = Popcorn.colors.textMuted,
-            modifier = Modifier.padding(start = 40.dp + Popcorn.spacing.s),
-        )
+}
+
+@Composable
+private fun FileRow(file: SharedFile) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) { }
+            .padding(vertical = Popcorn.spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphTile(glyphFor(file.mime))
+        Spacer(Modifier.width(Popcorn.spacing.s))
+        Column(Modifier.weight(1f)) {
+            Text(file.name, style = Popcorn.type.item, color = Popcorn.colors.text)
+            file.size?.let { Text(formatBytes(it), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted) }
+        }
     }
+}
+
+@Composable
+private fun UploadConfirmation(state: ShareSheetState.Files, actions: ShareActions) {
     Spacer(Modifier.height(Popcorn.spacing.s))
     Sentence("Uploads as ${state.userName} to ${breakableUrl(state.server)}.")
     if (state.refused > 0) {
@@ -216,7 +263,7 @@ private fun ColumnScope.FilesContent(state: ShareSheetState.Files, actions: Shar
     Spacer(Modifier.height(Popcorn.spacing.m))
     com.thekozugroup.popcornstash.ui.components.DownloadDestinationPicker(state.libraries, state.libraryId, actions.onLibrary, enabled = !state.busy)
     Buttons {
-        PrimaryButton("Upload", onClick = actions.onUpload, busy = state.busy, modifier = Modifier.fillMaxWidth())
+        PrimaryButton("Upload", onClick = actions.onUpload, enabled = state.files.isNotEmpty(), busy = state.busy, modifier = Modifier.fillMaxWidth())
         QuietButton("Cancel", onClick = actions.onClose, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
     }
 }

@@ -15,16 +15,19 @@ import {IconButton} from '@astryxdesign/core/IconButton';
 import {SideNav, SideNavItem, SideNavSection, useSideNavRenderMode} from '@astryxdesign/core/SideNav';
 import {Text} from '@astryxdesign/core/Text';
 import type {LucideIcon} from 'lucide-react';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useLayoutEffect, useState} from 'react';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router';
+import type {DownloadSession} from '../api/client';
 import {useAuth} from '../auth/AuthProvider';
 import {Brand} from '../components/Brand';
 import {FileDropOverlay} from '../components/FileDropOverlay';
+import {createFileHandoff, FileHandoffContext} from '../components/uploads/fileHandoff';
 import {VpnStatusTag} from '../components/VpnStatusTag';
 import {useFileDrop} from '../hooks/useFileDrop';
 import {useInboxCount} from '../hooks/useInboxCount';
 import {LibrariesProvider, useLibraries} from './LibrariesProvider';
 import {NavPlaceContext, navPath, type NavPlace} from './navPlace';
+import {useBrowsePosition} from './browsePosition';
 import {NAV_ICON_SIZE, NAV_ICON_STROKE, SETTINGS, isActive, navGroups, quickDestinations} from './navigation';
 import './AppLayout.css';
 
@@ -40,6 +43,7 @@ const styles = stylex.create({
     justifyContent: 'space-between',
     gap: 8,
     flexGrow: 1,
+    minWidth: 0,
     paddingInline: 6,
     paddingBlockStart: {default: 20, '@media (max-width: 799px)': 0},
     paddingBlockEnd: {default: 20, '@media (max-width: 799px)': 0},
@@ -61,6 +65,12 @@ const styles = stylex.create({
     width: '100%',
     minWidth: 0,
   },
+  signOut: {
+    minWidth: 48,
+    minHeight: 48,
+    paddingInline: 12,
+    whiteSpace: 'normal',
+  },
   accountName: {
     minWidth: 0,
   },
@@ -68,7 +78,11 @@ const styles = stylex.create({
     width: '100%',
     maxWidth: 1320,
     marginInline: 'auto',
-    paddingBlockStart: {default: 28, '@media (max-width: 799px)': 20},
+    paddingBlockStart: {
+      default: 28,
+      '@media (max-width: 799px)': 20,
+      '@media (min-width: 480px) and (max-width: 799px) and (max-height: 440px)': 8,
+    },
     paddingBlockEnd: {
       default: 'clamp(40px, 6vw, 80px)',
       '@media (max-width: 799px)': 'calc(104px + env(safe-area-inset-bottom, 0px))',
@@ -141,7 +155,7 @@ function QuickNav({place}: {place: NavPlace | null}) {
             title={destination.label}
             aria-current={active ? 'page' : undefined}
             {...stylex.props(styles.quickLink)}>
-            <NavIcon icon={destination.icon} size={18} />
+            <NavIcon icon={destination.icon} size={20} />
           </Link>
         );
       })}
@@ -164,7 +178,7 @@ function PopcornSideNav({place}: {place: NavPlace | null}) {
       className="popcorn-side-navigation"
       xstyle={isMobile ? undefined : styles.sideNav}
       header={
-        <div {...stylex.props(styles.brandRow)}>
+        <div data-brand-row {...stylex.props(styles.brandRow)}>
           <Brand />
           {!inDrawer && (
             <IconButton
@@ -186,7 +200,7 @@ function PopcornSideNav({place}: {place: NavPlace | null}) {
             <Text type="supporting" color="secondary" maxLines={1} xstyle={styles.accountName}>
               {user?.display_name ?? ''}
             </Text>
-            <Button label="Sign out" variant="ghost" size="sm" onClick={() => void signOut()} />
+            <Button label="Sign out" variant="ghost" size="sm" xstyle={styles.signOut} onClick={() => void signOut()} />
           </div>
         </div>
       }>
@@ -216,24 +230,23 @@ function PopcornSideNav({place}: {place: NavPlace | null}) {
 }
 
 export function AppLayout() {
-  const location = useLocation();
   const navigate = useNavigate();
-  const lastPath = useRef(location.pathname);
-
-  // Move focus to the main region on every in-app navigation so keyboard and
-  // screen reader users start at the new page, not in the sidebar.
-  useEffect(() => {
-    if (lastPath.current === location.pathname) return;
-    lastPath.current = location.pathname;
-    window.scrollTo({top: 0});
-    document.getElementById(MAIN_ID)?.focus({preventScroll: true});
-  }, [location.pathname]);
+  const location = useLocation();
+  const {downloadSession} = useAuth();
+  const [handoff] = useState(createFileHandoff);
+  useLayoutEffect(() => () => handoff.discardUnless(), [handoff]);
+  useLayoutEffect(() => {
+    handoff.discardUnless(location.state);
+  }, [handoff, location.key, location.state]);
+  const {remember, restore} = useBrowsePosition(MAIN_ID);
 
   const onFiles = useCallback(
-    (files: File[]) => navigate('/downloads', {state: {droppedFiles: files}}),
-    [navigate],
+    (files: File[], session: DownloadSession) => {
+      void handoff.send(session, files, token => navigate('/downloads', {state: token}));
+    },
+    [handoff, navigate],
   );
-  const {isDragging} = useFileDrop({onFiles});
+  const {isDragging} = useFileDrop({onFiles, downloadSession});
   // The place a page names for itself (an item's library), for the sidebar and quick links.
   const [place, setPlace] = useState<NavPlace | null>(null);
 
@@ -241,9 +254,11 @@ export function AppLayout() {
     <LibrariesProvider>
       <NavPlaceContext.Provider value={setPlace}>
         <AppShell height="auto" variant="wash" sideNav={<PopcornSideNav place={place} />}>
-          <div {...stylex.props(styles.main)}>
+          <div onClickCapture={remember} {...stylex.props(styles.main)}>
             <QuickNav place={place} />
-            <Outlet />
+            <FileHandoffContext value={handoff}>
+              <Outlet context={restore} />
+            </FileHandoffContext>
           </div>
         </AppShell>
       </NavPlaceContext.Provider>

@@ -17,6 +17,7 @@ use crate::uploads::{CreateUpload, MAX_CHUNK, UploadCreated, UploadStatus};
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/uploads", post(create))
+        .route("/api/uploads/{id}/verify", post(verify))
         .route("/api/uploads/{id}/complete", post(complete))
         .route(
             "/api/uploads/{id}",
@@ -106,13 +107,30 @@ async fn status(
     Ok(Json(state.uploads.status(&user, &id).await?))
 }
 
+async fn verify(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    ApiJson(check): ApiJson<crate::uploads::PrefixCheck>,
+) -> ApiResult<Json<serde_json::Value>> {
+    user.require(Scope::Full)?;
+    let matches = state.uploads.verify_prefix(&user, &id, check).await?;
+    Ok(Json(serde_json::json!({ "matches": matches })))
+}
+
 async fn complete(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     user.require(Scope::Full)?;
-    Ok(match state.uploads.complete(&user, &id).await {
+    // The file handoff must finish or unwind under the upload lock even if
+    // the client disconnects before it can receive the result.
+    let uploads = state.uploads;
+    let result = tokio::spawn(async move { uploads.complete(&user, &id).await })
+        .await
+        .map_err(|_| ApiError::internal())?;
+    Ok(match result {
         Ok(download) => Json::<Download>(download).into_response(),
         Err(error) => with_received(error),
     })

@@ -22,9 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import com.thekozugroup.popcornstash.ui.components.BusyIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -196,30 +195,6 @@ private fun ChoiceRow(
     }
 }
 
-/** Text fields in the Popcorn colours: the zinc-500 edge, Action Blue only while focused. */
-@Composable
-fun stashFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Popcorn.colors.focus,
-    unfocusedBorderColor = Popcorn.colors.fieldOutline,
-    disabledBorderColor = Popcorn.colors.divider,
-    focusedLabelColor = Popcorn.colors.text,
-    unfocusedLabelColor = Popcorn.colors.textMuted,
-    cursorColor = Popcorn.colors.text,
-    focusedTextColor = Popcorn.colors.text,
-    unfocusedTextColor = Popcorn.colors.text,
-    disabledTextColor = Popcorn.colors.textMuted,
-    focusedPlaceholderColor = Popcorn.colors.textMuted,
-    unfocusedPlaceholderColor = Popcorn.colors.textMuted,
-    focusedSupportingTextColor = Popcorn.colors.textMuted,
-    unfocusedSupportingTextColor = Popcorn.colors.textMuted,
-    focusedTrailingIconColor = Popcorn.colors.text,
-    unfocusedTrailingIconColor = Popcorn.colors.textMuted,
-    errorBorderColor = Popcorn.colors.error,
-    errorLabelColor = Popcorn.colors.error,
-    errorSupportingTextColor = Popcorn.colors.error,
-    errorCursorColor = Popcorn.colors.error,
-)
-
 /** Folder names are shown as they are on the disk, in the monospace face. */
 val FolderNameStyle: TextStyle
     @Composable get() = Popcorn.type.item.copy(fontFamily = FontFamily.Monospace)
@@ -229,8 +204,8 @@ val FolderNameStyle: TextStyle
 fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false) {
     val colors = Popcorn.colors
     OutlinedButton(
-        onClick = { if (!busy) onClick() },
-        enabled = enabled,
+        onClick = onClick,
+        enabled = enabled && !busy,
         shape = Popcorn.shapes.control,
         border = BorderStroke(1.dp, colors.outline),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -243,7 +218,7 @@ fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
             .semantics { if (busy) stateDescription = "Working" },
     ) {
         if (busy) {
-            CircularProgressIndicator(color = colors.error, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            BusyIndicator(color = colors.error, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(10.dp))
         }
         Text(text, style = Popcorn.type.action)

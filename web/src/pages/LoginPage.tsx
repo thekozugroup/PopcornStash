@@ -36,7 +36,7 @@ const styles = stylex.create({
 });
 
 export default function LoginPage() {
-  const {state, status, refresh, idleExpired} = useAuth();
+  const {state, status, refresh, idleExpired, idleFilesCleared} = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNextPath(params.get('next'));
@@ -84,9 +84,11 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title={idleExpired ? 'Stash locked' : 'Sign in'}
-      subtitle={idleExpired
-        ? 'Your stash locked after 15 minutes of inactivity. Use your passkey to continue.'
-        : 'Use a passkey on this device or scan the code in your browser with your phone.'}
+      subtitle={idleFilesCleared
+        ? 'This browser cleared pending uploads and shares after 15 minutes of inactivity. Unlock, then upload or share the files again.'
+        : idleExpired
+          ? 'Your stash locked after 15 minutes of inactivity. Use your passkey to continue.'
+          : 'Use a passkey on this device or scan the code in your browser with your phone.'}
       footnote="Your videos and photos stay on your server.">
       <PasskeyNotice availability={availability} />
       {error ? (

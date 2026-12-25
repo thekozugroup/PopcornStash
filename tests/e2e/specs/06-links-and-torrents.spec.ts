@@ -33,7 +33,7 @@ test('a link to a private address is refused plainly and never fetched', async (
     hits.length = 0;
 
     await page.goto('/downloads');
-    const field = page.getByRole('textbox', {name: 'Paste a link or magnet'});
+    const field = page.getByRole('textbox', {name: 'Link or magnet'});
     await field.fill(`http://127.0.0.1:${port}/clip.mp4`);
     await page.getByRole('button', {name: 'Add', exact: true}).click();
     await expect(page.getByRole('alert').filter({hasText: REFUSED})).toBeVisible();
@@ -66,9 +66,12 @@ test('a magnet link is refused in plain words while torrents are off', async ({p
   await expect(panel.getByRole('link', {name: 'Open VPN settings'})).toBeVisible();
 
   const magnet = 'magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Open.Sample.2020.1080p';
-  await page.getByRole('textbox', {name: 'Paste a link or magnet'}).fill(magnet);
-  await page.getByRole('button', {name: 'Add', exact: true}).click();
-  await expect(page.getByRole('alert').filter({hasText: TORRENTS_OFF})).toBeVisible();
+  const field = panel.getByRole('textbox', {name: 'Link or magnet'});
+  await field.fill(magnet);
+  await panel.getByRole('button', {name: 'Review torrent', exact: true}).click();
+  await expect(panel.getByRole('alert')).toHaveText(TORRENTS_OFF);
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(field).toHaveValue(magnet);
 
   const response = await page.request.post('/api/downloads', {data: {url: magnet}, headers: {Origin: new URL(page.url()).origin}});
   expect(response.status()).toBe(503);
@@ -134,12 +137,19 @@ test('with STASH_ALLOW_NO_VPN every VPN surface warns that torrents use this net
   await expect(panel.getByText('STASH_ALLOW_NO_VPN is on. Your router must protect the traffic.')).toBeVisible();
   await expect(panel.getByText(/home connection/)).toHaveCount(0);
   const magnet = 'magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Holiday';
-  await page.getByRole('textbox', {name: 'Paste a link or magnet'}).fill(magnet);
+  const field = panel.getByRole('textbox', {name: 'Link or magnet'});
+  await field.fill(magnet);
   await expect(panel.getByText('Magnet link. Downloads as a torrent.', {exact: true})).toBeVisible();
+  await expect(panel.getByRole('button', {name: 'Review torrent', exact: true})).toBeEnabled();
   await expect(panel.getByText(/paused|connecting|waits until the VPN|through the VPN/i)).toHaveCount(0);
-  await page.getByRole('textbox', {name: 'Paste a link or magnet'}).fill('');
-  await expect(panel.getByText('Web links and magnet links both work.', {exact: true})).toBeVisible();
+  await field.clear();
+  await expect(panel.getByText(/Magnet link\./)).toHaveCount(0);
+  await expect(panel.getByText(WARNING, {exact: true})).toBeVisible();
+  await expect(panel.getByRole('button', {name: 'Add', exact: true})).toBeEnabled();
   await expect(panel.getByText(/paused|connecting|waits until the VPN|through the VPN/i)).toHaveCount(0);
+  await field.fill('https://example.org/clip.mp4');
+  await expect(panel.getByText('Web link from example.org. Downloads straight to PopcornStash.', {exact: true})).toBeVisible();
+  await expect(panel.getByRole('button', {name: 'Add', exact: true})).toBeEnabled();
 
   await page.goto('/settings/vpn');
   const vpn = page.getByRole('region', {name: 'VPN status'});
@@ -189,7 +199,7 @@ test('a shared magnet says plainly that it cannot be added while torrents are of
 
   // The Downloads field says the same before anything is sent.
   await page.goto('/downloads');
-  await page.getByRole('textbox', {name: 'Paste a link or magnet'}).fill(magnet);
+  await page.getByRole('textbox', {name: 'Link or magnet'}).fill(magnet);
   const panel = page.getByRole('region', {name: 'Add to downloads'});
   await expect(panel.getByText('A torrent. Torrents are off on this server, so it cannot be added.')).toBeVisible();
   await expect(panel.getByText(/waits until the VPN/)).toHaveCount(0);
@@ -206,9 +216,9 @@ test('a link shared from another app (PWA share target) is added after signing i
   await page.goto(`/share?title=${encodeURIComponent('Beach day')}&text=${encodeURIComponent(`Look at this ${shared}`)}`);
   await expect(page).toHaveURL(/\/login\?next=%2Fshare%3F/);
   await page.getByRole('button', {name: 'Sign in with a passkey'}).click();
-  await authenticator.save(env.ownerCredential);
-
   await expect(page).toHaveURL(/\/share\?/);
+  // Save only after the browser has incremented the virtual passkey counter.
+  await authenticator.save(env.ownerCredential);
   await expect(page.getByRole('heading', {level: 1, name: 'Add shared link'})).toBeVisible();
   await expect(page.getByText(shared)).toBeVisible();
   await page.getByRole('button', {name: 'Add to Downloads'}).click();

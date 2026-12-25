@@ -28,8 +28,8 @@ import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 internal enum class UnlockResult(val message: String? = null) {
     Verified,
     Cancelled,
-    KeyRejected("Android couldn’t verify the scan. Tap Unlock to try a different key."),
-    BothKeysRejected("Android rejected both verification methods. Restart your phone, unlock it, then try again."),
+    KeyRejected("Android couldn’t verify your scan. Tap Unlock and scan again."),
+    BothKeysRejected("Android still couldn’t verify your scan. Restart your phone, unlock it, then try again."),
     MissingProof("Android didn’t return a verified biometric scan. Tap Unlock to scan again."),
     Interrupted("Verification was interrupted. Tap Unlock to try again."),
     PhoneLocked("Unlock your phone first, then tap Unlock to scan again."),

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import com.thekozugroup.popcornstash.navigation.LocalRailInset
 import com.thekozugroup.popcornstash.navigation.Tab
 import com.thekozugroup.popcornstash.navigation.TabPage
+import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
 /**
  * A tab's first page: the top bar with the tab's title over a list that scrolls under
@@ -36,10 +37,11 @@ fun TabRootScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     var handledReselections by rememberSaveable { mutableIntStateOf(page.reselections) }
+    val reduceMotion = Popcorn.reduceMotion
     LaunchedEffect(page.reselections) {
         if (page.reselections != handledReselections) {
             handledReselections = page.reselections
-            listState.animateScrollToItem(0)
+            if (reduceMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         }
     }
     val rail = LocalRailInset.current

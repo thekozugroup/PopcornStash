@@ -1,14 +1,17 @@
 # Installing PopcornStash
 
+[Quick start](#quick-start-with-docker-compose) · [Unraid](#unraid) · [First run](#first-run) · [Backups](#backups) · [Upgrades](#upgrading)
+
 PopcornStash is one Docker container. It needs two folders, one HTTPS address, and a few container settings that the provided `compose.yaml` and Unraid template already include.
 
 ## What you need
 
+- Git and Docker with BuildKit and the Compose plugin. Allow about 8 GB for the build cache.
 - A computer that runs Docker: a NAS, an Unraid server or a Linux PC, with an Intel/AMD (amd64) or ARM (arm64) processor. The ARM image passes the Docker smoke test under QEMU emulation on an amd64 PC, apart from the VPN and engine checks that emulation cannot run. It has not run on real ARM hardware yet, so torrents and the VPN on ARM are untested.
 - A folder for your library, for example `/mnt/user/PopcornStash` on Unraid. PopcornStash creates its folders inside it.
 - A folder for app data (database, thumbnails, settings, VPN files), for example `/mnt/user/appdata/popcornstash`. Fast storage such as an SSD or the Unraid cache pool works best.
 - An HTTPS address with a domain name, such as `https://stash.example.com`. Passkeys do not work without it. The next section explains why and shows four ways to get one.
-- For torrents: the `NET_ADMIN` capability and the `/dev/net/tun` device. Both are already set in `compose.yaml` and in the Unraid template. You also need a VPN account; see [Torrents and your VPN](vpn.md).
+- **Check for `/dev/net/tun` on the Docker host.** The supplied Compose file and Unraid template map this device at startup, even if you never add a torrent. If it’s missing, follow [Running without torrents](#running-without-torrents) before starting. For torrents, keep the device and `NET_ADMIN` permission and [set up a VPN](vpn.md).
 
 ## Why passkeys need HTTPS on a domain
 
@@ -16,7 +19,7 @@ Everyone signs in to PopcornStash with a passkey: a key stored on your phone, yo
 
 Browsers only create and use passkeys on secure pages: an `https://` address with a domain name, or `http://localhost` on the same computer. An address like `http://192.168.1.20:8788` has neither, so the browser refuses. PopcornStash says so on the sign-in page.
 
-A passkey also belongs to one domain name. `STASH_PUBLIC_URL` must be exactly the address people open, and passkeys made for `stash.example.com` will not work on another name. Choose a name you plan to keep. If you ever change it, the owner recovers access with a new passkey (see [Recovery](#recovery)) and invites everyone again.
+A passkey also belongs to one domain name. `STASH_PUBLIC_URL` must be exactly the address people open, and passkeys made for `stash.example.com` will not work on another name. Keep the original domain when moving to a new server. If you must change it, the owner can [recover access](#recovery) and register a new passkey. Inviting members again creates new accounts. Their watch history and library permissions stay with their previous accounts, so review access before sending new invitations.
 
 Browser passkeys work on a private home or Tailscale name with a valid certificate. Android app passkeys also require Google to fetch `https://<rp_id>/.well-known/assetlinks.json` publicly on port 443. Keep the server private and use code pairing, or explicitly approve a public metadata route; see [Android passkeys](android.md#sign-in-with-a-passkey).
 
@@ -26,14 +29,15 @@ Tailscale gives every device a private network and can issue certificates for yo
 
 1. Install Tailscale on the server (on Unraid, use the Tailscale plugin) and on every phone and computer that will use PopcornStash.
 2. In the Tailscale admin console, open **DNS**, turn on **MagicDNS**, then turn on **HTTPS Certificates**.
-3. On the server, run `tailscale serve --bg 8788`. Tailscale prints an address such as `https://nas.tail1234.ts.net`.
-4. Set `STASH_PUBLIC_URL=https://nas.tail1234.ts.net` and `STASH_TRUST_PROXY=true`.
+3. Set `STASH_PORT=127.0.0.1:8788` in `.env` so the Docker port is available to the host proxy. If you use a separate container for Tailscale, follow [Behind a proxy](#behind-a-proxy) instead.
+4. On the host, run `tailscale serve --bg 8788`. Set `STASH_PUBLIC_URL` to the HTTPS address Tailscale prints, such as `https://nas.tail1234.ts.net`.
+5. Start the server and [verify port isolation](#behind-a-proxy) before turning on forwarded addresses.
 
 Family members need Tailscale on their devices too, or you can share the server with their Tailscale accounts.
 
 ### Option 2: Caddy
 
-Caddy gets and renews certificates by itself.
+When Caddy runs on the host, set `STASH_PORT=127.0.0.1:8788` in `.env` and `STASH_PUBLIC_URL=https://stash.example.com`. Caddy handles certificates. For Caddy in Docker, use [a dedicated proxy network](#behind-a-proxy) and point Caddy at `popcornstash:8788`.
 
 ```caddyfile
 stash.example.com {
@@ -45,9 +49,7 @@ Point the name's DNS record at the computer running Caddy. For a name that only 
 
 ### Option 3: Nginx Proxy Manager or SWAG
 
-On Unraid these are the most common choices.
-
-1. Add a proxy host for `stash.example.com` that forwards to `http://SERVER-IP:8788`.
+1. On the same Docker host, [isolate the two containers](#behind-a-proxy) and remove the published port. Add a proxy host for `stash.example.com` forwarding to `http://popcornstash:8788`. Set `STASH_PUBLIC_URL=https://stash.example.com`. If your proxy runs on a separate machine, restrict port 8788 to that machine first, then use the server’s private address.
 2. Request a Let's Encrypt certificate for it and force HTTPS.
 3. Add these lines to the host's custom Nginx configuration. Without them, uploads larger than 1 MB fail and live updates stall:
 
@@ -58,17 +60,15 @@ On Unraid these are the most common choices.
    proxy_read_timeout 1h;
    ```
 
-With SWAG, copy one of the included subdomain samples, set the upstream app to your server's IP and port 8788, and add the same lines.
-
-When the proxy runs as a container on the same machine, it can reach PopcornStash by name instead: see [Behind a proxy](#behind-a-proxy).
+With SWAG, copy an included subdomain sample, use the same upstream and add the same lines. Verify that only the proxy reaches port 8788 before trusting forwarded addresses.
 
 ### Option 4: Cloudflare Tunnel
 
 A tunnel publishes PopcornStash without opening ports on your router.
 
-1. In Cloudflare Zero Trust, create a tunnel and run its connector (`cloudflared`) on the server, for example as a second container.
-2. Add a public hostname, `stash.example.com`, with the service `http://SERVER-IP:8788` (or `http://popcornstash:8788` when `cloudflared` runs as a container on the same Docker network, see [Behind a proxy](#behind-a-proxy)).
-3. Set `STASH_PUBLIC_URL=https://stash.example.com` and `STASH_TRUST_PROXY=true`.
+1. Choose where the connector runs. For a host process, set `STASH_PORT=127.0.0.1:8788` and use `http://127.0.0.1:8788` as the service. For a container, [remove the port mapping and join a private Docker network](#behind-a-proxy) with PopcornStash. Use `http://popcornstash:8788` as the service.
+2. In Cloudflare Zero Trust, create a tunnel and run its connector (`cloudflared`) there. Add the public hostname and the chosen service.
+3. Set `STASH_PUBLIC_URL=https://stash.example.com` and [verify port isolation](#behind-a-proxy) before trusting forwarded addresses.
 
 All video then passes through Cloudflare. Check that your Cloudflare plan allows streaming the amount of video you expect.
 
@@ -85,53 +85,62 @@ Then set `STASH_PUBLIC_URL=https://stash.example.com:8788`. Restart the containe
 
 ### Behind a proxy
 
-When a proxy sits in front, set `STASH_TRUST_PROXY=true` so sign-in limits and the activity log see each visitor's real address. Then make sure people can only reach PopcornStash through the proxy. How depends on where the proxy runs:
+Keep `STASH_TRUST_PROXY=false` until you have isolated the server and verified that the proxy supplies the client address. By default [Docker publishes ports](https://docs.docker.com/engine/network/port-publishing/) on all host interfaces. Pick the arrangement that matches your proxy.
 
 - **A proxy installed on the host itself** (Caddy as a program on the server, Tailscale Serve): publish the port on the loopback address only, by setting `STASH_PORT=127.0.0.1:8788` in `.env`, and point the proxy at `127.0.0.1:8788`.
 - **A proxy in a container** (Nginx Proxy Manager, SWAG, `cloudflared`): do not use the loopback address. Other containers cannot reach the host's loopback, so the proxy would answer with 502 or "connection refused". Instead, put both containers on one Docker network, point the proxy at `http://popcornstash:8788`, and remove the `ports:` entry from `compose.yaml`, so nothing outside that network can reach PopcornStash directly.
 
-  For example, create the network once with `docker network create proxy`, add the proxy container to it, and change the PopcornStash service in `compose.yaml`:
+  Use a [dedicated network](https://docs.docker.com/compose/how-tos/networking/) shared only by these services. For example, run `docker network create stash-proxy` once. Attach the proxy to `stash-proxy` in its configuration, delete the entire `ports` block from the PopcornStash service and merge these network settings into `compose.yaml`:
 
   ```yaml
   services:
     popcornstash:
-      # ports: removed; only containers on the proxy network can reach it
-      networks: [proxy]
+      networks: [stash-proxy]
   networks:
-    proxy:
+    stash-proxy:
       external: true
   ```
 
-Otherwise, use your firewall so that only the proxy can reach port 8788.
+For a proxy on another computer, restrict the published port to the proxy’s address using network controls that apply to Docker traffic.
+
+With Compose, run `docker compose up --build --wait` after setting the port and network. On Docker versions older than 28, [loopback publishing has a LAN exposure risk](https://docs.docker.com/engine/network/port-publishing/). Upgrade or isolate the port before relying on loopback. From a different computer on the LAN, check that your HTTPS address works and that `http://SERVER-IP:8788` cannot connect. PopcornStash uses the last `X-Forwarded-For` entry for sign-in limits and the activity log when trust is enabled. Once the proxy reliably sets that address and users cannot bypass it, set `STASH_TRUST_PROXY=true` and run `docker compose up -d` to apply it. Otherwise leave trust off.
 
 ## Quick start with Docker Compose
 
-1. Create the two folders and give them to the user who will own your files. Use that user's numbers as `PUID` and `PGID` (`id -u` and `id -g`):
+1. Choose a non-root account to own new files. Run `id -u USER` and `id -g USER` with its account name, even from a root shell. Use those two nonzero numbers in place of `1000:1000` below and for `PUID` and `PGID` in step 3. Create the two folders and give that account access.
 
    ```sh
    sudo mkdir -p /srv/popcornstash/appdata /srv/media/PopcornStash
    sudo chown 1000:1000 /srv/popcornstash/appdata /srv/media/PopcornStash
    ```
 
-2. Download `compose.yaml` and `.env.example` from this repository into an empty folder, and copy `.env.example` to `.env`.
-3. Edit `.env`. Set `STASH_PUBLIC_URL`, `APPDATA_PATH`, `STASH_PATH`, `PUID` and `PGID`. Every setting is explained in the file.
-4. Start PopcornStash:
+2. Clone the source once. The current GitHub test downloads are Android apps. Build the server locally from this checkout.
 
    ```sh
-   docker compose up -d
+   git clone https://github.com/thekozugroup/PopcornStash.git
+   cd PopcornStash
+   cp .env.example .env
    ```
 
-5. Point your HTTPS address at port 8788 (see above), then continue with [First run](#first-run).
+3. Edit `.env`. Set `STASH_PUBLIC_URL`, `APPDATA_PATH`, `STASH_PATH`, `PUID` and `PGID`. For a local test only, use `STASH_PUBLIC_URL=http://localhost:8788` and `STASH_PORT=127.0.0.1:8788` together.
+4. If the Docker host lacks `/dev/net/tun`, [remove the tunnel settings](#running-without-torrents) first. Then build and start PopcornStash.
+
+   ```sh
+   docker compose up --build --wait
+   ```
+
+5. Once healthy, connect your HTTPS address to port 8788 and continue with [First run](#first-run). For a local test, open `http://localhost:8788` on the Docker host.
 
 If no setup code appears and the container never becomes healthy, the library folder probably does not belong to `PUID:PGID`; see [File ownership](#file-ownership).
 
-To build the image yourself instead of downloading it, run `docker compose build` before `docker compose up -d` (see [Building the image yourself](#building-the-image-yourself)).
+For a different CPU architecture, see [Building the image yourself](#building-the-image-yourself).
 
 ### Without Compose
 
-The same settings as a single `docker run` command, for Portainer, Synology Container Manager or the command line:
+Build from the root of the checkout, then run the image with these settings. Replace the hostname, paths and [non-root user and group IDs](#file-ownership) first. For a proxy on the host, use `-p 127.0.0.1:8788:8788` in place of `-p 8788:8788`. For other topologies, follow [Behind a proxy](#behind-a-proxy). If the host lacks `/dev/net/tun`, [omit the tunnel options](#running-without-torrents).
 
 ```sh
+docker build -t popcornstash:local .
 docker run -d --name popcornstash --restart unless-stopped \
   -p 8788:8788 \
   -e PUID=1000 -e PGID=1000 \
@@ -144,12 +153,16 @@ docker run -d --name popcornstash --restart unless-stopped \
   --read-only --tmpfs /tmp --tmpfs /run:exec,mode=755 \
   --security-opt=no-new-privileges:true \
   --stop-timeout 30 \
-  ghcr.io/thekozugroup/popcornstash:latest
+  popcornstash:local
 ```
 
 ## Unraid
 
-PopcornStash uses one template: `unraid/popcornstash.xml`.
+Use the [Compose instructions](#quick-start-with-docker-compose) with your share paths, or install the [Unraid template](../unraid/popcornstash.xml) with a local image. Run this from the cloned repository on your server first.
+
+```sh
+docker build -t popcornstash:local .
+```
 
 1. Decide how you will reach PopcornStash over HTTPS: the Tailscale plugin, Nginx Proxy Manager or SWAG, or a Cloudflare Tunnel (see above).
 2. Create a share for your library, for example `PopcornStash`. You can also use an existing media share.
@@ -161,9 +174,12 @@ PopcornStash uses one template: `unraid/popcornstash.xml`.
    ```
 
 4. Go to **Docker**, choose **Add Container**, and pick **popcornstash** from the **Template** list (under user templates). Keep the name `popcornstash`: the commands in these docs and in the app (`docker exec popcornstash …`) use it.
-5. Fill in **Public address** with your HTTPS address. Check **App data** and **Library**. Keep **PUID** 99 and **PGID** 100 unless your share uses other owners.
-6. Choose **Apply**. Unraid downloads the image and starts the container.
-7. Point your proxy, Tailscale Serve or tunnel at `http://UNRAID-IP:8788`, then continue with [First run](#first-run).
+5. Check that **Repository** reads `popcornstash:local`. Fill in **Public address** with your HTTPS address. Check **App data** and **Library**. Keep **PUID** 99 and **PGID** 100 unless your share uses other owners.
+6. If the host lacks `/dev/net/tun`, [edit Extra Parameters](#running-without-torrents) first. Leave **Behind a reverse proxy** off. Choose a connection below before pressing **Apply**. The template’s default port mapping exposes port 8788 to the LAN.
+   - **Proxy in another container on Unraid** — Create a dedicated [Docker bridge](https://docs.docker.com/engine/network/drivers/bridge/) with `docker network create stash-proxy`. Set both containers to that custom network, remove the **Web interface** host port mapping and send requests to `http://popcornstash:8788`. Restrict membership to the two containers.
+   - **Proxy running directly on the Unraid host** — Remove the **Web interface** mapping and add `-p 127.0.0.1:8788:8788` in **Extra Parameters**. Use `http://127.0.0.1:8788` on the host.
+   - **Proxy on a different computer** — Keep the port mapping. Restrict access to the proxy’s IP with network rules that cover Docker traffic. Point the proxy at `http://UNRAID-IP:8788`.
+7. Apply the settings. Open the HTTPS address you entered in **Public address**. The template leaves the WebUI shortcut empty because the correct address depends on your proxy. From another LAN device, verify HTTPS works and direct access to port 8788 fails. Check the proxy sets the client address as [described above](#behind-a-proxy) before enabling **Behind a reverse proxy**. If in doubt, keep it off. Continue with [First run](#first-run).
 
 The template already adds what torrents need in **Extra Parameters** (visible in the advanced view): `NET_ADMIN` and the few other permissions the supervisor uses, the `/dev/net/tun` device, a network setting for the tunnel, a read-only system and no extra privileges. Do not switch the container to **Privileged**; it does not need it.
 
@@ -176,82 +192,88 @@ The template already adds what torrents need in **Extra Parameters** (visible in
    ```
 
    If the log has scrolled away, run `docker exec popcornstash popcornstash admin setup-code`. It prints a new code, and the one in the log stops working.
-2. Open your HTTPS address. PopcornStash asks for the setup code and your name.
+2. Open the address in `STASH_PUBLIC_URL`. PopcornStash asks for the setup code and your name.
 3. Create the owner passkey when your browser asks. Use your phone, your computer or your password manager.
 
 The setup code is valid for 24 hours and changes every time the container restarts, until the owner is created. Nobody else on your network can claim a new install without it.
 
 ## Inviting family
 
-1. Open **Settings**, then **People**, and create an invite. Choose **Member** for family members, or **Owner** for someone who should manage PopcornStash with you.
-2. Send the link. It works once and expires after the time you choose (1, 3 or 7 days; 3 days by default).
-3. The person opens the link, enters their name and creates a passkey on their device.
+**Check visibility before sending an invitation.** All four starter libraries default to **Everyone**. Every owner can see every library.
+
+1. Open **Settings → Libraries** and edit each library you want to restrict. Under **Who sees it**, choose **Only some people**. Select existing members who should keep access. Leave the list empty for owners only. Save each change.
+2. In **Settings → People**, invite a **Member**. Choose **Owner** only for someone who should manage the whole server and see all content.
+3. Send the single-use link privately. Choose an expiry of 1, 3 or 7 days. The default is 3 days.
+4. Once the person has joined and created a passkey, reopen each restricted library you want to share. Under **Only some people**, select the new member and save.
 
 Everyone can add more passkeys later (for example a phone and a laptop) under **Settings**, then **Security**. Members can watch and browse the libraries you share with them, upload, add downloads and review the Inbox. Only owners can manage libraries, change the VPN and settings, manage people, delete items and empty the trash.
 
 ### On Android
 
-Open your HTTPS address in Chrome on the phone and sign in. Install PopcornStash from Chrome's menu (Install app or Add to Home screen). Then, in any app, choose Share, then PopcornStash, to send links, photos and videos. Shared files are uploaded through Downloads and sorted like any upload, once you confirm on the share page. **Settings**, then **Devices**, shows the same steps.
+For the native app, [install the Android test APK](android.md#download-the-current-test-apk) and [pair with a code](android.md#pair-with-a-code). To use the web app instead, open your HTTPS address in Chrome, sign in and choose **Install app** or **Add to Home screen**. Both can receive links and files from the Android share menu.
 
 ## Recovery
 
-If the owner loses every passkey, run this on the server:
+If you still have a signed-in browser, try adding another passkey in **Settings → Security**. For a locked-out owner, the server command below targets the earliest-created owner account. There is no account selector. If several owners exist, confirm which account was created first before using the link. Other owners should use a remaining device or synced passkey.
 
 ```sh
 docker exec popcornstash popcornstash admin reset-owner
 ```
 
-It prints a one-time link, valid for 30 minutes, that lets the owner add a new passkey. On Unraid, run it in the server terminal or use the container's **Console**, leaving out the `docker exec popcornstash` part.
+It prints a one-time link, valid for 30 minutes, that lets the owner add a new passkey. On Unraid, run it in the server terminal or use the container's **Console**, leaving out the `docker exec popcornstash` part. Keep the link private.
+
+Recovery adds a passkey. Existing passkeys, sessions and paired devices retain access. Verify the new passkey in a second browser. In **Settings → Security**, remove lost passkeys and choose **Sign out everywhere else** to close other browser sessions. In **Settings → Devices**, revoke lost phones and browser extensions.
 
 ## Your folders
 
-PopcornStash creates these folders inside the library folder on its first start. `Movies/`, `Shows/`, `Home Videos/` and `Photos/` are the folders of the four libraries every stash starts with; owners can rename those libraries, add more (each with a new folder or a top-level folder you already have) and choose who sees each one. A library's folder never changes, and making, renaming or deleting a library never moves, renames or deletes a file. The layouts below are how each kind of file is laid out inside whichever library takes it:
+The folder you set as `STASH_PATH` appears as `/stash` inside the container. Each library uses one top-level folder. You can also make a library from an existing folder. PopcornStash reads the files where they are.
 
 | Folder | What goes there |
 |---|---|
-| `Movies/` | `Movies/Title (Year)/Title (Year).mkv` |
-| `Shows/` | `Shows/Show Name/Season 01/Show Name - S01E02.mkv` |
-| `Home Videos/` | `Home Videos/2024/06/original-name.mov` |
-| `Photos/` | `Photos/2024/06/original-name.heic` |
-| `Other/` | Anything that is not a video or photo (documents wait in the Inbox page for one review first) |
-| `Inbox/` | Drop zone: anything you copy here is sorted |
+| `Movies/`, `Shows/`, `Home Videos/`, `Photos/` | The four starting libraries |
+| `Other/` | Standalone files such as music and documents |
+| `Inbox/` | Files you copy in for sorting or review |
 | `Downloads/In Progress/` | Torrents and web downloads while they arrive |
 | `Downloads/Completed/` | Finished downloads waiting to be sorted |
 | `.popcornstash/` | The trash (kept 30 days by default), uploads while they arrive (private to `PUID`) and a marker file |
 
-How files move:
+### Where new files go
 
-- PopcornStash only moves files by itself out of `Inbox/` and `Downloads/Completed/`.
-- Anything else in `Downloads/` (for example another download client's folders) is never moved or listed, so other apps can share it.
-- Everything else is shown where it is. Files you already keep in a library's folder are never moved or renamed unless you choose **Organize** on that item. Your own top-level folders that are not a library are indexed where they are and seen by owners only, until you make one a library.
-- Who sees a library is decided in PopcornStash, not on the share: anyone who can open the share reads every folder. Give family members no share access, or write access to `Inbox/` only.
-- When PopcornStash is not sure where a file belongs, it leaves the file in place and asks you in the Inbox page.
-- Nothing is overwritten. If a name is taken, the new file gets ` (2)`, ` (3)` and so on.
-- Subtitles and other files with the same name (`.srt`, `.ass`, `.nfo`, `.xmp` and similar) move together with their video or photo.
-- Documents, archives and other files that are not videos, photos or music wait in the Inbox page, then go to `Other/`. Release files inside a download (`.nfo`, `.txt`, `.sfv`) stay in `Downloads/Completed/`.
-- Posters, covers and screenshots that come with a movie, show or album are not added to Photos; other pictures in such a download wait in the Inbox page.
-- Files still being copied are left alone until their size has not changed for 10 seconds, so slow network copies are safe.
-- Deleting an item moves it to the trash folder first. It is removed for good after 30 days (change this in **Settings**, then **Libraries**, **Trash**), or when an owner empties the trash.
+Automatic sorting takes files only from `Inbox/` and `Downloads/Completed/`. PopcornStash leaves other folders alongside `In Progress/` and `Completed/` alone. Active and seeding torrents keep their paths until the engine releases them.
+
+**Downloads and uploads added through PopcornStash** get one folder named after the download in each destination library. Once imported, selected files sit directly inside it, even if they came from several subfolders. For example, a video and its subtitles might land together in `Movies/Collection/clip.mkv` and `Movies/Collection/clip.en.srt`.
+
+- Selected subtitles, artwork and other companion files follow their video. They stay out of the library listings. If the videos go to different libraries, PopcornStash matches subtitles by filename and uses the original folder structure to place other companions. Accepting a waiting video in **Inbox** brings its companions along.
+- A photo-only download keeps its download folder and the photos keep their dates on the timeline.
+- If another download already uses the folder name, PopcornStash adds ` (2)`, ` (3)` and so on. It also numbers duplicate filenames and keeps matching subtitles paired with the renamed video.
+
+**Files you copy into `Inbox/`** can still be sorted by movie title, show and season, or year and month for photos and home videos. Open **Inbox** in the app to choose a destination for files that need review.
+
+### Removing a library
+
+Renaming a library changes only its name in the app. By default, **Delete library** removes the library from the app and keeps every file in place.
+
+To move the entire folder to Trash, select **Also remove the folder and all its files**, type the exact folder name and choose **Delete library and folder**. This includes hidden files and anything the library leaves out.
+
+Owners can restore the folder in **Settings → Libraries → Trash** while the original path is free. Make a library from the restored folder and set up sharing again. Trash keeps items for 30 days by default. Emptying it removes them permanently.
+
+Library sharing controls access inside PopcornStash. Anyone with read access to the whole share can see all its folders. Give family members access through the app, or limit share access to writing into `Inbox/`.
 
 ## Time zone
 
-Photos and home videos show the time on the camera's clock where they were taken, the same for everyone who looks, in any time zone, and the Photos timeline and the `2024/06/` folders use that clock's month. Many files carry that clock themselves (most cameras and iPhones write it in the photo's EXIF data or the video's tags). Some only say when they were taken in UTC, or not at all:
+The Photos timeline groups pictures by the month on the camera’s clock. Everyone sees the same capture time. When only a UTC timestamp or the file’s last change time is available, PopcornStash uses the server’s time zone to find the local date. This includes Pixel filenames such as `PXL_20240613_...`.
 
-- a file with no date inside it, dated by when the file was last changed,
-- videos from many cameras, and Android videos whose file name has no date and time, which store only a UTC time (an Android or Samsung video named like `VID_20240630_223000.mp4` or `20240630_223000.mp4` gets its clock and time zone from the name and that UTC time together, so it needs no `TZ`),
-- Pixel phone file names (`PXL_20240613_...`), which are in UTC.
+Set `TZ` before adding your files. The container defaults to UTC, so a video taken at 9 pm on June 30 in New York could appear under July 1.
 
-PopcornStash gives those the date and time in the server's time zone, set with the `TZ` environment variable. Without it the container uses UTC, so a family in New York would see a video taken at 9 in the evening on June 30 listed under July 1. Set it to where you live:
+- **Compose** users can set `TZ=America/New_York` in `.env` using their own [time zone name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), then run `docker compose up -d`.
+- With **Docker**, add `-e TZ=America/New_York` to `docker run`.
+- On **Unraid**, check the server’s time zone.
 
-- **Compose:** `TZ=America/New_York` in `.env` (any name from the [list of tz database time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)), then `docker compose up -d`.
-- **Without Compose:** add `-e TZ=America/New_York` to `docker run`.
-- **Unraid:** nothing to do; Unraid passes your server's time zone to every container.
-
-The log line "file times and camera clocks without an offset are read in this time zone" at start shows the zone in use. Set `TZ` before you add your library: files already dated keep the time they got. A camera clock that comes with its time zone, or without any zone at all, is shown exactly as the camera wrote it whatever `TZ` says.
+Changing `TZ` leaves existing dates in place. When the camera records a local clock time, PopcornStash displays it as recorded. For some Android videos it can recover the local time by matching a filename such as `VID_20240630_223000.mp4` with the video’s UTC timestamp.
 
 ## File ownership
 
-Every file PopcornStash creates in the library and app data belongs to `PUID:PGID`. On Unraid that is 99:100 (nobody:users), the same as your other shares. Pick the numbers of the user that owns your library folder.
+Every file PopcornStash creates in the library and app data belongs to `PUID:PGID`. On Unraid that is 99:100 (nobody:users), the same as your other shares. Use a non-root account that owns your library folder. Avoid zero for either ID. With `PUID=0` the web process runs as root and torrent downloads are disabled.
 
 The library folder itself must belong to `PUID:PGID` (or at least be writable by that user). If it is not, PopcornStash cannot start, no setup code appears, and the log says so in two places: the supervisor says it once at start, and the web app says it each time it tries again. With the compose file's 1000:1000, for example:
 
@@ -264,7 +286,7 @@ Run `sudo chown 1000:1000 <your STASH_PATH>` on the host (with your `PUID:PGID`)
 
 Torrents are downloaded by a separate user, the engine user (`STASH_TORRENT_UID`, 6881 by default), so torrent traffic can be kept inside the VPN. That user only ever writes into `Downloads/In Progress/` and shares your `PGID` group there. When a torrent finishes, PopcornStash hands its files to `PUID:PGID` before moving them, so your library never contains files owned by the engine user. Because the engine shares the group, the database, the thumbnail and transcode caches, the VPN files and uploads in progress are kept private to `PUID` (files 0600, folders 0700). Where the kernel supports Landlock the engine cannot read the rest of the library either; check the log for "Landlock sandbox enforced" (see [Security](security.md)). If 6881 is already used by another account on your server, set `STASH_TORRENT_UID` to an unused number other than 0 and `PUID`.
 
-The container starts as root only so it can set up the VPN and the kill switch. The web app and the torrent engine run as their own users without any special permissions.
+With the settings above, the container starts as root to set up the VPN and kill switch. The web app and torrent engine then run as separate unprivileged users.
 
 ## Hardware acceleration
 
@@ -279,23 +301,23 @@ Hardware encoding has not been tested on a real graphics chip yet (see [CHANGELO
 
 ## Backups
 
-- **App data** holds your people, passkeys, settings, watch progress and VPN files. Back it up regularly. Stop the container first (`docker compose stop`), or copy the database together with its `-wal` and `-shm` files. The `cache` folder inside it can be skipped; thumbnails are rebuilt.
-- **Library** is ordinary folders and files. Back it up like any other share.
+For a full backup, stop PopcornStash with `docker stop popcornstash` or **Stop** in Unraid. Wait for it to stop before copying files. Keep these together in a private backup outside the checkout.
+
+| Save | What it protects |
+|---|---|
+| The whole `APPDATA_PATH` folder (`/config`) | Accounts, passkey registrations, settings, watch progress, download state and VPN files |
+| The whole `STASH_PATH` folder (`/stash`), including hidden `.popcornstash/` | Media, downloads, Trash and the marker that identifies this stash |
+| `.env` and your working `compose.yaml`, or the Unraid template settings | Your address, folder mappings, user IDs and device choices |
+
+Preserve ownership and permissions. Check that you can read the backup. For a routine backup, start the same container with `docker start popcornstash`. For an upgrade, leave it stopped.
+
+For a database snapshot while the server runs, open `popcornstash.db` from your app data folder in the SQLite shell and use `.backup`. Copying the live database and its `-wal` and `-shm` files one at a time can mix different moments. A database snapshot alone leaves out your media and other app files.
 
 ## Images and versions
 
-From the first release on, the image is published at `ghcr.io/thekozugroup/popcornstash` for Intel/AMD (`linux/amd64`) and ARM (`linux/arm64`) machines under one name; Docker downloads the right one by itself. Until then there is nothing to pull: build the image from a clone ([Building the image yourself](#building-the-image-yourself)) and update it with `git pull` ([Updating a clone of the repository](#updating-a-clone-of-the-repository)). It is public, so pulling it needs no login. Each release is built, tested and published from the maintainer's computer with `scripts/release.sh` (there is no CI service), and gets these tags:
+Build the server from source. The supplied [Compose file](../compose.yaml) uses `build: .` and names the resulting local image `ghcr.io/thekozugroup/popcornstash:latest`. Here `latest` is a local tag that each build can replace. The [Unraid steps](#unraid) use `popcornstash:local`.
 
-| Tag | Points to | Use it to |
-|---|---|---|
-| `latest` | the release with the highest version number | always get the newest release; `compose.yaml` and the Unraid template use it |
-| `0.1` (major.minor) | the highest `0.1.x` release | get fixes, but no new minor version |
-| `0.1.0` (exact version) | that release, never moved | stay on one version, or go back to it |
-| `0.1.0-amd64`, `0.1.0-arm64` | one architecture of that release | pin a single architecture (rarely needed) |
-
-A pre-release such as `0.2.0-rc.1` gets only its own tag; `latest` and `0.2` stay on the last full release. A fix for an older line, such as `0.1.5` after `0.2.0`, moves `0.1` but not `latest`. [CHANGELOG.md](../CHANGELOG.md) and the GitHub release of each version say what changed; the release also carries the Chrome extension (`popcornstash-extension.zip`).
-
-To stay on a version, replace `latest` in `compose.yaml` (`image: ghcr.io/thekozugroup/popcornstash:0.1`) or in the Unraid template's **Repository** field.
+For maintainers, [the release script](../scripts/release.sh) defines the version tags for a future server release. For an existing install, [update your clone](#updating-a-clone-of-the-repository).
 
 ### Building the image yourself
 
@@ -319,40 +341,65 @@ On other Linux distributions, install their `qemu-user-static` package (on Arch,
 
 ## Upgrading
 
-Read the release notes of the new version first ([CHANGELOG.md](../CHANGELOG.md)). Then, with Compose:
-
-```sh
-docker compose pull
-docker compose up -d
-```
+Read the [changelog](../CHANGELOG.md) and plan a short pause for [backups](#backups). Keep the repository, both data folders and your local settings.
 
 ### Updating a clone of the repository
 
-If you run PopcornStash from a clone of this repository with the image built there (`docker compose up -d` builds it from the clone when no image is available, which is the case until the first release is published), update from the repository instead:
+In your install folder, check which branch will receive the update. If you intend to follow `main`, look for `main...origin/main`. Save any local changes, especially edits to `compose.yaml`.
 
 ```sh
-cd /path/to/PopcornStash
-docker compose stop                 # then back up app data (see Backups)
-git pull --ff-only
-docker compose up -d --build
-docker compose logs --tail 50 popcornstash
+git status -sb
 ```
 
-`--build` is what picks up the new code: without it Compose starts the image it built last time. Docker reuses its build cache, so only what changed is compiled again. `.env` is not tracked by git, so your settings stay as they are; if `git pull` refuses because a tracked file was edited on this machine, keep your changes in `.env` instead. The database is upgraded on start, as with a published image, and `docker compose ps` shows the container as healthy once the server answers.
+**Keep the current image before rebuilding.** Give the exact image used by the container a second local name. If you already use `popcornstash:before-upgrade` for a backup, choose a fresh name here and use it throughout rollback.
 
-Building needs room for Docker's build cache (about 8 GB) and some memory for the Rust compiler. If the build stops because it ran out of memory, close other heavy containers while it builds.
+```sh
+docker image tag "$(docker container inspect --format '{{.Image}}' popcornstash)" popcornstash:before-upgrade &&
+docker image inspect --format '{{.Id}}' popcornstash:before-upgrade
+```
 
-On Unraid, use **Check for Updates** on the Docker page, then **Apply Update**. If you pinned a version, change the tag first. Your folders and settings are kept. The database is upgraded automatically on start, so back up app data before upgrading (see [Backups](#backups)).
+Once the tag is saved, [stop the container and back up both folders and your settings](#backups). Record the image name with that backup. The tag lives on this Docker host. Keep the image until you have verified the upgrade.
 
-To go back to an earlier version, set its exact tag (for example `0.1.0`), restore the app data backup you took before the upgrade, and start the container again. An older version refuses to start on a database that a newer one has already upgraded.
+Run `git pull --ff-only` to update from the branch Git showed after `...`. If Git stops, resolve the branch or local edits before going further. Check that your device and folder mappings still fit this host.
 
-Update the Chrome extension from the same release: unzip the new `popcornstash-extension.zip` over the old folder and reload it in `chrome://extensions` (see [Chrome extension](extension.md)).
+**Compose** users can now build and start the new version.
+
+```sh
+docker compose up -d --build
+docker compose ps
+```
+
+**Unraid** users can run `docker build -t popcornstash:local .` and recreate the container from the same template with `popcornstash:local` as **Repository**. Keep both folder mappings and the previous settings.
+
+**Standalone Docker** users can build the new image with `docker build -t popcornstash:local .`. Once it succeeds, rename the stopped container with `docker rename popcornstash popcornstash-before-upgrade`. Recreate the service with your saved [docker run options](#without-compose) and the new image. Keep both mount paths, user IDs, port bindings, devices and security options unchanged. Leave the previous container stopped. Only one server can use these folders at a time.
+
+The server applies database changes on startup. Wait for a healthy container, sign in and check your libraries and watch progress. After verifying the standalone update and your backup, remove the stopped container with `docker rm popcornstash-before-upgrade`. Keep the saved image tag while you need rollback.
+
+Rebuild and reload the [Chrome extension](extension.md#install) separately.
+
+### Rolling back a local build
+
+1. Stop the new container. Preserve its data separately so you can recover changes made since the upgrade.
+2. Restore the saved settings. An older server may reject an upgraded database, so restore the matching pre-upgrade app data into an empty folder and point `APPDATA_PATH` at it. If media changed, restore the matching library into a separate folder and set `STASH_PATH` to that folder.
+3. In the saved Compose configuration, set `image: popcornstash:before-upgrade` for the service. Run `docker compose up -d --no-build --pull never` from the same project directory. On Unraid, set **Repository** to the saved tag and recreate the container with the restored folders.
+4. For standalone Docker, free up the container name with `docker rename popcornstash popcornstash-after-upgrade` while the new container is stopped. Run your saved [docker run command](#without-compose) with the restored folders mounted at `/config` and `/stash`, and `popcornstash:before-upgrade` as the image. Leave all other copies stopped.
+5. Verify sign-in and playback. Before the next build, return the image name to its usual value so the build preserves your rollback tag.
 
 ## Running without torrents
 
-Torrents need `NET_ADMIN` and `/dev/net/tun`. If you remove them, PopcornStash still runs: the library, playback, uploads, web downloads and the Inbox all work, and torrent links are refused with a plain explanation. The log says "Torrents need the container to have NET_ADMIN and /dev/net/tun."
+Docker checks device mappings before PopcornStash starts. A missing `/dev/net/tun` blocks startup even with no VPN configured. On a Linux Docker host, `ls -l /dev/net/tun` shows whether the device exists.
 
-Starting the container as a non-root user (`--user` or `user:` in Compose) has the same effect. In that case the folders must already belong to that user.
+**With Compose**, edit the `popcornstash` service in `compose.yaml` before [starting it](#quick-start-with-docker-compose).
+
+1. Remove `- /dev/net/tun` under `devices:`. Remove `devices:` too if no other device is enabled. Keep any graphics device you use.
+2. Remove only `NET_ADMIN` from `cap_add`. Keep the other permissions.
+3. Remove `net.ipv4.conf.all.rp_filter: 2` and the `sysctls:` heading if it becomes empty.
+
+**With `docker run` or Unraid**, omit `--device=/dev/net/tun`, `--cap-add=NET_ADMIN` and `--sysctl net.ipv4.conf.all.rp_filter=2` from the command or **Extra Parameters**.
+
+Leave `STASH_ALLOW_NO_VPN` unset. It enables torrents without the built-in tunnel. After starting or recreating the container, look for **Torrents off** on Downloads. The library, playback, uploads and Inbox still work. [Web downloads](vpn.md#web-downloads) use the normal connection by default and fail if set to **Always**.
+
+Running as a non-root user also disables torrents. Docker still checks every mapped device, and that user needs write access to both folders.
 
 ## Settings reference
 
@@ -360,7 +407,7 @@ Starting the container as a non-root user (`--user` or `user:` in Compose) has t
 |---|---|---|
 | `STASH_PUBLIC_URL` | none (required) | The HTTPS address people open. Passkeys need it |
 | `PUID`, `PGID` | 99, 100 (compose file: 1000, 1000) | Owner of every file PopcornStash writes |
-| `STASH_TRUST_PROXY` | `false` | `true` behind a reverse proxy or tunnel |
+| `STASH_TRUST_PROXY` | `false` | Enable only after [verifying proxy isolation and forwarded addresses](#behind-a-proxy) |
 | `STASH_HWACCEL` | empty | `none`, `vaapi`, `qsv` or `nvenc`. When set, it overrides **Settings > System > Streaming** |
 | `STASH_TORRENT_UID` | `6881` | User the torrent engine runs as |
 | `STASH_EXTRA_ORIGINS` | none | Extra allowed addresses on the same domain, comma separated |

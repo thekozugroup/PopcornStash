@@ -22,22 +22,19 @@ import {Text} from '@astryxdesign/core/Text';
 import {HStack} from '@astryxdesign/core/Layout';
 import {useToast} from '@astryxdesign/core/Toast';
 import {Inbox} from 'lucide-react';
-import {useEffect, useState} from 'react';
-import {ApiError, downloads as downloadsApi, inbox as inboxApi} from '../api/client';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {ApiError, downloads as downloadsApi, inbox as inboxApi, libraries as librariesApi} from '../api/client';
 import type {InboxDecision, ItemDetail} from '../api/types';
 import {useLibraries} from '../app/LibrariesProvider';
 import {useAuth} from '../auth/AuthProvider';
 import {ListSkeleton} from '../components/downloads/ListSkeleton';
 import {EmptyPanel} from '../components/EmptyPanel';
 import {InboxRow} from '../components/inbox/InboxRow';
-import {bulkReady, matchingInbox} from '../components/inbox/bulk';
+import {acceptDecision, inboxView, reviewBatch, sameReview, type BulkReview} from '../components/inbox/bulkReview';
 import {fieldOfServerError, targetSelectorOptions, type MoveFieldErrors} from '../components/inbox/MoveFields';
 import {
   baseName,
-  needsDetails,
   resolveTarget,
-  suggestedTarget,
-  targetChoices,
   targetName,
   targetValue,
   type TargetValue,
@@ -78,7 +75,7 @@ const NO_ERRORS: MoveFieldErrors = {};
 export default function InboxPage() {
   const {isOwner} = useAuth();
   const showToast = useToast();
-  const {libraries: listed} = useLibraries();
+  const {libraries: listed, reload: reloadLibraries} = useLibraries();
   const libraries = listed ?? [];
   const {status, error, items, ignored, reload, removeItem} = useInbox();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -90,9 +87,10 @@ export default function InboxPage() {
   const [reviewFilter, setReviewFilter] = useState('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkTarget, setBulkTarget] = useState('rows');
-  const [confirmTrash, setConfirmTrash] = useState(false);
+  const [review, setReview] = useState<BulkReview | null>(null);
+  const checking = useRef<AbortController | null>(null);
+  const changed = useRef(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [confirmSelected, setConfirmSelected] = useState(false);
   const [downloadNames, setDownloadNames] = useState<Record<string, string>>({});
   useEffect(() => {
     const controller = new AbortController();
@@ -101,39 +99,29 @@ export default function InboxPage() {
     }).catch(() => undefined);
     return () => controller.abort();
   }, []);
-  const [confirmAll, setConfirmAll] = useState(false);
   const [allProgress, setAllProgress] = useState<{done: number; total: number} | null>(null);
   /** What each row's selector shows, once the person changed it. */
   const [chosen, setChosen] = useState<Record<string, TargetValue | null>>({});
   /** Where keyboard focus goes once a decided row has left the list (null: the page). */
   const [focusNext, setFocusNext] = useState<{id: string | null} | null>(null);
 
-  const choicesOf = (item: ItemDetail) => targetChoices(item, libraries, isOwner);
-  /** The row's target: the person's choice, else the suggestion when it is one of the choices. */
-  const targetOf = (item: ItemDetail): TargetValue | null => {
-    const choices = choicesOf(item).map(targetValue);
-    const picked = chosen[item.id];
-    if (picked !== undefined && (picked === null || choices.includes(picked))) return picked;
-    const suggested = suggestedTarget(item, libraries);
-    if (suggested && choices.includes(suggested)) return suggested;
-    // One place to go (a document: Other files) needs no choosing.
-    return choices.length === 1 ? (choices[0] ?? null) : null;
-  };
-
   const resetFilters = (change: () => void) => { setSelected(new Set()); change(); };
-  const visibleItems = matchingInbox(reviewFilter === 'ignored' ? [] : items, downloadFilter, typeFilter);
-  const visibleIgnored = matchingInbox(reviewFilter === 'waiting' ? [] : ignored, downloadFilter, typeFilter);
-  const matching = [...visibleItems, ...visibleIgnored];
-  const selection = matching.filter(item => selected.has(item.id));
+  const options = {downloadFilter, typeFilter, reviewFilter, selected, chosen, bulkTarget, isOwner};
+  const view = inboxView({items, ignored}, libraries, options);
+  const {visibleItems, visibleIgnored, matching, selection, choicesOf, targetOf, ready, selectionReady} = view;
   const commonTargets = selection.length ? choicesOf(selection[0]!).filter(choice => selection.every(item => choicesOf(item).some(candidate => targetValue(candidate) === targetValue(choice)))) : [];
-  const selectionReady = bulkReady(selection, libraries, isOwner, item => bulkTarget === 'rows' ? targetOf(item) : bulkTarget as TargetValue);
   const sourceIds = [...new Set([...items, ...ignored].map(item => item.source_download_id).filter((id): id is string => id !== null))];
-  const ready = items.filter(item => {
-    const target = resolveTarget(targetOf(item), libraries);
-    return target !== null && !needsDetails(target, item);
-  });
   const count = items.length;
-  const unchosen = count - ready.length;
+  const unchosen = review?.unchosen ?? 0;
+
+  // A live update can also arrive while the final reads are in flight.
+  useLayoutEffect(() => {
+    if (!review) changed.current = false;
+    else if (!changed.current && (!busy || checking.current)) {
+      changed.current = (review.kind === 'trash' && !isOwner) || !sameReview(review, reviewBatch(review.kind, view));
+    }
+  });
+  useLayoutEffect(() => () => checking.current?.abort(), []);
 
   const neighbourOf = (id: string): string | null => {
     const all = [...items, ...ignored];
@@ -141,19 +129,10 @@ export default function InboxPage() {
     return (all[index + 1] ?? all[index - 1])?.id ?? null;
   };
 
-  const decide = async (item: ItemDetail, decision: InboxDecision) => {
-    await inboxApi.decide(item.id, decision);
-    removeItem(item.id);
-    setSelected(current => new Set([...current].filter(id => id !== item.id)));
-  };
-
-  /** The request for a plain Accept: exactly the place and library the row shows. */
-  const acceptDecision = (value: TargetValue): InboxDecision | null => {
-    const target = resolveTarget(value, libraries);
-    if (!target) return null;
-    return target.library
-      ? {action: 'accept', place: 'library', library_id: target.library.id}
-      : {action: 'accept', place: 'other_files'};
+  const decide = async (id: string, decision: InboxDecision) => {
+    await inboxApi.decide(id, decision);
+    removeItem(id);
+    setSelected(current => new Set([...current].filter(value => value !== id)));
   };
 
   // Focus left on a removed row (or nowhere) moves to the next file's actions.
@@ -172,13 +151,12 @@ export default function InboxPage() {
   }, [focusNext, items]);
 
   const accept = async (item: ItemDetail, value: TargetValue) => {
-    const decision = acceptDecision(value);
     const target = resolveTarget(value, libraries);
-    if (!decision || !target) return;
+    if (!target) return;
     setBusy({id: item.id, kind: 'accept'});
     const next = neighbourOf(item.id);
     try {
-      await decide(item, decision);
+      await decide(item.id, acceptDecision(target));
       setFocusNext({id: next});
       showToast({body: `Moved to ${targetName(target)}.`});
     } catch (cause) {
@@ -194,7 +172,7 @@ export default function InboxPage() {
     setBusy({id: item.id, kind: 'ignore'});
     const next = neighbourOf(item.id);
     try {
-      await decide(item, {action: 'ignore'});
+      await decide(item.id, {action: 'ignore'});
       setFocusNext({id: next});
       showToast({body: `Ignored. ${baseName(item.rel_path)} stays where it is.`});
       reload();
@@ -212,7 +190,7 @@ export default function InboxPage() {
     setChosen(current => ({...current, [item.id]: value}));
     const next = neighbourOf(item.id);
     try {
-      await decide(item, decision);
+      await decide(item.id, decision);
       setEditingId(null);
       setFocusNext({id: next});
       showToast({body: `Moved to ${destination}.`});
@@ -226,13 +204,13 @@ export default function InboxPage() {
     }
   };
 
-  const trashSelected = async () => {
-    setBusy({id: '*', kind: 'all'}); setDeleteError(null);
+  const trashSelected = async (ids: string[]) => {
+    setDeleteError(null);
     const completed: string[] = [];
     const failed: string[] = [];
     try {
-      for (let start = 0; start < selection.length; start += 500) {
-        const result = await inboxApi.trash(selection.slice(start, start + 500).map(item => item.id));
+      for (let start = 0; start < ids.length; start += 500) {
+        const result = await inboxApi.trash(ids.slice(start, start + 500));
         completed.push(...result.completed);
         result.completed.forEach(removeItem);
         failed.push(...result.failed.map(f => f.message));
@@ -241,33 +219,26 @@ export default function InboxPage() {
     } catch (e) { setDeleteError(errorMessage(e, 'Deletion was interrupted. Refresh before trying again.')); }
     finally {
       setSelected(current => new Set([...current].filter(id => !completed.includes(id))));
-      setBusy(null); setConfirmTrash(false);
       if (completed.length) showToast({body: `${completed.length} files moved to Trash.`});
     }
   };
 
-  const acceptAll = async (onlySelected = false) => {
-    const targets = onlySelected ? selectionReady : ready.map(item => ({item, value: targetOf(item)}));
-    setBusy({id: '*', kind: 'all'});
+  const acceptAll = async (targets: BulkReview['moves']) => {
     setAllProgress({done: 0, total: targets.length});
     let moved = 0;
     let failed = 0;
-    for (const {item, value} of targets) {
-      const decision = value ? acceptDecision(value) : null;
+    for (const {id, decision} of targets) {
       try {
-        if (!decision) throw new Error('no target');
-        await decide(item, decision);
+        await decide(id, decision);
         moved += 1;
       } catch {
         failed += 1;
       }
       setAllProgress({done: moved + failed, total: targets.length});
     }
-    setBusy(null);
     setAllProgress(null);
-    setConfirmAll(false);
-    setConfirmSelected(false);
-    setFocusNext({id: items.find(item => !ready.includes(item))?.id ?? null});
+    const attempted = new Set(targets.map(target => target.id));
+    setFocusNext({id: matching.find(item => !attempted.has(item.id))?.id ?? null});
     if (failed === 0) {
       showToast({body: `${formatCount(moved, 'file')} moved to the places shown.`});
     } else {
@@ -277,6 +248,52 @@ export default function InboxPage() {
       });
       reload();
     }
+  };
+
+  const stillCurrent = async (review: BulkReview, signal: AbortSignal) => {
+    const trash = review.kind === 'trash';
+    try {
+      // Count events alone cannot reveal a replacement or a renamed destination.
+      const [fresh, destinations] = await Promise.all([
+        inboxApi.list(signal),
+        trash ? {libraries} : librariesApi.list(signal),
+      ]);
+      if (signal.aborted) return false;
+      const latest = inboxView(fresh, destinations.libraries, options);
+      if (changed.current || !sameReview(review, reviewBatch(review.kind, latest))) {
+        showToast({type: 'error', body: 'Inbox changed. Nothing moved. Review the files and confirm again.'});
+        reload();
+        if (!trash) void reloadLibraries();
+        return false;
+      }
+      return true;
+    } catch {
+      if (!signal.aborted) {
+        showToast({type: 'error', body: 'Could not check Inbox. Nothing moved. Check your connection and try again.'});
+      }
+      return false;
+    }
+  };
+
+  const confirmBatch = async () => {
+    if (!review || busy || checking.current) return;
+    const controller = new AbortController();
+    checking.current = controller;
+    setBusy({id: '*', kind: 'all'});
+    try {
+      if (!(await stillCurrent(review, controller.signal))) return;
+      checking.current = null;
+      if (review.kind === 'trash') await trashSelected([...review.files.keys()]);
+      else await acceptAll(review.moves);
+    } finally {
+      checking.current = null;
+      setReview(null);
+      setBusy(null);
+    }
+  };
+
+  const closeReview = (open: boolean) => {
+    if (!open && !busy) setReview(null);
   };
 
   const subtitle =
@@ -329,7 +346,7 @@ export default function InboxPage() {
               label="Accept all suggestions"
               variant="secondary"
               isDisabled={busy !== null}
-              onClick={() => setConfirmAll(true)}
+              onClick={() => setReview(reviewBatch('all', view))}
             />
           ) : null}
         </HStack>}
@@ -349,8 +366,8 @@ export default function InboxPage() {
           <Button label={`Select matching (${matching.length})`} variant="secondary" isDisabled={busy !== null || matching.length === 0} onClick={() => setSelected(new Set(matching.map(item => item.id)))} />
           {selection.length ? <>
             <Selector label="Import selected to" value={bulkTarget} options={[{value: 'rows', label: 'Each file’s chosen library'}, ...targetSelectorOptions(commonTargets)]} onChange={setBulkTarget} isDisabled={busy !== null} />
-            <Button label={`Import selected (${selectionReady.length})`} variant="primary" isDisabled={busy !== null || selectionReady.length === 0} onClick={() => setConfirmSelected(true)} />
-            {isOwner ? <Button label={`Delete selected (${selection.length})`} variant="destructive" isDisabled={busy !== null} onClick={() => setConfirmTrash(true)} /> : null}
+            <Button label={`Import selected (${selectionReady.length})`} variant="primary" isDisabled={busy !== null || selectionReady.length === 0} onClick={() => setReview(reviewBatch('selected', view))} />
+            {isOwner ? <Button label={`Delete selected (${selection.length})`} variant="destructive" isDisabled={busy !== null} onClick={() => setReview(reviewBatch('trash', view))} /> : null}
             <Button label="Clear selection" variant="ghost" isDisabled={busy !== null} onClick={() => setSelected(new Set())} />
             {selectionReady.length < selection.length ? <Text type="supporting">{selection.length - selectionReady.length} need a compatible library or episode details.</Text> : null}
           </> : null}
@@ -409,25 +426,23 @@ export default function InboxPage() {
         </Collapsible>
       ) : null}
 
-      <AlertDialog isOpen={confirmTrash} onOpenChange={open => { if (busy === null) setConfirmTrash(open); }} title={`Delete ${selection.length} selected files?`}
+      <AlertDialog isOpen={review?.kind === 'trash'} onOpenChange={closeReview} title={`Delete ${review?.files.size ?? 0} selected files?`}
         description="Selected files move to Trash and leave Inbox. Owners can restore them from Settings. Unselected files stay."
-        actionLabel="Move to Trash" isActionLoading={busy?.kind === 'all'} onAction={() => void trashSelected()} />
+        actionLabel="Move to Trash" isActionLoading={busy?.kind === 'all'} onAction={() => void confirmBatch()} />
       <AlertDialog
-        isOpen={confirmSelected}
-        onOpenChange={open => { if (!open && busy === null) setConfirmSelected(false); }}
-        title={`Import ${selectionReady.length} selected files?`}
+        isOpen={review?.kind === 'selected'}
+        onOpenChange={closeReview}
+        title={`Import ${review?.moves.length ?? 0} selected files?`}
         description={allProgress ? `Moving ${allProgress.done} of ${allProgress.total}…` : 'Only the selected files with a compatible destination and complete details will move. Unselected files stay here.'}
         actionLabel="Import selected"
         actionVariant="primary"
         isActionLoading={busy?.kind === 'all'}
-        onAction={() => void acceptAll(true)}
+        onAction={() => void confirmBatch()}
       />
       <AlertDialog
-        isOpen={confirmAll}
-        onOpenChange={open => {
-          if (!open && busy === null) setConfirmAll(false);
-        }}
-        title={`Accept all ${ready.length} suggestions?`}
+        isOpen={review?.kind === 'all'}
+        onOpenChange={closeReview}
+        title={`Accept all ${review?.moves.length ?? 0} suggestions?`}
         description={
           allProgress
             ? `Moving ${allProgress.done + 1 > allProgress.total ? allProgress.total : allProgress.done + 1} of ${allProgress.total}…`
@@ -441,7 +456,7 @@ export default function InboxPage() {
         actionLabel="Accept all"
         actionVariant="primary"
         isActionLoading={busy?.kind === 'all'}
-        onAction={() => void acceptAll()}
+        onAction={() => void confirmBatch()}
       />
     </>
   );

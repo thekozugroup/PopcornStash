@@ -1,59 +1,80 @@
 # End-to-end tests
 
-Playwright drives Chromium against the real `popcornstash serve` and a freshly built sample stash. Passkeys use Chrome's virtual WebAuthn authenticator (DevTools protocol: `ctap2`, `internal`, resident keys, user verification), so no hardware or mocks are involved.
+Playwright opens Chromium against a local `popcornstash serve` with generated media. A virtual passkey lets the browser complete first-time setup and sign in without a phone. Some tests supply browser responses to reproduce errors, slow requests and download states.
 
 ## Run
 
-From the repository root:
+Start at the repository root with the [Linux development tools](../../CONTRIBUTING.md#set-up-the-server-on-linux). The sample needs `ffmpeg` and `ffprobe`. Install the `sqlite3` command for the idle-session test. On Debian or Ubuntu, run `sudo apt-get install sqlite3`. Optional `exiftool` enables the photo date-change test. A HEIC sample appears when `vips` can write one.
+
+### Install Chromium
+
+Install Chromium with the Playwright version pinned in the [lockfile](package-lock.json). The [test configuration](playwright.config.ts) defaults to `/opt/pw-browsers`. For a local install, choose a writable directory and use it for **both installation and tests**.
 
 ```sh
-npm --prefix web run build          # the debug server serves web/dist from disk
-cargo build -p popcornstash         # target/debug/popcornstash
-npm --prefix tests/e2e ci           # @playwright/test 1.56.1 (Chromium revision 1194)
-npm --prefix tests/e2e test         # or: cd tests/e2e && npx playwright test
+export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+npm --prefix tests/e2e ci
+(cd tests/e2e && npx playwright install chromium)
 ```
 
-Needs `ffmpeg`/`ffprobe` on the PATH (exiftool and vips are used when present). The suite uses Playwright's Chromium from `PLAYWRIGHT_BROWSERS_PATH`, which defaults to `/opt/pw-browsers`; elsewhere install it once with `npx playwright install chromium`.
+Repeat the export in each new shell, including before `scripts/check.sh --e2e` or `--full`. If Chromium reports missing Linux libraries, run `(cd tests/e2e && npx playwright install-deps chromium)` with permission to install system packages. If Playwright cannot find the executable, check the export and repeat the install after lockfile changes.
 
-Useful variables:
+### Build and run the suite
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `E2E_PORT` | `8788` | Port for the test server (`http://localhost:<port>`; passkeys need `localhost` or HTTPS) |
-| `E2E_SERVER_BIN` | `target/debug/popcornstash` | Server binary to test |
-| `E2E_CHROMIUM` | Playwright's Chromium | Another Chromium-based browser binary, for example Chrome with H.264 (see Playback) |
-| `E2E_KEEP` | unset | `1` keeps the temporary stash, config and `server.log` after the run |
-| `E2E_LOG` | `info,tower_http=warn` | Server log filter (`STASH_LOG`) |
+```sh
+npm --prefix web ci
+npm --prefix web run build
+cargo build --locked -p popcornstash
+npm --prefix tests/e2e run check
+npm --prefix tests/e2e test
+```
 
-Results land in `test-results/e2e/` (traces and screenshots of failures) and `playwright-report/` at the repository root; both are git-ignored. `npm --prefix tests/e2e run check` type-checks the suite.
+The last two commands type-check the suite and run it. For a focused run, use `npm --prefix tests/e2e test -- 04-playback.spec.ts`. If the development server already uses port 8788, run `E2E_PORT=8790 npm --prefix tests/e2e test` with a free port.
+
+Review failures and skips in the terminal or open the HTML report with `npm --prefix tests/e2e run report`. The report lives in `playwright-report/` and failure traces and screenshots in `test-results/e2e/`, both ignored by Git at the repository root.
+
+| Variable | Default | When to change it |
+| --- | --- | --- |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/opt/pw-browsers` | Point to the directory where Playwright installed Chromium. |
+| `E2E_PORT` | `8788` | Choose another local port. Passkeys use the `localhost` address. |
+| `E2E_SERVER_BIN` | `target/debug/popcornstash` | Use an absolute path for a custom Cargo target directory. |
+| `E2E_CHROMIUM` | Playwright Chromium | Supply the absolute path to a browser executable for [H.264 playback](#playback-and-h264). |
+| `E2E_KEEP` | Unset | Set to `1` to keep the temporary library, configuration, test sign-in data and server log. Keep these private. |
+| `E2E_LOG` | `info,tower_http=warn` | Adjust the server's `STASH_LOG` filter. Setup needs the first-run code in the output. |
 
 ## What a run does
 
-`global-setup.ts` makes a temporary folder, builds the sample stash with `scripts/dev-fixture.sh`, makes three small clips for the upload and Inbox tests, and starts `popcornstash serve` with `STASH_ROOT`, `STASH_CONFIG`, `STASH_PUBLIC_URL=http://localhost:8788` and `STASH_BIND=127.0.0.1:8788`. No supervisor runs, so torrents are off. The first-run setup code is read from the server log. Teardown stops the server and deletes the folder.
+[Global setup](global-setup.ts) checks for the server binary, `web/dist/index.html` and a free port. It creates a temporary library and extra upload clips, clears inherited `STASH_*` settings for the server and binds it to `127.0.0.1`. The browser opens `http://localhost:8788` by default. Torrents stay off.
 
-The `first-run` project registers the owner and saves the owner's cookie and passkey; every other spec depends on it. Specs share one server and run in file order on one worker:
+The `first-run` project reads the setup code collected by global setup and saves the owner's session and passkey. The [virtual authenticator](helpers/passkeys.ts) uses CTAP2, internal transport, resident keys and user verification. The remaining [specs](specs) depend on that setup and share one server on one worker. Teardown stops the server and removes its temporary folder unless you chose `E2E_KEEP=1`.
 
-| Spec | Covers |
-|---|---|
-| `first-run` | `setup_required`, `/setup` with the code from the log (and the hint that `admin setup-code` prints a new one), owner passkey, lands on Home |
-| `01-auth` | Sign out and back in with only the passkey; a browser without it stays at `/login`; owner recovery with `popcornstash admin reset-owner` |
-| `02-library` | The four starting libraries: the sidebar in order with each library's icon, Home's shelf per library (icon, name, count, See all) and Other files, the old addresses (`/movies`, `/shows/:name`, `/photos`, `/settings/library`) redirecting to the library that takes that kind, Movies, Shows and seasons (one picture per show), Home Videos dates, Photos viewer with arrow keys and readable buttons in light mode, Other files with music and document icons; an item's page marking its library in the sidebar; month headings and camera times as written for a viewer in Los Angeles; an off switch's edge and knob, and an unchecked radio's and checkbox's edge, at 3:1 or more in light and dark; a photo whose EXIF date is rewritten while Photos is open moving to its new month (and back, in order) without a reload (when exiftool is installed); the circular Settings header action and icon-only phone quick links (Home, Search, the first two libraries, Downloads), the phone menu, no sideways scrolling at phone width, and a date kept whole there, a short folder name on one line, a long one wrapped and never cut off, and the folder's icon beside its name above Make a library |
-| `03-sorting` | Startup scan moved Inbox files on disk; the owner's own folder is left alone; the ambiguous file in Inbox with its Library selector (the suggestion preselected, only libraries that fit), Edit into Movies with the live preview, and an open Movies page shows it; a file copied into Inbox while running is sorted and Movies updates live; Organize moves an owner-folder file into a chosen library only on request; Trash and restore, with the trashed item's picture and no requests for the gone item |
-| `04-playback` | Direct play with range requests; HEVC/AC-3 MKV over HLS; segment alignment and resume; a resume starts at the resume segment (hls.js, even where the browser claims native HLS); progress saving and Continue watching; a show offers Resume only where the player resumes |
-| `05-uploads` | Upload from Downloads and by dropping on the page; progress, `Downloads/Completed`, sorting, library; a paused upload keeps its progress, and cancel cleans up |
-| `06-links-and-torrents` | Private-address links are refused plainly and never fetched; magnets are refused while torrents are off (`torrents_off`), Settings, the share page and the link field say so; the STASH_ALLOW_NO_VPN warning on every VPN surface and on the share page; the share page for links |
-| `07-people-and-devices` | Invite link and member passkey, with the owner's People page updating by itself; members cannot reach owner settings, and their Devices page says to get the app from whoever runs the server; device pairing, token delivered once, scopes |
-| `08-security` | Cookie writes need a matching Origin; CSP and other headers; sandboxed library files; cookie flags |
-| `09-android-share` | The manifest's files share target; a photo and a video shared through the service worker, confirmed, uploaded and sorted, with the kept copies deleted; Cancel; sign-in first; a reload mid-upload continues by itself; on a shared tablet, Sign out deletes the kept files and cancels the upload, and an upload cut off by the end of a session never continues under the next person; links still use the link flow; Settings, Devices leading with the Android app (where it comes from, pairing first and the passkey once the server is set up for it, every group heading on one line), and the On Android notes |
-| `09-system` | Settings, System: the version links to the source code and hardware acceleration can be chosen; with `STASH_HWACCEL` set (the server's `set_by_env` answer, played back to the page) the control is greyed out with the variable named, and saving the other streaming settings leaves it out of the request |
-| `10-libraries` | Making a library in Settings (name, icon picker, series, taking TV episodes from Shows after a confirmation, only owners; the checkboxes in the radios' column) and seeing it in the sidebar with its icon; moving it up; a new episode sorted into it and its page following live; a member without access gets "not here" for the library, its show and its item by address, and 404 from every library, item, thumbnail, file, search, Home and progress route, until the owner shares it and her open page follows; a camera video no library takes waits in Inbox ("No library takes camera videos yet.") and is accepted into the library picked in the row; deleting a library keeps its files on disk and offers its folder as a library again |
+| Spec | What it checks |
+| --- | --- |
+| `first-run`, `01-auth` | Setup, passkey sign-in and sign-out, access without a passkey and owner recovery |
+| `02-library` | Home shelves, library icons, old links, series and seasons, camera dates and time zones, photo navigation, keyboard controls, contrast and phone layouts |
+| `03-sorting` | Startup and live Inbox sorting, edited titles, explicit moves from owner folders, Trash and restore |
+| `04-playback`, `04-player-volume` | Direct play, range requests, converted streams, segment timing, previews, resume, Continue watching, lost access and volume controls |
+| `05-uploads` | File selection, drag and drop, progress, pause, cancellation and destination after interruption |
+| `06-links-and-torrents` | Private address rejection, disabled torrents, VPN warnings and link sharing |
+| `07-people-and-devices`, `08-security` | Invites, member permissions, pairing, one-time token delivery, allowed origins, security headers and cookie flags |
+| `09-android-share`, `09-system` | Web share target, reloads, cancellation, sign-out, device guidance, source links and hardware acceleration overrides |
+| `10-libraries` | Creation, icons, ordering, sorting, restricted access by address and API, live sharing and keeping files after deletion |
+| `11-cleanup-idle` | Selected companion files, folder removal, Inbox imports and the 15-minute idle lock. The test uses `sqlite3` to age sessions in the temporary database. |
+| `12-organization-search` | Folder moves, watch history, search scope, bulk deletion and double-tap seeking |
+| `13-download-files`, `14-folder-download-views`, `15-download-dialogs` | File selection during refresh, Skip, Finish, folder navigation, filters and deletion confirmation |
+| `16-restore-position` | Back navigation, paged search results, keyboard input and shelf position |
 
 ## Sample stash
 
-`scripts/dev-fixture.sh <dir>` builds the stash on its own too (for development: point `STASH_ROOT` at it). Clips are 320x180 and 3 to 8 seconds long, except one 45 second VP9 clip that is long enough for Continue watching. Titles are invented. The Inbox holds a release-named movie, an `SxxEyy` episode and a phone video (all sorted at startup) and an ambiguous `clip_final_v2.mkv` (waits for review). `Family 2019/beach.mp4` sits in an owner folder at the top level, which PopcornStash indexes in place and never moves on its own. Everything is back-dated an hour so the startup scan treats the Inbox as stable. HEIC is added only when the local vips can write it.
+Run `scripts/dev-fixture.sh <dir>` with a new or empty directory to [try the sample yourself](../../CONTRIBUTING.md#try-a-sample-library). It creates invented titles, 320×180 clips, photos, audio and a document. Most clips last 3 to 8 seconds. One lasts 45 seconds for Continue watching.
+
+The script backdates files by an hour so the first scan can sort a movie, an episode and a phone video from Inbox. An ambiguous clip waits for review. A clip outside the managed folders stays in place until the owner chooses to move it.
 
 ## Playback and H.264
 
-Playwright's Chromium is an open-source build without H.264 or AAC decoders, and HLS output is always H.264/AAC. With that browser the playback specs check everything up to decoding: the server's direct-or-HLS decision, the original file served with range requests, the playlist and segments the player fetched, ffprobe reading the served segments as H.264/AAC with timestamps that line up, and the player's plain "could not be played in this browser" message. A VP9/Opus MP4 in the sample stash plays for real (its `currentTime` advances) and drives the progress and Continue watching checks. Point `E2E_CHROMIUM` at a Chrome build with proprietary codecs to also assert that the H.264 file and the HLS stream advance `currentTime`. To use Chrome without installing it: `dpkg-deb -x google-chrome-stable_current_amd64.deb dir`, then `E2E_CHROMIUM=dir/opt/google/chrome/chrome`.
+The [playback tests](specs/04-playback.spec.ts) check what the browser can decode. A VP9/Opus clip exercises playback, progress and resume. For H.264/AAC, the tests check the server's playback choice, byte ranges, HLS playlists and segments. `ffprobe` checks the converted segments' codecs and timing.
 
-The cleanup/inactivity regression spec also uses the `sqlite3` CLI to age cookies in its isolated test database, exercising the real 15-minute policy without waiting fifteen minutes. It never modifies a deployed database.
+When decoding is unavailable, the tests check the player's error message. To also check that playback time advances for H.264 and HLS, use a compatible Chrome executable. Replace the path below with your installed browser.
+
+```sh
+E2E_CHROMIUM=/absolute/path/to/chrome npm --prefix tests/e2e test -- 04-playback.spec.ts
+```

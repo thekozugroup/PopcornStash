@@ -14,6 +14,7 @@ import {useParams, useSearchParams} from 'react-router';
 import {items as itemsApi, libraries as api} from '../api/client';
 import type {Item} from '../api/types';
 import {useLibraries} from '../app/LibrariesProvider';
+import {useRestoreBrowsePosition} from '../app/browsePosition';
 import {useAuth} from '../auth/AuthProvider';
 import {PageHeader} from '../components/PageHeader';
 import {errorMessage} from '../lib/errors';
@@ -82,6 +83,7 @@ function FolderContents({id, folder, libraryName}: {id: string; folder: string; 
     } catch (e) { setError(errorMessage(e, 'More files could not be loaded.')); }
     finally { setBusy(false); }
   };
+  useRestoreBrowsePosition(!pending && !busy, cursor && !error && files.length < 500 ? more : undefined);
   const move = async () => {
     setBusy(true); setError(null);
     try {

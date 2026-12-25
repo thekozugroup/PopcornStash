@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,12 +88,31 @@ fun DownloadDestinationPicker(libraries: List<Library>, selected: String?, onCho
                 containerColor = colors.surface, shape = Popcorn.shapes.panel,
                 shadowElevation = 8.dp,
                 modifier = Modifier.heightIn(max = 320.dp)) {
-                PopcornMenuItem(text = { Text("Sorted automatically") }, onClick = { open = false; onChoose(null) })
+                PopcornChoiceMenuItem("Sorted automatically", selected == null) { open = false; onChoose(null) }
                 libraries.forEach { item ->
-                    PopcornMenuItem(text = { Text(item.name) }, onClick = { open = false; onChoose(item.id) },
-                        leadingIcon = { LucideIcon(LibraryIcons.glyph(item.icon), contentDescription = null, size = 18.dp) })
+                    PopcornChoiceMenuItem(item.name, item.id == selected,
+                        leadingIcon = { LucideIcon(LibraryIcons.glyph(item.icon), contentDescription = null, size = 18.dp) },
+                    ) { open = false; onChoose(item.id) }
                 }
             }
         }
     }
+}
+
+@Composable
+internal fun PopcornChoiceMenuItem(
+    label: String,
+    chosen: Boolean,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    PopcornMenuItem(
+        text = { Text(label, style = Popcorn.type.item) },
+        leadingIcon = leadingIcon,
+        trailingIcon = if (chosen) {
+            { LucideIcon(PopcornIcons.Chosen, contentDescription = null, tint = Popcorn.colors.text, size = 18.dp) }
+        } else null,
+        modifier = Modifier.semantics { selected = chosen },
+        onClick = onClick,
+    )
 }

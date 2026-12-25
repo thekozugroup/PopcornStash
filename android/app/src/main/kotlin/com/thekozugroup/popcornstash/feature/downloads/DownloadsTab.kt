@@ -85,6 +85,7 @@ fun DownloadsTab(
             onEditForm = controller::onEditForm,
             onSubmitEdit = controller::submitEdit,
             onCloseEdit = controller::closeEdit,
+            onResolveDiscard = controller::resolveDiscard,
             onOpenPlace = onOpenPlace ?: { place ->
                 openUrl(web(place.libraryId?.let { "/libraries/${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "/other"))
             },

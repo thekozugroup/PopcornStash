@@ -15,6 +15,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -94,6 +95,27 @@ class ShareRequestTest {
     }
 
     @Test
+    fun changedProviderMetadataRejectsTheSameUriBeforeReading() {
+        Robolectric.setupContentProvider(GalleryProvider::class.java, "test.gallery")
+        val uri = Uri.parse("content://test.gallery/photo/1")
+        val current = describeSharedFile(context.contentResolver, uri, "Shared file")
+        val priorVersions = listOfNotNull(
+            current.copy(size = current.size!! + 1),
+            current.copy(lastModified = current.lastModified!! - 1),
+            current.providerGeneration?.let { current.copy(providerGeneration = it - 1) },
+        )
+        for (saved in priorVersions) {
+            ContentChunkSource(context.contentResolver, uri, saved).use { source ->
+                try {
+                    source.read(0, 1)
+                    fail("Provider no longer describes the confirmed file")
+                } catch (_: SourceChangedException) {
+                }
+            }
+        }
+    }
+
+    @Test
     fun namesLoseFolderPartsAndControlCharacters() {
         assertEquals("a.jpg", cleanFileName("../../a.jpg", "x"))
         assertEquals("ab.jpg", cleanFileName("a\u0000b.jpg", "x"))
@@ -109,8 +131,8 @@ class ShareRequestTest {
         override fun onCreate() = true
 
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor =
-            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, "last_modified")).apply {
-                addRow(arrayOf<Any>("PXL_20261012_181733.jpg", BYTES.size.toLong(), 1_760_000_000_000L))
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, "last_modified", "generation_modified")).apply {
+                addRow(arrayOf<Any>("PXL_20261012_181733.jpg", BYTES.size.toLong(), 1_760_000_000_000L, 12L))
             }
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {

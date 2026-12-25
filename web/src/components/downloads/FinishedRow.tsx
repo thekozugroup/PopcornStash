@@ -6,8 +6,8 @@
  * with Retry when the source can be fetched again (Upload again for a failed
  * browser upload).
  *
- * Under 560px the text column keeps its place beside the thumbnail and the
- * recovery button moves under the outcome, so the file name keeps its width.
+ * In a narrow panel, move recovery under the outcome. At large text sizes
+ * give the name and details the full width below the thumbnail.
  */
 import * as stylex from '@stylexjs/stylex';
 import {colorVars} from '@astryxdesign/core/theme/tokens.stylex';
@@ -16,7 +16,7 @@ import {Link} from '@astryxdesign/core/Link';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Text} from '@astryxdesign/core/Text';
 import {CircleCheck, CircleDashed, CircleX, Inbox, LoaderCircle, CircleMinus, type LucideIcon} from 'lucide-react';
-import {Fragment} from 'react';
+import {Fragment, useRef} from 'react';
 import type {Download, ItemDetail} from '../../api/types';
 import {useLibraries} from '../../app/LibrariesProvider';
 import {formatBytes, formatRelative} from '../../lib/format';
@@ -31,7 +31,8 @@ const styles = stylex.create({
     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
     gridTemplateAreas: {
       default: '"thumb title actions" "thumb body actions"',
-      '@media (max-width: 559px)': '"thumb title actions" "thumb body body"',
+      '@container (17rem <= width < 32rem)': '"thumb title actions" "thumb body body"',
+      '@container (width < 17rem)': '"thumb . actions" "title title title" "body body body"',
     },
     columnGap: {default: 16, '@media (max-width: 559px)': 12},
     rowGap: 4,
@@ -61,6 +62,7 @@ const styles = stylex.create({
   },
   meta: {
     display: 'flex',
+    overflowWrap: 'anywhere',
     flexWrap: 'wrap',
     columnGap: 16,
     rowGap: 2,
@@ -78,7 +80,7 @@ const styles = stylex.create({
     alignItems: 'flex-start',
     gap: 8,
     minWidth: 0,
-    fontSize: 14,
+    fontSize: 'var(--text-supporting-size)',
     lineHeight: 1.45,
     color: colorVars['--color-text-primary'],
   },
@@ -103,10 +105,10 @@ const styles = stylex.create({
     marginBlock: -2,
   },
   recoverEnd: {
-    display: {default: 'flex', '@media (max-width: 559px)': 'none'},
+    display: {default: 'flex', '@container (width < 32rem)': 'none'},
   },
   recoverInline: {
-    display: {default: 'none', '@media (max-width: 559px)': 'flex'},
+    display: {default: 'none', '@container (width < 32rem)': 'flex'},
     marginTop: 4,
   },
 });
@@ -130,7 +132,7 @@ export interface FinishedRowProps {
   onRetry: (download: Download) => void;
   /** Opens the file picker so a failed upload can be sent again. */
   onUploadAgain: () => void;
-  onRemove: (download: Download) => void;
+  onRemove: (download: Download, trigger: HTMLButtonElement | null) => void;
 }
 
 function OutcomeLine({outcome}: {outcome: FinishedOutcome}) {
@@ -182,6 +184,7 @@ function OutcomeLine({outcome}: {outcome: FinishedOutcome}) {
 }
 
 export function FinishedRow({download, items, isOwner, isRetrying, onRetry, onUploadAgain, onRemove}: FinishedRowProps) {
+  const menu = useRef<HTMLButtonElement>(null);
   const {find} = useLibraries();
   const loaded = download.item_ids.map(id => items.get(id));
   const outcome = finishedOutcome(download, find, isOwner);
@@ -227,9 +230,10 @@ export function FinishedRow({download, items, isOwner, isRetrying, onRetry, onUp
       <div {...stylex.props(styles.actions)}>
         {recover ? <span {...stylex.props(styles.recoverEnd)}>{recover}</span> : null}
         <MoreMenu
+          ref={menu}
           label={`More for ${download.name}`}
           alignment="end"
-          items={[{label: 'Remove from list…', variant: 'destructive', onClick: () => onRemove(download)}]}
+          items={[{label: 'Remove from list…', variant: 'destructive', onClick: () => onRemove(download, menu.current)}]}
         />
       </div>
     </div>

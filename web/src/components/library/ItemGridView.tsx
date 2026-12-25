@@ -23,6 +23,13 @@ import {useInfiniteScroll} from './useInfiniteScroll';
 import {usePagedItems, type PagedItemsScope} from './usePagedItems';
 
 const styles = stylex.create({
+  searchActions: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    minWidth: 0,
+    gap: 8,
+  },
   more: {
     display: 'flex',
     flexDirection: 'column',
@@ -52,6 +59,8 @@ export interface ItemGridConfig {
   label: string;
   /** Global search keeps the scope picker available even in an empty library. */
   searchScope?: ReactNode;
+  /** A compact page can surface a settled empty search above the fields. */
+  renderHeader?: (noMatches: boolean) => ReactNode;
   shape: MediaShape;
   /** Plural noun in sentences: "videos", "files". */
   noun: string;
@@ -70,11 +79,14 @@ export function ItemGridView({config}: {config: ItemGridConfig}) {
   const sort = config.sortOptions.some(option => option.value === sortParam) ? (sortParam as ItemSort) : config.defaultSort;
   const favoritesOnly = params.get('fav') === '1';
 
+  const inLibrary = Boolean(config.scope.library_id && !config.searchScope);
   const update = useCallback(
     (change: Record<string, string | null>) => {
       setParams(
         current => {
           const next = new URLSearchParams(current);
+          // Keep a legacy grid open when its last filter is cleared.
+          if (inLibrary) next.set('view', 'all');
           for (const [key, value] of Object.entries(change)) {
             if (value === null || value === '') next.delete(key);
             else next.set(key, value);
@@ -84,7 +96,7 @@ export function ItemGridView({config}: {config: ItemGridConfig}) {
         {replace: true},
       );
     },
-    [setParams],
+    [inLibrary, setParams],
   );
 
   const onQueryChange = useCallback((value: string) => update({q: value || null}), [update]);
@@ -97,17 +109,29 @@ export function ItemGridView({config}: {config: ItemGridConfig}) {
 
   const isFiltered = Boolean(q) || favoritesOnly;
 
+  const isEmpty = !list.isLoading && !list.error && !list.isStale && list.items.length === 0;
   let body: ReactNode;
   if (list.isLoading) {
     body = <MediaGridSkeleton shape={config.shape} count={config.shape === 'poster' ? 18 : 12} />;
   } else if (list.error) {
     body = <LoadError title={`${config.label} could not be loaded`} error={list.error} onRetry={list.retry} />;
-  } else if (list.items.length === 0 && !list.isStale) {
+  } else if (isEmpty) {
+    const searchFavorites = Boolean(config.searchScope && favoritesOnly);
+    const clearSearch = <Button label="Clear search" variant="secondary" onClick={() => update({q: null})} />;
     body = q ? (
       <EmptyPanel
-        title={`No ${config.noun} match “${q}”`}
-        description="Check the spelling, or search for part of the name."
-        actions={<Button label="Clear search" variant="secondary" onClick={() => update({q: null})} />}
+        title={q.length > 28 ? `No matching ${config.noun}` : `No ${config.noun} match “${q}”`}
+        description={searchFavorites
+          ? 'This search only includes your favourites.'
+          : config.searchScope && config.scope.library_id
+            ? 'Try another library or search for part of the name.'
+            : 'Check the spelling, or search for part of the name.'}
+        actions={searchFavorites ? (
+          <div data-search-recovery="" {...stylex.props(styles.searchActions)}>
+            <Button label="Turn off Favourites" variant="primary" onClick={() => update({fav: null})} />
+            {clearSearch}
+          </div>
+        ) : clearSearch}
       />
     ) : favoritesOnly ? (
       <EmptyPanel
@@ -129,6 +153,7 @@ export function ItemGridView({config}: {config: ItemGridConfig}) {
                 key={item.id}
                 href={itemHref(item)}
                 title={displayTitle(item)}
+                showFullTitle={Boolean(config.searchScope)}
                 meta={itemMeta(item)}
                 imageSrc={thumb?.src}
                 imageSrcSet={thumb?.srcSet}
@@ -157,10 +182,11 @@ export function ItemGridView({config}: {config: ItemGridConfig}) {
     );
   }
 
-  const hasItems = !(list.items.length === 0 && !isFiltered && !list.isLoading && !list.isStale && !list.error);
+  const hasItems = !isEmpty || isFiltered;
 
   return (
     <>
+      {config.renderHeader?.(isEmpty && isFiltered)}
       {hasItems || config.searchScope ? (
         <LibraryToolbar
           searchLabel={config.searchScope ? 'Search titles and filenames' : `Search ${config.label}`}

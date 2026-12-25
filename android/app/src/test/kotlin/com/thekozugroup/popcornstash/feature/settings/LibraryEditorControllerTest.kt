@@ -102,6 +102,38 @@ class LibraryEditorControllerTest {
     }
 
     @Test
+    fun folderDraftKeepsItsEditsAndOriginalDefaultsAcrossRefresh() = runTest {
+        serve(F.ownerServer())
+        val editor = editor(folder = "Family 2019")
+        val initial = editor.ready()
+        assertFalse(initial.dirty)
+        editor.setIcon("baby")
+        editor.setName("Kids")
+        val edited = editor.state.value.draft
+        routes.only("GET", "/api/libraries/folders", F.NO_FOLDERS)
+        editor.load()
+        val refreshed = editor.until { it.load == EditorLoad.Ready && it.folders.isEmpty() }
+        assertTrue(refreshed.dirty)
+        assertEquals(edited, refreshed.draft)
+        val original = initial.draft!!
+        editor.setName(original.name)
+        editor.setIcon(original.icon)
+        assertFalse(editor.state.value.dirty)
+    }
+
+    @Test
+    fun touchingDefaultsDoesNotCountAsEditingANewLibrary() = runTest {
+        serve(F.ownerServer())
+        val editor = editor()
+        editor.ready()
+        editor.setIcon("film")
+        editor.setNewFolder("Films")
+        assertTrue(editor.state.value.dirty)
+        editor.setNewFolder("")
+        assertFalse(editor.state.value.dirty)
+    }
+
+    @Test
     fun choosingAnExistingFolderMakesItPrivateUntilTheOwnerChooses() = runTest {
         serve(F.ownerServer())
         val editor = editor()
@@ -156,7 +188,7 @@ class LibraryEditorControllerTest {
         val state = editor.ready()
         assertTrue(state.locked)
         assertEquals("Movies", state.draft!!.name)
-        assertEquals(listOf(Category.Movie), state.draft!!.claims)
+        assertEquals(listOf(Category.Movie), state.draft.claims)
         editor.setType(ContentType.Photos, null)
         assertEquals(ContentType.Video, editor.state.value.draft!!.contentType)
     }

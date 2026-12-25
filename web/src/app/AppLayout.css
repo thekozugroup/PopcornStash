@@ -1,6 +1,28 @@
 @media (max-width: 799px) {
   :root:has([data-kozu-dock]) {
-    scroll-padding-block-end: calc(76px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-block-start: calc(56px + env(safe-area-inset-top, 0px));
+    scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* The mark keeps the same home link when text grows beyond the space
+   between it and Settings. Both circular header actions keep their targets. */
+[data-brand-row] > a:first-child {
+  container: brand / inline-size;
+  flex: 1 1 auto;
+  min-width: var(--kozu-touch-target);
+}
+
+@container brand (width < calc(34px + 6.875rem)) {
+  [data-brand-word] {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-kozu-dock] a[aria-current='page'] {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
   }
 }
 
@@ -19,6 +41,11 @@
   min-width: var(--kozu-touch-target);
   border-radius: 50%;
   color: var(--kozu-ink);
+}
+
+.astryx-app-shell-header button[aria-controls][aria-expanded] svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* Keep the header frost separate so each round control can sample its backdrop. */
@@ -73,6 +100,16 @@
 [data-kozu-dock] a[aria-current='page'] svg,
 .popcorn-settings-button[aria-current='page'] svg {
   stroke-width: 2.4;
+}
+
+[data-kozu-dock] a[aria-current='page'] {
+  background-color: var(--kozu-tint);
+  color: var(--popcorn-selection-ink);
+}
+
+[data-kozu-dock] a:active {
+  background-color: var(--kozu-action);
+  color: var(--kozu-on-action);
 }
 
 [data-kozu-dock] a:focus-visible,

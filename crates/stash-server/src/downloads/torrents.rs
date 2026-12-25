@@ -1017,6 +1017,32 @@ fn verified_selection(files: &mut TorrentFiles, allow_partial: bool) -> ApiResul
     i64::try_from(total).map_err(|_| ApiError::internal())
 }
 
+/// Compare the whole selection before any edits or filtering by completion.
+/// Progress can change while the picker is open without invalidating a review.
+pub(super) fn check_expected_selection(
+    files: &TorrentFiles,
+    expected: Option<Vec<usize>>,
+) -> ApiResult<()> {
+    let Some(mut expected) = expected else {
+        return Ok(());
+    };
+    expected.sort_unstable();
+    expected.dedup();
+    let mut selected: Vec<_> = files
+        .files
+        .iter()
+        .filter(|f| f.selected)
+        .map(|f| f.index)
+        .collect();
+    selected.sort_unstable();
+    if selected != expected {
+        return Err(ApiError::conflict(
+            "The selected files changed. Refresh the file list and review it again.",
+        ));
+    }
+    Ok(())
+}
+
 impl DownloadManager {
     pub async fn finish_verified_files(
         &self,
@@ -1033,24 +1059,7 @@ impl DownloadManager {
             .await
             .map_err(|e| engine_error(&e))?;
         let mut files = snapshot.files;
-        if let Some(mut expected) = expected_selected {
-            // Compare the whole selection before filtering by completion. More data
-            // arriving is fine; another device choosing different files needs review.
-            expected.sort_unstable();
-            expected.dedup();
-            let mut selected: Vec<_> = files
-                .files
-                .iter()
-                .filter(|f| f.selected)
-                .map(|f| f.index)
-                .collect();
-            selected.sort_unstable();
-            if selected != expected {
-                return Err(ApiError::conflict(
-                    "The selected files changed. Refresh the file list and review it again.",
-                ));
-            }
-        }
+        check_expected_selection(&files, expected_selected)?;
         let total = verified_selection(&mut files, true)?;
         if !expected_complete.is_empty() {
             let verified: std::collections::HashSet<_> = files

@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +54,7 @@ fun MediaDisc(
         Box(
             modifier
                 .size(size)
+                .actionFocus(CircleShape, contrastGap = true)
                 .clip(CircleShape)
                 .background(colors.mediaControl)
                 .clickable(role = Role.Button, onClick = onClick)
@@ -65,7 +66,7 @@ fun MediaDisc(
     }
 }
 
-/** Words or a seek bar laid over a picture: a `mediaControl` plate with the panel's 16dp corners, as tall as a disc. */
+/** Keep plates aligned with the discs, growing only when the content needs more room. */
 @Composable
 fun MediaPlate(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val tokens = LocalPlayerTokens.current
@@ -73,7 +74,7 @@ fun MediaPlate(modifier: Modifier = Modifier, content: @Composable RowScope.() -
         modifier
             .clip(Popcorn.shapes.panel)
             .background(Popcorn.colors.mediaControl)
-            .height(tokens.disc)
+            .heightIn(min = tokens.disc)
             .padding(horizontal = tokens.plateHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         content = content,

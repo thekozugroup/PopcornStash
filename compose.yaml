@@ -1,7 +1,7 @@
 # PopcornStash: one container.
 #
 #   cp .env.example .env    # then set STASH_PUBLIC_URL, APPDATA_PATH and STASH_PATH
-#   docker compose up -d
+#   docker compose up -d --build
 #   docker compose logs popcornstash | grep -A 1 "setup code"
 #
 # See docs/deployment.md for HTTPS, Unraid and first run, and docs/vpn.md for torrents.

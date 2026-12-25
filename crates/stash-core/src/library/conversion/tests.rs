@@ -3,6 +3,7 @@ use crate::{
     config::{Config, HwAccel},
     events::EventBus,
     jobs::JobQueue,
+    library::defs,
     media::{MediaService, tools},
     paths::StashLayout,
     settings::SettingsStore,
@@ -134,6 +135,88 @@ async fn policies_are_off_by_default_and_photos_cannot_enable_conversion() {
         .is_err()
     );
     assert!(!run_one(&lib, &CancellationToken::new()).await.unwrap());
+}
+
+#[tokio::test]
+async fn only_one_save_can_change_a_reviewed_policy_even_for_identical_requests() {
+    let (_dir, lib) = harness().await;
+    let id = defs::STARTING_MOVIES;
+    let original = view(&lib, id).await.unwrap();
+    let enabled = Policy {
+        enabled: true,
+        ..Policy::default()
+    };
+    let expected = Some(original.policy_token.as_str());
+    let (a, b) = tokio::join!(
+        save_if_current(&lib, id, enabled.clone(), expected),
+        save_if_current(&lib, id, enabled.clone(), expected)
+    );
+    let saved = match (a, b) {
+        (Ok(saved), Err(CoreError::Conflict(_))) | (Err(CoreError::Conflict(_)), Ok(saved)) => {
+            saved
+        }
+        other => panic!("Expected one save and one conflict: {other:?}"),
+    };
+    assert_eq!(saved.policy, enabled);
+    assert_eq!(policy(&lib.db, id).await.unwrap().1, 1);
+    let unchanged = save_if_current(&lib, id, enabled, Some(&saved.policy_token))
+        .await
+        .unwrap();
+    assert_eq!(unchanged.policy_token, saved.policy_token);
+
+    // Returning to the original values must not resurrect a previous review.
+    let disabled = save_if_current(&lib, id, original.policy.clone(), Some(&saved.policy_token))
+        .await
+        .unwrap();
+    assert_eq!(disabled.policy, original.policy);
+    assert_ne!(disabled.policy_token, original.policy_token);
+    assert_eq!(policy(&lib.db, id).await.unwrap().1, 2);
+    assert!(matches!(
+        retry_if_current(&lib, id, expected).await,
+        Err(CoreError::Conflict(_))
+    ));
+    assert!(matches!(
+        save_if_current(&lib, id, saved.policy, expected).await,
+        Err(CoreError::Conflict(_))
+    ));
+}
+
+#[tokio::test]
+async fn save_and_retry_recheck_the_library_name_after_waiting_for_moves() {
+    let (_dir, lib) = harness().await;
+    let id = defs::STARTING_MOVIES;
+    let reviewed = view(&lib, id).await.unwrap();
+    let expected = Some(reviewed.policy_token.as_str());
+    let guard = lib.lock_moves().await.unwrap();
+    let mut save = std::pin::pin!(save_if_current(
+        &lib,
+        id,
+        Policy {
+            enabled: true,
+            ..Policy::default()
+        },
+        expected
+    ));
+    let mut retry = std::pin::pin!(retry_if_current(&lib, id, expected));
+    assert!(futures::poll!(&mut save).is_pending());
+    assert!(futures::poll!(&mut retry).is_pending());
+    // A name-only edit uses the SQLite write lock without waiting for moves.
+    lib.edit_library(
+        id,
+        defs::EditLibrary {
+            name: Some("Family films".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    drop(guard);
+    assert!(matches!(save.await, Err(CoreError::Conflict(_))));
+    assert!(matches!(retry.await, Err(CoreError::Conflict(_))));
+    let renamed = view(&lib, id).await.unwrap();
+    assert_eq!(renamed.library_name, "Family films");
+    assert_eq!(renamed.policy, reviewed.policy);
+    assert_ne!(renamed.policy_token, reviewed.policy_token);
 }
 
 async fn roundtrip(compute: &str) {

@@ -2,15 +2,20 @@ package com.thekozugroup.popcornstash.share
 
 import android.net.Uri
 import com.thekozugroup.popcornstash.data.api.ApiException
+import com.thekozugroup.popcornstash.data.api.Download
+import com.thekozugroup.popcornstash.data.api.StashEvent
 import com.thekozugroup.popcornstash.data.auth.ServerAddress
 import com.thekozugroup.popcornstash.data.session.Session
 import com.thekozugroup.popcornstash.data.session.SessionState
 import com.thekozugroup.popcornstash.feature.downloads.DetectedLink
+import com.thekozugroup.popcornstash.feature.downloads.DownloadsController
+import com.thekozugroup.popcornstash.feature.downloads.canChooseTorrentFiles
 import com.thekozugroup.popcornstash.feature.downloads.isNoVpnMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -29,7 +34,7 @@ sealed interface ShareSheetState {
         val busy: Boolean = false,
         val error: String? = null,
         /** The download it became, once added. */
-        val addedName: String? = null,
+        val added: Download? = null,
         val libraries: List<com.thekozugroup.popcornstash.data.api.Library> = emptyList(),
         val libraryId: String? = null,
     ) : ShareSheetState
@@ -71,14 +76,14 @@ class ShareController(
 
     init {
         scope.launch {
-            sessions.collect { current ->
+            sessions.collectLatest { current ->
                 when (current) {
                     SessionState.Restoring -> Unit
                     is SessionState.SignedOut -> {
                         session = null
                         _state.value = ShareSheetState.SignedOut
                     }
-                    is SessionState.SignedIn -> if (session?.id != current.session.id) {
+                    is SessionState.SignedIn -> if (session !== current.session) {
                         session = current.session
                         show(current.session)
                     }
@@ -136,22 +141,50 @@ class ShareController(
     /** Adds the shared link to Downloads. */
     fun addLink() {
         val current = _state.value as? ShareSheetState.Link ?: return
-        val api = session?.api ?: return
-        if (current.busy || current.addedName != null) return
+        val owner = activeSession() ?: return
+        if (current.busy || current.added != null) return
         _state.value = current.copy(busy = true, error = null)
         scope.launch {
-            _state.value = try {
-                val download = api.addDownload(current.link.url, libraryId = current.libraryId)
-                current.copy(busy = false, addedName = download.name)
+            try {
+                val download = owner.api.addDownload(current.link.url, libraryId = current.libraryId)
+                if (activeSession() !== owner) return@launch
+                owner.data.apply(StashEvent.DownloadChanged(download))
+                _state.update { (it as? ShareSheetState.Link)?.copy(busy = false, added = download) ?: it }
             } catch (e: ApiException) {
                 val message = if (e.code == "vpn_unavailable") {
                     "Torrents are turned off on this server. Web links and uploads still work."
                 } else {
                     e.message
                 }
-                current.copy(busy = false, error = message)
+                if (activeSession() === owner) {
+                    _state.update { (it as? ShareSheetState.Link)?.copy(busy = false, error = message) ?: it }
+                }
             }
         }
+    }
+
+    private fun activeSession(): Session? =
+        session?.takeIf { (sessions.value as? SessionState.SignedIn)?.session === it }
+
+    /** Prepare the same picker the Downloads tab hosts. Never route by name or list position. */
+    internal fun reviewFiles(added: Download, downloadsFor: (Session) -> DownloadsController): Boolean {
+        val current = _state.value as? ShareSheetState.Link ?: return false
+        val owner = activeSession() ?: return false
+        if (current.added !== added || current.busy || !added.canChooseTorrentFiles()) return false
+        val downloads = downloadsFor(owner)
+        val picker = downloads.torrentFiles
+        val previous = picker.state.value
+        if (downloads.state.value.add?.busy == true || previous?.busy == true) {
+            _state.value = current.copy(error = "Downloads is finishing another action. Try again in a moment.")
+            return false
+        }
+        if (previous?.download?.id == added.id) return true
+        if (previous != null && (previous.changed || previous.filtersPending)) {
+            _state.value = current.copy(error = "Finish your other file choices in Downloads first.")
+            return false
+        }
+        picker.open(added)
+        return true
     }
 
     /** Starts uploading the shared files as the signed-in person; true when the job was started. */

@@ -78,7 +78,7 @@ const localTokens: Record<string, TokenValue> = {
   '--popcorn-accent-hover': [graphite[900], graphite[200]],
   '--popcorn-accent-pressed': [graphite[950], graphite[300]],
   '--popcorn-accent-hover-tint': [graphite[950], graphite[300]],
-  '--popcorn-progress-track': [graphite[300], graphite[950]],
+  '--popcorn-progress-track': [graphite[300], graphite[600]],
   '--popcorn-control-well': 'var(--kozu-subtle)',
   '--popcorn-item-size': '0.9375rem',
   '--popcorn-radius-media': '10px',

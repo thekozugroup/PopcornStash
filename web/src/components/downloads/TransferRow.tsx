@@ -27,12 +27,12 @@ const styles = stylex.create({
     columnGap: {default: 16, '@media (max-width: 559px)': 12},
     rowGap: 6,
     alignItems: 'center',
-    paddingBlock: {default: 20, '@media (max-width: 559px)': 16},
+    paddingBlock: {default: 20, '@media (max-width: 559px)': 12},
     paddingInline: {default: 20, '@media (max-width: 559px)': 16},
   },
   icon: {
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '1 / 3'},
-    alignSelf: {default: 'center', '@media (max-width: 559px)': 'start'},
+    gridRow: {default: 'auto', '@container (17rem <= width < 32rem)': '1 / 3', '@container (width < 17rem)': '1'},
+    alignSelf: {default: 'center', '@container (width < 17rem)': 'start'},
     display: 'grid',
     placeItems: 'center',
     width: {default: 64, '@media (max-width: 559px)': 40},
@@ -49,14 +49,14 @@ const styles = stylex.create({
     overflow: 'hidden',
   },
   body: {
-    display: {default: 'flex', '@media (max-width: 559px)': 'contents'},
+    display: {default: 'flex', '@container (width < 32rem)': 'contents'},
     flexDirection: 'column',
     gap: 10,
     minWidth: 0,
   },
   stateLine: {
-    gridColumn: {default: 'auto', '@media (max-width: 559px)': '2 / 4'},
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '2'},
+    gridColumn: {default: 'auto', '@container (17rem <= width < 32rem)': '2 / 4', '@container (width < 17rem)': '1 / -1'},
+    gridRow: {default: 'auto', '@container (width < 32rem)': '2'},
     display: 'flex',
     alignItems: 'center',
     flexWrap: 'wrap',
@@ -66,14 +66,15 @@ const styles = stylex.create({
   },
   stateText: {
     minWidth: 0,
+    overflowWrap: 'anywhere',
   },
   percent: {
     flexShrink: 0,
     fontVariantNumeric: 'tabular-nums',
   },
   titleLine: {
-    gridColumn: {default: 'auto', '@media (max-width: 559px)': '2 / -1'},
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '1'},
+    gridColumn: {default: 'auto', '@container (width < 32rem)': '2 / -1'},
+    gridRow: {default: 'auto', '@container (width < 32rem)': '1'},
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -82,6 +83,7 @@ const styles = stylex.create({
   },
   telemetry: {
     display: 'flex',
+    minWidth: 0,
     alignItems: 'center',
     gap: 4,
     flexWrap: 'wrap',
@@ -102,24 +104,25 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   actions: {
-    gridColumn: {default: 'auto', '@media (max-width: 559px)': '1 / -1'},
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '5'},
+    gridColumn: {default: 'auto', '@container (width < 32rem)': '1 / -1'},
+    gridRow: {default: 'auto', '@container (width < 32rem)': '5'},
     display: 'flex',
     flexWrap: 'wrap',
     justifyContent: 'flex-end',
     alignItems: 'center',
-    gap: 4,
+    gap: 8,
   },
   error: {
     color: colorVars['--color-error'],
   },
   progress: {
-    gridColumn: {default: 'auto', '@media (max-width: 559px)': '2 / 4'},
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '3'},
+    gridColumn: {default: 'auto', '@container (17rem <= width < 32rem)': '2 / 4', '@container (width < 17rem)': '1 / -1'},
+    gridRow: {default: 'auto', '@container (width < 32rem)': '3'},
   },
   note: {
-    gridColumn: {default: 'auto', '@media (max-width: 559px)': '2 / 4'},
-    gridRow: {default: 'auto', '@media (max-width: 559px)': '4'},
+    gridColumn: {default: 'auto', '@container (17rem <= width < 32rem)': '2 / 4', '@container (width < 17rem)': '1 / -1'},
+    gridRow: {default: 'auto', '@container (width < 32rem)': '4'},
+    overflowWrap: 'anywhere',
   },
 });
 
@@ -130,8 +133,8 @@ export interface TransferRowProps {
   name: string;
   /** One changing status, for example "Downloading". */
   stateText: ReactNode;
-  /** 0..1, or null when the size is unknown. */
-  progress: number | null;
+  /** 0..1, null for unknown size, undefined before transfer starts. */
+  progress: number | null | undefined;
   tone?: TransferTone;
   /** Short metadata entries: size, speed, time left, peers. */
   meta?: (string | null | undefined | false)[];
@@ -147,7 +150,7 @@ const BAR_VARIANT = {active: 'accent', paused: 'neutral', failed: 'error'} as co
 
 export function TransferRow({icon: Icon, name, stateText, progress, tone = 'active', meta = [], telemetry, detail, note, actions}: TransferRowProps) {
   const entries = meta.filter((entry): entry is string => Boolean(entry));
-  const hasSize = progress !== null && Number.isFinite(progress);
+  const hasSize = progress != null && Number.isFinite(progress);
   return (
     <div {...stylex.props(styles.row)}>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
@@ -161,20 +164,20 @@ export function TransferRow({icon: Icon, name, stateText, progress, tone = 'acti
           <Text type="supporting" color="secondary" xstyle={styles.stateText}>
             {stateText}
           </Text>
-          {hasSize || telemetry ? <div {...stylex.props(styles.telemetry)}>
+          {hasSize || telemetry ? <div data-transfer-metrics {...stylex.props(styles.telemetry)}>
             {hasSize ? <span {...stylex.props(styles.percent)} aria-label={`${formatPercent(progress)} complete`}><Badge variant="neutral" label={formatPercent(progress)} /></span> : null}
             {telemetry}
           </div> : null}
           {entries.length > 0 ? <ul {...stylex.props(styles.meta)}>{entries.map(entry => <li key={entry}>{entry}</li>)}</ul> : null}
         </div>
-        <div data-kozu-transfer-progress={hasSize ? tone : undefined} {...stylex.props(styles.progress)}><ProgressBar
+        {progress !== undefined && <div data-kozu-transfer-progress={hasSize ? tone : undefined} {...stylex.props(styles.progress)}><ProgressBar
           label={`${name} progress`}
           isLabelHidden
           value={hasSize ? Math.round((progress ?? 0) * 1000) / 10 : 0}
           max={100}
           isIndeterminate={!hasSize && tone === 'active'}
           variant={BAR_VARIANT[tone]}
-        /></div>
+        /></div>}
         {note ? (
           <Text type="supporting" as="p" xstyle={[styles.note, tone === 'failed' && styles.error]}>
             {note}

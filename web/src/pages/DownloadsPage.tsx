@@ -5,8 +5,7 @@
  * and .torrent pickers, and the VPN line when torrents are affected. Then
  * In progress (torrents, web downloads and browser uploads together, live
  * from `download` events and the upload queue) and Finished (where each
- * download's files went). Files dropped anywhere in the app arrive here as
- * `location.state.droppedFiles` and start uploading straight away.
+ * download's files went). Drops and shares arrive via a one-use token.
  */
 import {SuccessMessage} from '../components/SuccessMessage';
 import * as stylex from '@stylexjs/stylex';
@@ -17,19 +16,21 @@ import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
 import {ToggleButton} from '@astryxdesign/core/ToggleButton';
-import {Layers} from 'lucide-react';
+import {useAppShellMobile} from '@astryxdesign/core/AppShell';
+import {Check, Layers} from 'lucide-react';
 import {useToast} from '@astryxdesign/core/Toast';
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {useLocation, useNavigate, useSearchParams} from 'react-router';
-import {ApiError, downloads as downloadsApi} from '../api/client';
+import {useBlocker, useLocation, useSearchParams} from 'react-router';
+import {ApiError, downloads as downloadsApi, type DownloadSession} from '../api/client';
 import type {Download, Library} from '../api/types';
 import {useLibraries} from '../app/LibrariesProvider';
 import {useAuth} from '../auth/AuthProvider';
 import {AddPanel} from '../components/downloads/AddPanel';
 import {TorrentFilesDialog} from '../components/downloads/TorrentFilesDialog';
 import {DownloadRow} from '../components/downloads/DownloadRow';
+import {dismissDownloadDialog, restoreDownloadFocus} from '../components/downloads/downloadDialog';
 import {DownloadsEmpty} from '../components/downloads/DownloadsEmpty';
-import {isActive} from '../components/downloads/downloadText';
+import {canRetry, downloadActionError, isActive} from '../components/downloads/downloadText';
 import {FinishedRow} from '../components/downloads/FinishedRow';
 import {ListSkeleton} from '../components/downloads/ListSkeleton';
 import {RemoveDownloadDialog} from '../components/downloads/RemoveDownloadDialog';
@@ -37,10 +38,15 @@ import {rowStyles} from '../components/downloads/TransferRow';
 import {useDownloadItems} from '../components/downloads/useDownloadItems';
 import {useDownloads} from '../components/downloads/useDownloads';
 import {PageHeader} from '../components/PageHeader';
+import {StatusTag} from '../components/StatusTag';
+import {showsProtectedStatus} from '../lib/vpn';
+import {sameSession, useFileHandoff} from '../components/uploads/fileHandoff';
+import {releaseSharedCopy, sharedRecordOf} from '../components/uploads/sharedFiles';
 import {UploadRow} from '../components/uploads/UploadRow';
 import {
   addFiles,
   cancelUpload,
+  onAlreadyComplete,
   onUploaded,
   restoreInterrupted,
   useUploadQueue,
@@ -66,20 +72,25 @@ const styles = stylex.create({
     minWidth: 0,
   },
   sectionHeader: {
+    containerType: 'inline-size',
     display: 'flex',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 12,
+    overflowWrap: 'anywhere',
+    columnGap: 12,
+    rowGap: 0,
   },
   count: {
     fontVariantNumeric: 'tabular-nums',
   },
-  layoutOptions: {marginInlineStart: 'auto'},
+  layoutOptions: {marginInlineStart: 'auto', minWidth: 0, maxWidth: '100%'},
+  headerAction: {height: 'auto', minHeight: 'var(--kozu-touch-target)', whiteSpace: 'normal'},
   group: {
     paddingBlock: 12,
   },
   groupHeading: {paddingBlock: 8, paddingInline: 16, overflowWrap: 'anywhere'},
   panel: {
+    containerType: 'inline-size',
     borderRadius: 'var(--radius-container)',
     backgroundColor: colorVars['--color-background-muted'],
     overflow: 'clip',
@@ -95,9 +106,6 @@ const styles = stylex.create({
     paddingBlock: 12,
   },
 });
-
-/** Dropped-file batches already handled (StrictMode runs effects twice). */
-const handledDrops = new WeakSet<object>();
 
 function isTorrentFile(file: File): boolean {
   return file.name.toLowerCase().endsWith('.torrent');
@@ -152,19 +160,21 @@ function TransferList({entries, libraries, grouped, label}: {
 }
 
 export default function DownloadsPage() {
-  const {isOwner, user} = useAuth();
+  const {isOwner, user, downloadSession} = useAuth();
   const userId = user?.id ?? null;
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const grouped = params.get('group') === 'library';
   const {libraries} = useLibraries();
-  const navigate = useNavigate();
+  const handoff = useFileHandoff();
   const showToast = useToast();
   const vpn = useVpnStatus();
+  const {isMobile} = useAppShellMobile();
   const data = useDownloads();
   const {upsert, remove: removeLocal} = data;
   const queue = useUploadQueue();
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const linkInputRef = useRef<HTMLInputElement>(null);
 
   const [filesTargetId, setFilesTargetId] = useState<string | null>(null);
   const filesTarget = data.items.find(item => item.id === filesTargetId && isActive(item));
@@ -175,8 +185,38 @@ export default function DownloadsPage() {
   const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set());
   const [isAddingTorrents, setIsAddingTorrents] = useState(false);
   const [finishedShown, setFinishedShown] = useState(FINISHED_PAGE);
+  const origin = useRef<HTMLElement | null>(null);
+  const progressHeading = useRef<HTMLHeadingElement>(null);
+  const dialogOpen = !!(filesTarget || removeTarget || cancelTarget);
+  const blocker = useBlocker(({historyAction}) => dialogOpen && historyAction === 'POP');
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    blocker.reset();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-download-dialog][open]');
+    if (dialog) dismissDownloadDialog(dialog);
+  }, [blocker]);
 
-  const active = useMemo(() => data.items.filter(isActive).sort(byNewest), [data.items]);
+  // A live update can finish or remove the torrent while its dialog is open.
+  if (filesTargetId && !filesTarget) setFilesTargetId(null);
+  useEffect(() => {
+    if (dialogOpen || !origin.current) return;
+    restoreDownloadFocus(origin.current, progressHeading.current ?? linkInputRef.current);
+    origin.current = null;
+  }, [dialogOpen]);
+
+  const openFiles = useCallback((download: Download, trigger: HTMLButtonElement | null) => {
+    origin.current = trigger ?? progressHeading.current ?? linkInputRef.current;
+    setFilesTargetId(download.id);
+  }, []);
+  const openRemove = (download: Download, trigger: HTMLButtonElement | null) => {
+    origin.current = trigger ?? progressHeading.current;
+    setRemoveTarget(download);
+  };
+
+  const active = useMemo(() => {
+    const local = new Set(queue.map(entry => entry.uploadId));
+    return data.items.filter(item => isActive(item) && (item.kind !== 'upload' || !local.has(item.id))).sort(byNewest);
+  }, [data.items, queue]);
   const finished = useMemo(() => data.items.filter(item => !isActive(item)).sort(byFinished), [data.items]);
   const items = useDownloadItems(finished);
 
@@ -192,21 +232,32 @@ export default function DownloadsPage() {
   }, [upsert, userId]);
 
   const addTorrents = useCallback(
-    async (files: File[], destination = libraryId) => {
+    async (files: File[], session: DownloadSession | null, destination: string, trigger: HTMLButtonElement | null) => {
+      if (!session) return;
       setIsAddingTorrents(true);
       let added = 0;
       try {
         for (const file of files) {
+          if (!sameSession(session, downloadSession())) return;
+          const shared = sharedRecordOf(file);
+          if (shared && shared.userId !== session.userId) return;
           if (file.size > TORRENT_MAX_BYTES) {
             toastError(`${file.name} is larger than 10 MB, so it is not a .torrent file PopcornStash can read.`);
             continue;
           }
           try {
-            const next = await downloadsApi.addTorrent(file, destination || undefined);
+            const next = await downloadsApi.addTorrent(file, session, destination || undefined);
+            if (!sameSession(session, downloadSession())) return;
+            if (shared) void releaseSharedCopy(shared);
             upsert(next);
-            if (added === 0) setFilesTargetId(next.id);
+            if (added === 0) openFiles(next, trigger);
             added += 1;
           } catch (error) {
+            if (!sameSession(session, downloadSession())) return;
+            if (error instanceof ApiError && (error.status === 401 || error.field === 'expected_user_id')) {
+              toastError(error.message);
+              return;
+            }
             const fallback =
               error instanceof ApiError && error.code === 'vpn_unavailable'
                 ? 'Torrents are turned off on this server. Web links and uploads still work.'
@@ -219,22 +270,19 @@ export default function DownloadsPage() {
       }
       if (added > 0) showToast({body: added === 1 ? 'Torrent added.' : `${formatCount(added, 'torrent')} added.`});
     },
-    [showToast, toastError, upsert, libraryId],
+    [showToast, toastError, upsert, openFiles, downloadSession],
   );
 
   const handleFiles = useCallback(
-    (files: File[], destination = libraryId) => {
+    (files: File[], session: DownloadSession | null, destination = libraryId, trigger: HTMLButtonElement | null = null) => {
+      if (!session || !sameSession(session, downloadSession())) return;
       const torrents = files.filter(isTorrentFile);
       const others = files.filter(file => !isTorrentFile(file));
-      if (others.length > 0 && userId) {
-        const result = addFiles(others, userId, destination || undefined);
+      if (others.length > 0) {
+        const result = addFiles(others, session.userId, destination || undefined);
         const messages: string[] = [];
         if (result.started > 0) {
-          messages.push(
-            result.started === 1 && others.length === 1
-              ? `Uploading ${others[0]?.name ?? 'the file'}.`
-              : `Uploading ${formatCount(result.started, 'file')}.`,
-          );
+          messages.push(`Uploading ${formatCount(result.started, 'file')}.`);
         }
         if (result.resumed > 0) {
           messages.push(
@@ -250,38 +298,44 @@ export default function DownloadsPage() {
         }
         if (messages.length > 0) showToast({body: messages.join(' ')});
       }
-      if (torrents.length > 0) void addTorrents(torrents, destination);
+      if (torrents.length > 0) void addTorrents(torrents, session, destination, trigger);
     },
-    [addTorrents, showToast, userId, libraryId],
+    [addTorrents, showToast, downloadSession, libraryId],
   );
 
-  // Files dropped anywhere in the app arrive through router state.
-  useEffect(() => {
-    const state = location.state as {droppedFiles?: unknown; libraryId?: string} | null;
-    if (!state || !Array.isArray(state.droppedFiles) || handledDrops.has(state)) return;
-    handledDrops.add(state);
-    const files = state.droppedFiles.filter((file): file is File => file instanceof File);
-    // Start the uploads after this render settles.
-    if (files.length > 0) queueMicrotask(() => handleFiles(files, state.libraryId));
-    navigate(`${location.pathname}${location.search}`, {replace: true, state: null});
-  }, [location.state, location.pathname, location.search, navigate, handleFiles]);
+  useEffect(() => handoff.receive(location.state, downloadSession, handleFiles),
+    [handoff, location.state, downloadSession, handleFiles]);
 
   const retry = async (download: Download) => {
+    const session = downloadSession();
+    if (!session || !canRetry(download) || retrying.has(download.id)) return;
     setRetrying(current => new Set(current).add(download.id));
     try {
-      upsert(await downloadsApi.resume(download.id));
+      const resumed = await downloadsApi.resume(download.id);
+      if (!session.signal.aborted) upsert(resumed);
     } catch (error) {
-      const cannotResume = error instanceof ApiError && [400, 404, 409].includes(error.status);
-      if (!cannotResume) {
-        toastError(errorMessage(error, 'The download could not be retried. Try again.'));
+      if (session.signal.aborted) return;
+      // HTTP resumes in place. A missing row or an unrelated conflict must never create a duplicate.
+      const readd = download.kind === 'torrent' && error instanceof ApiError && error.status === 409
+        && error.message === 'This download cannot be resumed. Add it again.';
+      if (!readd) {
+        toastError(downloadActionError('restart', error));
       } else {
         // The server cannot restart this one in place: add the same link again.
         try {
-          upsert(await downloadsApi.create({url: download.source, ...(download.library_id ? {library_id: download.library_id} : {})}));
-          await downloadsApi.remove(download.id, false).catch(() => undefined);
-          removeLocal(download.id);
+          const next = await downloadsApi.create({url: download.source, ...(download.library_id ? {library_id: download.library_id} : {})}, session);
+          if (session.signal.aborted) return;
+          upsert(next);
+          if (next.id === download.id) return;
+          try {
+            await downloadsApi.remove(download.id, false);
+            removeLocal(download.id);
+          } catch (removeError) {
+            if (removeError instanceof ApiError && removeError.status === 404) removeLocal(download.id);
+            else toastError('Added again. Couldn’t remove the previous entry.');
+          }
         } catch (second) {
-          toastError(errorMessage(second, 'The download could not be retried. Try again.'));
+          if (!session.signal.aborted) toastError(downloadActionError('restart', second));
         }
       }
     } finally {
@@ -293,11 +347,26 @@ export default function DownloadsPage() {
     }
   };
 
+  // A cancellation or recovery can reveal completion without returning a Download.
+  const {reload} = data;
+  useEffect(() => onAlreadyComplete(() => {
+    showToast({body: 'Upload already finished.'});
+    reload();
+  }), [reload, showToast]);
+
   const confirmCancelUpload = async () => {
     if (!cancelTarget) return;
     setIsCancelling(true);
     try {
-      await cancelUpload(cancelTarget.key);
+      const result = await cancelUpload(cancelTarget.key);
+      if (result === 'publishing') {
+        showToast({body: 'The server is already saving this upload. Check its status in Downloads.'});
+      } else if (result === 'unconfirmed') {
+        toastError('Could not confirm cancellation. Check Finished before uploading again.');
+        reload();
+      } else if (result === 'stopped') {
+        showToast({body: 'Upload stopped in this browser.'});
+      }
     } finally {
       setIsCancelling(false);
       setCancelTarget(null);
@@ -311,7 +380,12 @@ export default function DownloadsPage() {
 
   return (
     <>
-      <PageHeader title="Downloads" />
+      <PageHeader
+        title="Downloads"
+        status={isMobile && showsProtectedStatus(vpn.status, vpn.isUnavailable, data.status === 'error') ? (
+          <StatusTag tone="connected" wrap>VPN protected</StatusTag>
+        ) : null}
+      />
 
       {filesTarget && <TorrentFilesDialog
         key={filesTarget.id}
@@ -330,14 +404,15 @@ export default function DownloadsPage() {
         vpnUnavailable={vpn.isUnavailable}
         isServerQuiet={data.status === 'error'}
         uploadInputRef={uploadInputRef}
+        linkInputRef={linkInputRef}
         isAddingTorrents={isAddingTorrents}
-        onAdded={download => {
+        onAdded={(download, trigger) => {
           upsert(download);
-          if (download.kind === 'torrent') setFilesTargetId(download.id);
+          if (download.kind === 'torrent') openFiles(download, trigger);
           showToast({body: <SuccessMessage>Added {download.name}.</SuccessMessage>});
         }}
-        onPickFiles={handleFiles}
-        onPickTorrents={files => void addTorrents(files)}
+        onPickFiles={(files, trigger) => handleFiles(files, downloadSession(), libraryId, trigger)}
+        onPickTorrents={(files, trigger) => void addTorrents(files, downloadSession(), libraryId, trigger)}
       />
 
       <div {...stylex.props(styles.sections)}>
@@ -356,7 +431,7 @@ export default function DownloadsPage() {
         {data.status === 'loading' || inProgressCount > 0 || (isReady && hasAnything) ? (
           <section aria-labelledby="in-progress-title" {...stylex.props(styles.section)}>
             <div {...stylex.props(styles.sectionHeader)}>
-              <Heading level={2} id="in-progress-title">
+              <Heading ref={progressHeading} tabIndex={-1} level={2} id="in-progress-title">
                 In progress
               </Heading>
               {inProgressCount > 0 ? (
@@ -365,7 +440,7 @@ export default function DownloadsPage() {
                 </Text>
               ) : null}
               {hasAnything ? <div {...stylex.props(styles.layoutOptions)}>
-                <ToggleButton className="popcorn-filter" label="Group by library" icon={<Layers size={16} aria-hidden="true" />} isPressed={grouped}
+                <ToggleButton xstyle={styles.headerAction} className="popcorn-filter" label="Group by library" aria-label="Group by library" icon={grouped ? <Check size={16} strokeWidth={2.25} aria-hidden="true" /> : <Layers size={16} aria-hidden="true" />} isPressed={grouped}
                   onPressedChange={pressed => setParams(current => {
                     const next = new URLSearchParams(current);
                     if (pressed) next.set('group', 'library');
@@ -379,11 +454,14 @@ export default function DownloadsPage() {
                 <TransferList grouped={grouped} libraries={libraries ?? []} label="in-progress-title" entries={[
                   ...queue.map(entry => ({
                     key: `upload-${entry.key}`, libraryId: entry.libraryId,
-                    row: <UploadRow entry={entry} onChooseAgain={() => uploadInputRef.current?.click()} onCancel={setCancelTarget} />,
+                    row: <UploadRow entry={entry} onChooseAgain={() => uploadInputRef.current?.click()} onCancel={item => {
+                      origin.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : progressHeading.current;
+                      setCancelTarget(item);
+                    }} />,
                   })),
                   ...active.map(download => ({
                     key: download.id, libraryId: download.library_id,
-                    row: <DownloadRow onFiles={item => setFilesTargetId(item.id)} download={download} onChanged={upsert} onRemove={setRemoveTarget} onError={toastError} />,
+                    row: <DownloadRow onFiles={openFiles} download={download} onChanged={upsert} onRemove={openRemove} onError={toastError} />,
                   })),
                 ]} />
               ) : data.status === 'loading' ? (
@@ -407,7 +485,7 @@ export default function DownloadsPage() {
                 {finished.length}
               </Text>
               {isOwner ? <div {...stylex.props(styles.layoutOptions)}>
-                <Button label="Clean completed files" variant="ghost" href="/clean?folder=Downloads%2FCompleted" />
+                <Button xstyle={styles.headerAction} label="Clean completed files" variant="ghost" href="/clean?folder=Downloads%2FCompleted" />
               </div> : null}
             </div>
             {finished.length > 0 ? (
@@ -415,7 +493,7 @@ export default function DownloadsPage() {
                 <TransferList grouped={grouped} libraries={libraries ?? []} label="finished-title" entries={visibleFinished.map(download => ({
                   key: download.id, libraryId: download.library_id,
                   row: <FinishedRow download={download} items={items} isOwner={isOwner} isRetrying={retrying.has(download.id)}
-                    onRetry={item => void retry(item)} onUploadAgain={() => uploadInputRef.current?.click()} onRemove={setRemoveTarget} />,
+                    onRetry={item => void retry(item)} onUploadAgain={() => uploadInputRef.current?.click()} onRemove={openRemove} />,
                 }))} />
                 {finished.length > visibleFinished.length ? (
                   <div {...stylex.props(styles.more)}>
@@ -441,12 +519,13 @@ export default function DownloadsPage() {
         }}
       />
       <AlertDialog
+        data-download-dialog
         isOpen={cancelTarget !== null}
         onOpenChange={open => {
           if (!open && !isCancelling) setCancelTarget(null);
         }}
         title={cancelTarget?.state === 'interrupted' ? 'Discard this upload?' : 'Cancel this upload?'}
-        description={`The part of ${cancelTarget?.name ?? 'this file'} already sent is deleted from the server. To add the file later, upload it again.`}
+        description={`Stop uploading ${cancelTarget?.name ?? 'this file'} and ask the server to discard any partial upload. Finished files stay on the server.`}
         actionLabel={cancelTarget?.state === 'interrupted' ? 'Discard upload' : 'Cancel upload'}
         cancelLabel="Keep it"
         actionVariant="primary"

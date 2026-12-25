@@ -60,7 +60,52 @@ textarea {
 /* Compact single-line controls without resizing navigation, list items,
    or the player. Astryx uses this token for both height and selector padding. */
 :is(.astryx-text-input, .astryx-selector, .astryx-button)[data-size='md'] {
-  --size-element-md: var(--popcorn-control-height);
+  --size-element-md: max(var(--popcorn-control-height), 1.75rem);
+}
+
+/* At a narrow width the labels fit on one line without their decorative icons. */
+@container (15rem <= width < 18rem) {
+  [data-download-sources] .astryx-button span:has(> svg.lucide) {
+    display: none;
+  }
+}
+
+/* Give the trailing clear action its own 48px square, without taking space
+   from the editable text or increasing the visible height of the field. */
+.astryx-text-input .astryx-input-clear-button {
+  width: var(--kozu-touch-target);
+  min-width: var(--kozu-touch-target);
+  height: var(--kozu-touch-target);
+  margin-inline-end: -12px;
+  margin-block: -4px;
+}
+
+/* Allow for the open list's fractional transform on touch devices. */
+.astryx-selector-option-row[role='option'] {
+  min-height: calc(var(--kozu-touch-target) + 1px);
+}
+
+[role='menu'] :is([role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio']) {
+  min-height: var(--kozu-touch-target);
+}
+
+.astryx-selector-option-row [class~='astryx-selector-option'] span,
+.astryx-selector[data-variant='input'] [role='combobox'] > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.astryx-selector[data-variant='input'] {
+  min-height: var(--size-element-md);
+  height: auto;
+}
+
+[data-popcorn-auth] .astryx-button {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--kozu-touch-target);
+  padding-block: 10px;
+  white-space: normal;
 }
 
 /* Extend the pressable edge to 48px. These wrappers are already positioned.
@@ -73,11 +118,12 @@ textarea {
   inset-inline: min(0px, (100% - var(--kozu-touch-target)) / 2);
 }
 
-/* Let the inset fill define resting fields. Keep Astryx's status, hover,
-   high-contrast and forced-colour edges, including the space for the border. */
+/* A single baseline distinguishes editable wells on similar neutral fills.
+   Keep the full Astryx edge for active, error and high-contrast states. */
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
   :is(.astryx-text-input, .astryx-text-area, .astryx-selector[data-variant='input']):not([data-status], :hover, :focus-within) {
     border-color: transparent;
+    border-bottom-color: var(--kozu-field-edge);
   }
 }
 
@@ -91,6 +137,10 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .astryx-button:is(:active, [data-astryx-press='on']) {
+    transform: none;
+  }
+
   *,
   *::before,
   *::after {

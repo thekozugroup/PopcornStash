@@ -39,11 +39,11 @@ export function RemoveDownloadDialog({download, onClose, onRemoved}: RemoveDownl
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<Download | null>(download);
 
-  // Reset the form for each download the dialog opens for.
-  if (download && download.id !== shown?.id) {
-    setShown(download);
-    setDeleteFiles(false);
-    setError(null);
+  // Keep the download for the closing animation, but never carry consent across openings.
+  if (download?.id !== shown?.id) {
+    if (download) setShown(download);
+    if (deleteFiles) setDeleteFiles(false);
+    if (error !== null) setError(null);
   }
 
   const current = download ?? shown;
@@ -73,6 +73,7 @@ export function RemoveDownloadDialog({download, onClose, onRemoved}: RemoveDownl
 
   return (
     <Dialog
+      data-download-dialog
       isOpen={download !== null}
       onOpenChange={open => {
         if (!open && !isBusy) onClose();

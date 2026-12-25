@@ -34,7 +34,7 @@ test('review choices survive polling, Skip affects one file, and Finish requires
     expect(route.request().method()).toBe('POST');
     mutations.push(path);
     if (path === 'start') {
-      expect(route.request().postDataJSON()).toEqual({indices: [0, 1, 2]});
+      expect(route.request().postDataJSON()).toEqual({indices: [0, 1, 2], expected_selected: [0, 1, 2]});
       review = false;
       download.state = 'downloading';
       download.error = null;
@@ -43,6 +43,7 @@ test('review choices survive polling, Skip affects one file, and Finish requires
       return route.fulfill({json: download});
     }
     if (path === 'files/2/skip') {
+      expect(route.request().postDataJSON()).toEqual({});
       files[2]!.selected = false;
       return route.fulfill({status: 204});
     }
@@ -79,31 +80,41 @@ test('review choices survive polling, Skip affects one file, and Finish requires
   await page.goto('/downloads');
   await page.getByRole('button', {name: 'Review files for Transfer fixture'}).click();
   const picker = page.getByRole('dialog');
-  const choice = picker.getByRole('checkbox', {name: 'a.bin', exact: true});
+  await expect(picker).toHaveAccessibleName('Review torrent');
+  const fileList = picker.getByRole('list', {name: 'Torrent files', exact: true});
+  const choice = fileList.getByRole('checkbox', {name: 'a.bin', exact: true});
+  const start = picker.getByRole('button', {name: 'Start download', exact: true});
+  await expect(choice).toBeChecked();
   await choice.uncheck();
   const search = picker.getByRole('textbox', {name: 'Find files in this torrent'});
   await search.fill('a.bin');
+  await expect(fileList.getByRole('checkbox')).toHaveCount(1);
+  await expect(picker.getByText('2 of 3 selected · 200 B', {exact: true})).toBeVisible();
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', {configurable: true, value: true});
     document.dispatchEvent(new Event('visibilitychange'));
   });
+  await expect(start).toBeDisabled();
   const firstRead = reads;
   await page.evaluate(() => {
     Reflect.deleteProperty(document, 'hidden');
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect.poll(() => reads).toBeGreaterThan(firstRead);
+  await expect(start).toBeEnabled();
   await expect(search).toHaveValue('a.bin');
   await expect(choice).not.toBeChecked();
   await search.fill('');
+  await expect(fileList.getByRole('checkbox', {checked: true})).toHaveCount(2);
   await choice.check();
-  await picker.getByRole('button', {name: 'Start download'}).click();
-  const fileRow = (path: string) => picker.getByRole('listitem').filter({has: page.getByText(path, {exact: true})});
+  await start.click();
+  await expect(picker).toHaveAccessibleName('Torrent files');
+  const fileRow = (path: string) => fileList.getByRole('listitem').filter({has: page.getByText(path, {exact: true})});
   await expect(fileRow('b.bin')).toContainText('15%');
   const first = fileRow('a.bin').getByRole('group', {name: 'a.bin', exact: true});
-  await expect(first).toHaveAccessibleDescription('Complete · 100 B');
+  await expect(first).toHaveAccessibleDescription('Complete 100 B');
   const nameBox = await first.getByText('a.bin', {exact: true}).boundingBox();
-  const statusBox = await first.getByText('Complete · 100 B', {exact: true}).boundingBox();
+  const statusBox = await first.getByText('Complete 100 B', {exact: true}).boundingBox();
   expect(nameBox).not.toBeNull();
   expect(statusBox).not.toBeNull();
   expect(statusBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height);
@@ -118,12 +129,15 @@ test('review choices survive polling, Skip affects one file, and Finish requires
   // Losing one selected file's status must retire even an already-open confirmation.
   dropProgress = true;
   await expect(confirm).toHaveCount(0);
+  await expect(fileRow('b.bin')).toContainText('Progress unavailable');
+  await expect(fileRow('b.bin').getByRole('button', {name: 'Skip b.bin'})).toHaveCount(0);
   const finishButton = picker.getByRole('button', {name: 'Finish completed files…'});
   await expect(finishButton).toHaveCount(0);
   dropProgress = false;
   await expect(finishButton).toBeVisible();
   failRead = true;
   await expect(finishButton).toHaveCount(0);
+  await expect(picker.getByText('Files could not be refreshed', {exact: true})).toBeVisible();
   failRead = false;
   await expect(finishButton).toBeVisible();
   await picker.getByRole('button', {name: 'Edit selection'}).click();
@@ -132,6 +146,7 @@ test('review choices survive polling, Skip affects one file, and Finish requires
   await finishButton.click();
   await expect(confirm).toContainText('1 of 2 selected files');
   await confirm.getByRole('button', {name: 'Keep downloading'}).click();
+  await expect(finishButton).toBeFocused();
   expect(mutations).toEqual(['start', 'files/2/skip']);
   await picker.getByRole('button', {name: 'Finish completed files…'}).click();
   await confirm.getByRole('button', {name: 'Finish completed files', exact: true}).click();

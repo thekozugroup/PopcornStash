@@ -2,6 +2,7 @@ package com.thekozugroup.popcornstash.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -32,8 +33,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
@@ -81,6 +84,8 @@ fun FloatingNavToolbar(
             Modifier
                 .testTag("toolbar")
                 .navigationGlass(glass, backdrop, barShape, tokens.elevation, Popcorn.colors.glass)
+                // Shield only the glass itself. Space beside the bar still belongs to the page.
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(tokens.padding)
                 .semantics { collectionInfo = CollectionInfo(rowCount = if (vertical) tabs.size else 1, columnCount = if (vertical) 1 else tabs.size) }
                 .selectableGroup(),
@@ -190,9 +195,15 @@ private fun ToolbarBadge(count: Int, modifier: Modifier = Modifier) {
     val tokens = Popcorn.toolbar
     val colors = Popcorn.colors
     val shape = RoundedCornerShape(tokens.badgeHeight / 2)
+    // The full count is in the tab label. Keep the visual counter clear of the glyph.
+    val tag = Popcorn.type.tag
+    val badgeStyle = with(LocalDensity.current) {
+        if (fontScale <= 1.1f) tag else tag.copy(fontSize = 13.dp.toSp(), lineHeight = 17.dp.toSp())
+    }
     Text(
         text = if (count > 99) "99+" else count.toString(),
-        style = Popcorn.type.tag,
+        style = badgeStyle,
+        maxLines = 1,
         color = colors.onBadge,
         textAlign = TextAlign.Center,
         modifier = modifier

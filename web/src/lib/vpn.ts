@@ -185,6 +185,11 @@ export function showsVpnLine(status: VpnStatus | null, isUnavailable: boolean, i
   return torrentsAffected(status, isUnavailable);
 }
 
+/** The small header has no sidebar. Require fresh, explicit protection here. */
+export function showsProtectedStatus(status: VpnStatus | null, unavailable: boolean, serverQuiet: boolean): boolean {
+  return !serverQuiet && !torrentsOff(status) && !torrentsAffected(status, unavailable) && status?.protected === true;
+}
+
 /**
  * True when a new torrent waits for the VPN instead of starting. Never while
  * torrents are off (nothing waits) or allowed without a VPN (they start at once).

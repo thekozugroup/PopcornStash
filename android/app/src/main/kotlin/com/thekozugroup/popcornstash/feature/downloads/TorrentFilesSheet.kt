@@ -1,6 +1,7 @@
 package com.thekozugroup.popcornstash.feature.downloads
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +13,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -29,6 +34,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,14 +50,28 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thekozugroup.popcornstash.feature.settings.CheckRow
@@ -59,6 +79,7 @@ import com.thekozugroup.popcornstash.feature.settings.FieldError
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
 import com.thekozugroup.popcornstash.ui.components.QuietButton
 import com.thekozugroup.popcornstash.ui.components.SearchField
+import com.thekozugroup.popcornstash.ui.components.SecondaryButton
 import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
@@ -69,8 +90,10 @@ internal fun TorrentFilesDialog(controller: TorrentFilesController) {
         TorrentFilesSheet(
             manifest, onToggle = controller::toggle, onSave = controller::submit,
             onCancel = controller::close, onRetry = controller::refresh, onDraft = controller::draft,
+            onReopen = { controller.open(manifest.download) },
             onType = controller::type, onFilter = controller::filter,
-            onFinish = controller::finishCompleted, onSkip = controller::skipFile,
+            onDiscardFilterChanges = controller::discardFilterChanges,
+            onFinish = controller::finishCompleted, onSkip = { controller.skipFile(manifest.download.id, it) },
         )
     }
 }
@@ -86,13 +109,21 @@ fun TorrentFilesSheet(
     onRetry: () -> Unit,
     onDraft: (TorrentRuleDraft) -> Unit = {},
     onType: (TorrentFileKind) -> Unit = {},
-    onFilter: () -> Unit = {},
+    onFilter: () -> Set<Int>? = { null },
     onFinish: (FinishFilesPlan) -> Unit = {},
-    onSkip: (Int) -> Unit = {},
+    onSkip: (TorrentFile) -> Unit = {},
+    onReopen: () -> Unit = onCancel,
+    onDiscardFilterChanges: (() -> Unit)? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val refresh by rememberUpdatedState(onRetry)
-    val busy by rememberUpdatedState(state.busy)
+    var confirmDiscard by rememberSaveable(state.download.id, state.hasDraft) { mutableStateOf(false) }
+    // Scrim taps can hide the sheet before onDismissRequest. Keep it visible behind the dialog.
+    val canDismiss by rememberUpdatedState<() -> Boolean> {
+        if (!state.busy && state.hasDraft) confirmDiscard = true
+        !state.busy && !state.hasDraft
+    }
+    val requestClose: () -> Unit = { if (canDismiss()) onCancel() }
     val poll = !state.busy && state.error == null && (!state.ready || (!state.reviewRequired && state.hasFileProgress))
     LaunchedEffect(state.download.id, lifecycle, poll) {
         if (poll) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -103,22 +134,37 @@ fun TorrentFilesSheet(
         }
     }
     ModalBottomSheet(
-        onDismissRequest = { if (!busy) onCancel() },
+        onDismissRequest = requestClose,
         // Give the file list the entire vertical gesture, including the fling at its edges.
         sheetGesturesEnabled = false,
         dragHandle = null,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !busy }),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || canDismiss() }),
         containerColor = Popcorn.colors.surface,
         contentColor = Popcorn.colors.text,
         shape = Popcorn.shapes.sheet,
         scrimColor = Popcorn.colors.stage.copy(alpha = 0.4f),
     ) {
         TorrentFilesContent(
-            state, onToggle, onSave, onCancel, onRetry,
-            modifier = Modifier.semantics {
-                if (!busy) dismiss { onCancel(); true }
+            state, onToggle, onSave, requestClose, onRetry,
+            modifier = Modifier.onPreviewKeyEvent {
+                if (it.key != Key.Escape) return@onPreviewKeyEvent false
+                if (it.type == KeyEventType.KeyUp) requestClose()
+                true
+            }.semantics {
+                if (!state.busy) dismiss { requestClose(); true }
             },
-            onDraft = onDraft, onType = onType, onFilter = onFilter, onFinish = onFinish, onSkip = onSkip,
+            onDraft = onDraft, onType = onType, onFilter = onFilter, onFinish = onFinish, onSkip = onSkip, onReopen = onReopen,
+            onDiscardFilterChanges = onDiscardFilterChanges,
+        )
+    }
+    if (confirmDiscard && state.hasDraft && !state.busy) {
+        ConfirmDialog(
+            title = "Discard changes?",
+            text = "Your selection and filters won’t be saved.",
+            confirm = "Discard",
+            onConfirm = { confirmDiscard = false; onCancel() },
+            onDismiss = { confirmDiscard = false },
+            destructive = true,
         )
     }
 }
@@ -134,20 +180,33 @@ fun TorrentFilesContent(
     modifier: Modifier = Modifier,
     onDraft: (TorrentRuleDraft) -> Unit = {},
     onType: (TorrentFileKind) -> Unit = {},
-    onFilter: () -> Unit = {},
+    onFilter: () -> Set<Int>? = { null },
     onFinish: (FinishFilesPlan) -> Unit = {},
-    onSkip: (Int) -> Unit = {},
+    onSkip: (TorrentFile) -> Unit = {},
+    onReopen: () -> Unit = onCancel,
+    onDiscardFilterChanges: (() -> Unit)? = null,
 ) {
-    val largeText = LocalDensity.current.fontScale > 1.3f
-    val containerHeight = LocalWindowInfo.current.containerSize.height
-    val maxHeight = with(LocalDensity.current) { (containerHeight * 0.85f).toDp() }
+    val window = LocalWindowInfo.current.containerSize
+    val compact = with(LocalDensity.current) {
+        fontScale > 1.3f || window.width.toDp() < 380.dp * fontScale.coerceAtLeast(1f) || window.height.toDp() < 720.dp
+    }
+    val maxHeight = with(LocalDensity.current) { (window.height * if (compact) 0.95f else 0.85f).toDp() }
+    val short = with(LocalDensity.current) {
+        maxHeight - maxOf(WindowInsets.ime.getBottom(this), WindowInsets.navigationBars.getBottom(this)).toDp() < 380.dp
+    }
     var search by rememberSaveable(state.download.id, state.reviewRequired) { mutableStateOf("") }
-    var editing by rememberSaveable(state.download.id, state.reviewRequired) { mutableStateOf(false) }
+    var editing by rememberSaveable(state.download.id, state.reviewRequired) { mutableStateOf<Boolean?>(null) }
     var nameFiltersOverride by rememberSaveable(state.download.id, state.reviewRequired) { mutableStateOf<Boolean?>(null) }
     val showNameFilters = nameFiltersOverride ?: (state.draft.include.isNotBlank() || state.draft.exclude.isNotBlank())
-    val managing = state.hasFileProgress && !state.reviewRequired && !editing && !state.changed && !state.filtersEdited
+    val hasProgress = state.hasFileProgress && !state.reviewRequired
+    val managing = hasProgress && !(editing ?: state.hasDraft) && !(state.requiresReopen && state.hasDraft)
+    val pending = when (state.operation) {
+        TorrentFilesOperation.Skip -> "Skipping file…"
+        TorrentFilesOperation.Finish -> "Finishing completed files…"
+        else -> null
+    }
     var confirmFiles by remember(state.download.id) { mutableStateOf<FinishFilesPlan?>(null) }
-    var skipIndex by remember(state.download.id) { mutableStateOf<Int?>(null) }
+    var skipFile by remember(state.download.id) { mutableStateOf<TorrentFile?>(null) }
     LaunchedEffect(state.finishPlan) {
         if (confirmFiles?.stillAppliesTo(state.finishPlan) == false) confirmFiles = null
     }
@@ -162,23 +221,24 @@ fun TorrentFilesContent(
             val total = plan.selected.size
             val count = if (total == 1) "1 selected file" else "$total selected files"
             val complete = plan.completed.size
-            Text("$complete of $count verified. Finishing stops downloading and sharing. The server will sort the selected files it verifies as complete. Skipped and unfinished files will be discarded.")
+            Text("$complete of $count verified. Skipped and unfinished files will be discarded. Downloading and sharing stop. The server sorts only verified, complete files.",
+                modifier = Modifier.verticalScroll(rememberScrollState()))
         }
     }
-    skipIndex?.let { index ->
-        val file = state.files.firstOrNull { it.index == index }
-        if (file != null) ConfirmDialog(
+    skipFile?.let { file ->
+        val canSkip = state.canSkip(file)
+        ConfirmDialog(
             title = "Skip this file?",
             confirm = "Skip file",
-            onConfirm = { skipIndex = null; onSkip(index) },
-            onDismiss = { skipIndex = null },
-            confirmEnabled = state.canSkip(index),
+            onConfirm = { skipFile = null; if (canSkip) onSkip(file) },
+            onDismiss = { skipFile = null },
+            confirmEnabled = canSkip,
             destructive = true,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                Text(breakableName(file.path), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(if (state.canSkip(index)) "Stop requesting this file and exclude it from sorting. Other file choices stay in effect."
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+                Text(if (canSkip) "This file won’t finish downloading or be imported. Other choices stay the same."
                      else "The selection changed. Cancel and review the latest files.")
+                Text(file.path, style = Popcorn.type.item, color = Popcorn.colors.text)
             }
         }
     }
@@ -186,136 +246,252 @@ fun TorrentFilesContent(
         modifier.fillMaxWidth()
             .heightIn(max = maxHeight)
             .windowInsetsPadding(WindowInsets.navigationBars).imePadding()
-            .padding(horizontal = Popcorn.spacing.gutter, vertical = Popcorn.spacing.m)
+            .padding(horizontal = Popcorn.spacing.gutter, vertical = if (short) Popcorn.spacing.xs else Popcorn.spacing.m)
             .testTag("torrent files"),
     ) {
-        Text(if (state.reviewRequired) "Review torrent" else if (managing) "Torrent files" else "Choose files", style = Popcorn.type.title, color = Popcorn.colors.text, modifier = Modifier.semantics { heading() })
-        Spacer(Modifier.height(Popcorn.spacing.xs))
-        Text(state.download.name, style = Popcorn.type.item, color = Popcorn.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (state.reviewRequired) {
-            Spacer(Modifier.height(Popcorn.spacing.xxs))
-            Text("File contents stay stopped until you start.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+        val hasFiles = state.ready && !state.loading && state.files.isNotEmpty()
+        // Show the server selection while monitoring, keeping unsaved choices in the editor.
+        val selected = if (managing) state.expectedSelected else state.selected
+        val bytes = remember(state.files, selected) {
+            state.files.sumOf { if (it.index in selected) it.size else 0L }
         }
-        Spacer(Modifier.height(Popcorn.spacing.xs))
-        when {
-            state.loading -> Column(verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                Text("Loading files…", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-                repeat(3) { Box(Modifier.fillMaxWidth().height(48.dp).background(Popcorn.colors.subtle, Popcorn.shapes.control)) }
+        val selection: @Composable () -> Unit = {
+            Spacer(Modifier.height(Popcorn.spacing.xs))
+            val count = if (compact) "${selected.size}/${state.files.size}" else "${selected.size} of ${state.files.size}"
+            Text("$count selected · ${formatBytes(bytes)}", style = Popcorn.type.action.copy(fontFeatureSettings = "tnum"),
+                color = Popcorn.colors.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (!managing && !state.requiresReopen && state.filterError == null) {
+                if (state.filtersPending) {
+                    val hint = if (onDiscardFilterChanges == null) "Tap Filter to update selection." else "Apply or discard filter changes."
+                    Text(hint, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+                } else if (state.selected.isEmpty()) FieldError("Select at least one file.")
             }
-            !state.ready && state.error != null -> Unit
-            !state.ready -> {
-                Text("Fetching torrent details. Files will appear when a peer shares them.", style = Popcorn.type.body, color = Popcorn.colors.textMuted)
-                QuietButton("Check again", onClick = onRetry)
+        }
+        val visible = remember(state.files, search) {
+            if (search.isEmpty()) state.files else state.files.filter { it.path.contains(search, ignoreCase = true) }
+        }
+        val listState = key(state.download.id, state.reviewRequired) { rememberLazyListState() }
+        val focus = LocalFocusManager.current
+        val input = LocalInputModeManager.current
+        val reopenFocus = remember { FocusRequester() }
+        LaunchedEffect(state.error, state.requiresReopen) {
+            if (state.requiresReopen) {
+                if (input.inputMode == InputMode.Keyboard) reopenFocus.requestFocus() else focus.clearFocus()
             }
-            state.files.isEmpty() -> {
-                Text("No files are available to choose.", style = Popcorn.type.body, color = Popcorn.colors.textMuted)
-                QuietButton("Check again", onClick = onRetry)
-            }
-            else -> {
-                val bytes = remember(state.files, state.selected) {
-                    state.files.sumOf { if (it.index in state.selected) it.size else 0L }
-                }
-                val visible = remember(state.files, search) {
-                    state.files.filter { it.path.contains(search, ignoreCase = true) }
-                }
-                Text(
-                    "${state.selected.size} of ${state.files.size} selected · ${formatBytes(bytes)}",
-                    style = Popcorn.type.action.copy(fontFeatureSettings = "tnum"), color = Popcorn.colors.text,
-                )
-                Spacer(Modifier.height(Popcorn.spacing.s))
-                LazyColumn(Modifier.weight(1f, fill = false).testTag("torrent file list")) {
-                    item(key = "find") {
-                        SearchField(search, { search = it }, "Find files in this torrent", enabled = !state.busy)
-                        Spacer(Modifier.height(Popcorn.spacing.xs))
+            if (state.error != null) listState.scrollToItem(0)
+        }
+        LazyColumn(Modifier.weight(1f, fill = false).testTag("torrent file list"), state = listState) {
+            item(key = "heading") {
+                Text(if (state.reviewRequired) "Review torrent" else if (managing) "Torrent files" else "Choose files",
+                    style = Popcorn.type.title, color = Popcorn.colors.text, modifier = Modifier.semantics { heading() })
+                Text(state.download.name, style = Popcorn.type.item, color = Popcorn.colors.text,
+                    maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Spacer(Modifier.height(Popcorn.spacing.xs))
+                when {
+                    state.loading -> Column(verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+                        Text("Loading files…", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+                        repeat(3) { Box(Modifier.fillMaxWidth().height(48.dp).background(Popcorn.colors.subtle, Popcorn.shapes.control)) }
                     }
-                    item(key = "filters") {
-                        if (!state.reviewRequired) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                                if (managing) QuietButton("Edit selection", onClick = { editing = true }, enabled = !state.busy)
+                    !hasFiles && state.error == null && !state.needsRefresh -> {
+                        Text(if (state.ready) "No files are available to choose." else "Fetching torrent details. Waiting for a peer to share the file list.",
+                            style = Popcorn.type.body, color = Popcorn.colors.textMuted)
+                        QuietButton("Check again", onClick = onRetry, enabled = !state.refreshing)
+                    }
+                }
+                FieldError(state.error)
+                if (!state.requiresReopen && (state.error != null || state.needsRefresh) && !state.loading && !state.refreshing) {
+                    QuietButton("Refresh files", onClick = onRetry, enabled = !state.busy)
+                }
+            }
+            if (hasFiles) {
+                item(key = "filters") {
+                    if (!state.reviewRequired && !state.requiresReopen) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
+                            if (hasProgress) {
+                                val label = when {
+                                    !managing -> "Back to progress"
+                                    state.hasDraft -> "Resume editing"
+                                    else -> "Edit selection"
+                                }
+                                QuietButton(label, enabled = !state.busy, onClick = {
+                                    if (input.inputMode != InputMode.Keyboard) focus.clearFocus()
+                                    editing = managing
+                                    listState.requestScrollToItem(0)
+                                })
+                            }
+                            if (state.refreshing || (state.error == null && !state.needsRefresh)) {
                                 QuietButton(if (state.refreshing) "Refreshing…" else "Refresh", onClick = onRetry, enabled = !state.busy && !state.refreshing)
-                                if (managing) state.finishPlan?.let { plan ->
-                                    QuietButton("Finish completed", onClick = { confirmFiles = plan })
-                                }
                             }
-                            if (!managing) Text("Uncheck files to skip them, then save. Only selected files will be imported.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-                        }
-                        if (!managing) Column(verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                            Column(
-                                Modifier.fillMaxWidth().background(Popcorn.colors.subtle, Popcorn.shapes.panel)
-                                    .padding(horizontal = Popcorn.spacing.s, vertical = Popcorn.spacing.xs),
-                            ) {
-                                Text("File types", style = Popcorn.type.action, color = Popcorn.colors.text,
-                                    modifier = Modifier.padding(vertical = Popcorn.spacing.xxs))
-                                TorrentFileKind.entries.chunked(if (largeText) 1 else 2).forEach { pair ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                                        pair.forEach { kind -> CheckRow(kind.label, kind in state.types, onToggle = { onType(kind) }, enabled = !state.busy, modifier = Modifier.weight(1f)) }
-                                    }
-                                }
+                            if (managing) state.finishPlan?.let { plan ->
+                                QuietButton("Finish completed", onClick = { confirmFiles = plan })
                             }
-                            ChoiceSegments {
-                                listOf("MB", "GB").forEachIndexed { index, label ->
-                                    val selected = state.draft.gigabytes == (index == 1)
-                                    SegmentedButton(
-                                        selected = selected,
-                                        onClick = { onDraft(state.draft.copy(gigabytes = index == 1)) },
-                                        enabled = !state.busy,
-                                        modifier = Modifier.heightIn(min = Popcorn.spacing.minTouch),
-                                        shape = Popcorn.shapes.control,
-                                        colors = choiceSegmentColors(),
-                                        icon = { ChoiceSegmentMark(selected) },
-                                        label = { Text(label) },
-                                    )
-                                }
-                            }
-                            val unit = if (state.draft.gigabytes) "GB" else "MB"
-                            if (largeText) {
-                                RuleField("Minimum ($unit)", state.draft.minimum, { onDraft(state.draft.copy(minimum = it)) }, !state.busy, decimal = true)
-                                RuleField("Maximum ($unit)", state.draft.maximum, { onDraft(state.draft.copy(maximum = it)) }, !state.busy, decimal = true)
-                            } else Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
-                                Box(Modifier.weight(1f)) { RuleField("Minimum ($unit)", state.draft.minimum, { onDraft(state.draft.copy(minimum = it)) }, !state.busy, decimal = true) }
-                                Box(Modifier.weight(1f)) { RuleField("Maximum ($unit)", state.draft.maximum, { onDraft(state.draft.copy(maximum = it)) }, !state.busy, decimal = true) }
-                            }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs)) {
-                                TonalButton("Filter", onClick = onFilter, enabled = !state.busy)
-                                QuietButton(
-                                    if (showNameFilters) "Hide name filters" else "Name filters",
-                                    onClick = { nameFiltersOverride = !showNameFilters },
-                                    enabled = !state.busy,
-                                )
-                            }
-                            if (showNameFilters) {
-                                RuleField("Name contains", state.draft.include, { onDraft(state.draft.copy(include = it)) }, !state.busy)
-                                RuleField("Name excludes", state.draft.exclude, { onDraft(state.draft.copy(exclude = it)) }, !state.busy)
-                                Text("Separate alternative names with commas.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-                            }
-                            if (state.filtersPending) Text("Filters changed · selection unchanged", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-                            FieldError(state.filterError)
                         }
                     }
-                    if (visible.isEmpty()) item { Text("No matching files.", style = Popcorn.type.body, color = Popcorn.colors.textMuted) }
-                    items(visible, key = { it.index }, contentType = { managing }) { file ->
-                        if (managing) {
-                            TorrentFileProgressRow(file, canSkip = state.canSkip(file.index), onSkip = { skipIndex = file.index })
-                        } else CheckRow(
-                            label = breakableName(file.path),
-                            checked = file.index in state.selected,
-                            onToggle = { onToggle(file.index) },
-                            description = if (state.reviewRequired) "${file.kind.label} · ${formatBytes(file.size)}"
-                                else file.transferDescription(file.index in state.selected),
-                            enabled = !state.busy,
-                            modifier = Modifier.testTag("torrent file ${file.index}"),
-                        )
+                    if (!managing) {
+                        TorrentRules(state, compact, showNameFilters, { nameFiltersOverride = !showNameFilters },
+                            onDraft, onType, onDiscardFilterChanges) {
+                            val matches = onFilter() ?: return@TorrentRules
+                            focus.clearFocus()
+                            // Heading, rules, search (with the inline summary on short screens), then files.
+                            val first = visible.indexOfFirst { it.index in matches }
+                            val unchanged = !state.reviewRequired && matches == state.expectedSelected
+                            listState.requestScrollToItem(if (unchanged || first <= 0) 2 else 3 + first)
+                        }
                     }
                 }
-                if (state.selected.isEmpty()) FieldError("Select at least one file.")
+                item(key = "find") {
+                    if (!managing && state.selectionUnchanged && !state.requiresReopen) {
+                        Text("Selection unchanged", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        if (onDiscardFilterChanges != null) {
+                            QuietButton("Reset filters", onClick = onDiscardFilterChanges, enabled = state.canEdit)
+                        }
+                    }
+                    // Keep file indices stable while the keyboard opens or closes.
+                    if (short && pending == null) selection()
+                    Spacer(Modifier.height(Popcorn.spacing.xs))
+                    SearchField(search, { search = it }, "Find files", enabled = !state.busy)
+                    if (visible.isEmpty()) Text("No matching files.", style = Popcorn.type.body, color = Popcorn.colors.textMuted)
+                }
+                items(visible, key = { it.index }, contentType = { managing }) { file ->
+                    if (managing) {
+                        TorrentFileProgressRow(file, canSkip = state.canSkip(file.index), onSkip = { skipFile = file })
+                    } else CheckRow(
+                        label = breakableName(file.path),
+                        checked = file.index in state.selected,
+                        onToggle = { onToggle(file.index) },
+                        description = if (state.reviewRequired) "${file.kind.label} · ${formatBytes(file.size)}"
+                            else file.transferDescription(file.index in state.selected),
+                        enabled = state.canEdit,
+                        modifier = Modifier.testTag("torrent file ${file.index}"),
+                    )
+                }
             }
         }
-        FieldError(state.error)
-        if ((state.error != null || state.needsRefresh) && !state.loading && !state.refreshing) QuietButton("Refresh files", onClick = onRetry, enabled = !state.busy)
-        Spacer(Modifier.height(Popcorn.spacing.m))
-        if (!managing) PrimaryButton(if (state.reviewRequired) "Start download" else "Save", onClick = onSave, enabled = state.canSave, busy = state.busy, modifier = Modifier.fillMaxWidth())
-        QuietButton(if (managing) "Close" else "Cancel", onClick = onCancel, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
+        if (pending != null) {
+            Text(pending, style = Popcorn.type.action, color = Popcorn.colors.text,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        } else if (hasFiles && !short) selection()
+        Spacer(Modifier.height(if (compact) Popcorn.spacing.xs else Popcorn.spacing.m))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs, Alignment.End)) {
+            val action = if (short) Modifier else Modifier.fillMaxWidth()
+            if (state.requiresReopen) {
+                val label = if (state.hasDraft) "Discard and reopen" else "Reopen files"
+                PrimaryButton(label, onClick = onReopen, modifier = action.focusRequester(reopenFocus))
+            } else if (!managing) {
+                PrimaryButton(if (state.reviewRequired) "Start download" else "Save", onClick = onSave, enabled = state.canSave, busy = state.busy, modifier = action)
+            }
+            QuietButton(if (managing || state.requiresReopen) "Close" else "Cancel", onClick = onCancel, enabled = !state.busy, modifier = action)
+        }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TorrentRules(
+    state: TorrentFilesState,
+    compact: Boolean,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onDraft: (TorrentRuleDraft) -> Unit,
+    onType: (TorrentFileKind) -> Unit,
+    onDiscardFilterChanges: (() -> Unit)?,
+    onFilter: () -> Unit,
+) {
+    val draft = state.draft
+    val enabled = state.canEdit
+    val unit = if (draft.gigabytes) "GB" else "MB"
+    val space = Popcorn.spacing
+    Column(verticalArrangement = Arrangement.spacedBy(space.xs)) {
+        if (!compact || expanded) {
+            Column(Modifier.fillMaxWidth().background(Popcorn.colors.subtle, Popcorn.shapes.panel)
+                .padding(horizontal = space.s, vertical = space.xs)) {
+                Text("Match file types", style = Popcorn.type.action, color = Popcorn.colors.text,
+                    modifier = Modifier.semantics { heading() })
+                TorrentFileKind.entries.chunked(if (compact) 1 else 2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(space.s)) {
+                        pair.forEach { kind ->
+                            CheckRow(kind.label, kind in state.types, onToggle = { onType(kind) },
+                                enabled = enabled, modifier = Modifier.weight(1f).ruleFocus())
+                        }
+                    }
+                }
+            }
+        }
+        ChoiceSegments {
+            listOf("MB", "GB").forEach { label ->
+                val selected = label == unit
+                SegmentedButton(
+                    selected = selected, onClick = { onDraft(draft.copy(gigabytes = label == "GB")) },
+                    enabled = enabled, modifier = Modifier.heightIn(min = space.minTouch).ruleFocus(),
+                    shape = Popcorn.shapes.control, colors = choiceSegmentColors(),
+                    icon = { ChoiceSegmentMark(selected) }, label = { Text(label) },
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(space.s)) {
+            Box(Modifier.weight(1f)) {
+                RuleField(if (compact) "Min" else "Minimum ($unit)", draft.minimum,
+                    { onDraft(draft.copy(minimum = it)) }, enabled, decimal = true)
+            }
+            Box(Modifier.weight(1f)) {
+                RuleField(if (compact) "Max" else "Maximum ($unit)", draft.maximum,
+                    { onDraft(draft.copy(maximum = it)) }, enabled, decimal = true)
+            }
+        }
+        if (expanded) {
+            RuleField("Name contains", draft.include, { onDraft(draft.copy(include = it)) }, enabled)
+            RuleField("Name excludes", draft.exclude, { onDraft(draft.copy(exclude = it)) }, enabled)
+            Text("Separate names with commas.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+        }
+        if (state.types.isNotEmpty()) Text("Filter replaces manual choices.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+        FieldError(state.filterError)
+        val scope = when {
+            state.types.isEmpty() -> "No file types selected. Filter will clear all choices."
+            TorrentFileKind.entries.all { it in state.types } -> "All file types"
+            else -> state.types.joinToString(", ", prefix = "Types · ") { it.label }
+        }
+        if (state.types.isEmpty()) {
+            Text(scope, style = Popcorn.type.metadata, color = Popcorn.colors.warning,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        } else if (compact) Text(scope, style = Popcorn.type.metadata, color = Popcorn.colors.text)
+        val names = buildList {
+            val included = draft.include.split(',').count { it.isNotBlank() }
+            val excluded = draft.exclude.split(',').count { it.isNotBlank() }
+            if (included > 0) add("$included included")
+            if (excluded > 0) add("$excluded excluded")
+        }.joinToString(", ")
+        val nameScope = if (names.isEmpty()) "" else "Names · $names"
+        if (nameScope.isNotEmpty() && (!expanded || compact)) {
+            Text(nameScope, style = Popcorn.type.metadata, color = Popcorn.colors.text)
+        }
+        val filterFocus = remember { FocusRequester() }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val toggle = if (compact) {
+                if (expanded) "Hide rules" else "More rules"
+            } else if (expanded) "Hide name filters" else "Name filters"
+            QuietButton(toggle, onClick = onExpand, enabled = enabled)
+            SecondaryButton("Filter", onClick = onFilter, enabled = enabled,
+                modifier = Modifier.focusRequester(filterFocus).heightIn(min = space.minTouch).semantics {
+                    stateDescription = if (nameScope.isEmpty()) scope else "$scope. $nameScope"
+                })
+        }
+        if (state.filtersPending && !state.requiresReopen && onDiscardFilterChanges != null) {
+            val focus = LocalFocusManager.current
+            val input = LocalInputModeManager.current
+            QuietButton("Discard filter changes", enabled = enabled, onClick = {
+                if (input.inputMode == InputMode.Keyboard) filterFocus.requestFocus() else focus.clearFocus()
+                onDiscardFilterChanges()
+            })
+        }
+    }
+}
+
+@Composable
+private fun Modifier.ruleFocus(): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    return onFocusChanged { focused = it.isFocused }
+        .then(if (focused) Modifier.border(2.dp, Popcorn.colors.focus, Popcorn.shapes.control) else Modifier)
 }
 
 @Composable
@@ -326,7 +502,7 @@ private fun TorrentFileProgressRow(file: TorrentFile, canSkip: Boolean, onSkip: 
         horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
     ) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs)) {
-            Text(breakableName(file.path), maxLines = 2, overflow = TextOverflow.Ellipsis, style = Popcorn.type.item, color = Popcorn.colors.text)
+            Text(file.path, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = Popcorn.type.item, color = Popcorn.colors.text)
             Text(file.transferDescription(file.selected), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
             if (file.selected && file.size > 0) {
                 val verified = file.verifiedBytes?.takeIf { it in 1..file.size }

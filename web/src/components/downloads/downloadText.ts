@@ -2,6 +2,7 @@
  * Downloads in plain words: kind, state, and where finished files went.
  */
 import type {Download, DownloadKind, DownloadState, Library} from '../../api/types';
+import {errorMessage} from '../../lib/errors';
 import {formatCount} from '../../lib/format';
 import {libraryHref} from '../../lib/libraries';
 
@@ -17,6 +18,22 @@ export function isActive(download: Download): boolean {
   return ACTIVE_STATES.has(download.state);
 }
 
+/** Zero rates still explain a stalled download or a seeding torrent. */
+export function transferReadings(download: Download) {
+  const idle = download.state === 'paused' || download.state === 'queued';
+  const showTelemetry = !idle || download.down_bps > 0 || download.up_bps > 0 || (download.peers ?? 0) > 0;
+  const known = (download.total_bytes ?? 0) > 0 || download.progress > 0;
+  const unstarted = idle && download.done_bytes === 0 && download.progress === 0;
+  return {
+    showTelemetry,
+    progress: download.kind === 'upload' && download.state === 'queued' ? null : unstarted ? undefined : known ? Math.min(1, Math.max(0, download.progress)) : null,
+  };
+}
+
+export function downloadActionError(action: 'pause' | 'resume' | 'restart', error: unknown): string {
+  return `Could not ${action} this download. ${errorMessage(error, 'Refresh Downloads before trying again.')}`;
+}
+
 /** A magnet has no file list yet; zero speed does not mean an idle transfer. */
 export function fetchingTorrentDetails(download: Download): boolean {
   return download.kind === 'torrent' && download.state === 'downloading'
@@ -28,7 +45,7 @@ export function fetchingTorrentDetails(download: Download): boolean {
 export function activeStateWords(download: Download): string {
   switch (download.state) {
     case 'queued':
-      return download.error ?? 'Waiting to start';
+      return download.kind === 'upload' ? 'Finishing upload' : download.error ?? 'Waiting to start';
     case 'downloading':
       if (download.kind === 'torrent' && download.error === 'Checking downloaded files.') return 'Checking downloaded files';
       if (fetchingTorrentDetails(download)) return 'Fetching torrent details';
@@ -45,18 +62,29 @@ export function activeStateWords(download: Download): string {
 
 /** Can this download be paused or resumed from the row? */
 export function canPause(download: Download): boolean {
-  return download.state === 'downloading' || download.state === 'queued' || download.state === 'seeding';
+  return download.kind !== 'upload' && (download.state === 'downloading' || download.state === 'queued' || download.state === 'seeding');
 }
 
 export function canResume(download: Download): boolean {
   return download.state === 'paused';
 }
 
-/** Retry is offered when the source can be fetched again: a link or a magnet. */
+const missingFileErrors = new Set([
+  'The file is not on the server any more (404).',
+  'The file is not on the server any more (410).',
+  'The server answered 404: the file is not there.',
+  'The server answered 410: the file is not there.',
+]);
+
+function needsNewLink(download: Download): boolean {
+  return download.kind === 'http' && missingFileErrors.has(download.error?.trim() ?? '');
+}
+
+/** Retry is offered only when the source can be fetched again. */
 export function canRetry(download: Download): boolean {
   if (download.state !== 'failed') return false;
-  if (download.kind === 'upload') return false;
-  return /^(https?:|magnet:)/i.test(download.source);
+  if (download.kind === 'upload' || needsNewLink(download) || download.source.endsWith('#redacted')) return false;
+  return /^(https?:\/\/|magnet:)/i.test(download.source);
 }
 
 /** A failed browser upload can only be fixed by choosing the file again. */
@@ -96,8 +124,13 @@ export function finishedOutcome(
   isOwner: boolean,
 ): FinishedOutcome {
   switch (download.state) {
-    case 'failed':
-      return {kind: 'failed', text: download.error ?? 'The download stopped with an error.'};
+    case 'failed': {
+      if (needsNewLink(download)) return {kind: 'failed', text: 'The file isn’t at this address. Add a new link.'};
+      if (download.error?.trim()) return {kind: 'failed', text: download.error};
+      if (canUploadAgain(download)) return {kind: 'failed', text: 'Choose the original file to upload it again.'};
+      if (canRetry(download)) return {kind: 'failed', text: 'Retry uses the original link.'};
+      return {kind: 'failed', text: download.kind === 'torrent' ? 'Add the original .torrent file again.' : 'Paste a new link.'};
+    }
     case 'cancelled':
       return {kind: 'cancelled', text: 'Cancelled before it finished.'};
     case 'completed':

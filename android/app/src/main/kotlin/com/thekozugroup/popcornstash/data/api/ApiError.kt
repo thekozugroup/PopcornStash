@@ -3,6 +3,7 @@ package com.thekozugroup.popcornstash.data.api
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 /**
@@ -11,13 +12,15 @@ import kotlinx.serialization.json.jsonObject
  * sentences meant for people, docs/architecture.md section 8) and the request field it
  * names, so a form can show it under that field.
  */
-class ApiException(
+open class ApiException(
     /** HTTP status, or 0 when the server did not answer at all. */
     val status: Int,
     /** The server's code (`not_found`, `conflict`, ...), or `network` and `unexpected` from the app. */
     val code: String,
     override val message: String,
     val field: String? = null,
+    /** Upload error hint only. GET must confirm the actual resume point. */
+    val received: Long? = null,
 ) : Exception(message) {
     val isNetwork: Boolean get() = code == CODE_NETWORK
     val isUnauthorized: Boolean get() = status == 401
@@ -39,12 +42,23 @@ internal data class ErrorBody(val code: String = "", val message: String = "", v
 
 /** Turns an error response into an [ApiException] with a sentence a person can act on. */
 internal fun errorFrom(status: Int, body: String, json: Json): ApiException {
-    val envelope = runCatching { json.parseToJsonElement(body).jsonObject["error"] as? JsonObject }.getOrNull()
+    val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+    val envelope = root?.get("error") as? JsonObject
+    // The server mirrors the count inside error and at the top level. Never default it to zero.
+    val outer = root?.get("received")
+    val inner = envelope?.get("received")
+    val received = ((outer ?: inner) as? JsonPrimitive)
+        ?.takeIf { !it.isString && (outer == null || inner == null || outer == inner) }
+        ?.content?.toLongOrNull()?.takeIf { it >= 0 }
     val parsed = envelope?.let { runCatching { json.decodeFromJsonElement(ErrorBody.serializer(), it) }.getOrNull() }
     if (parsed != null && parsed.message.isNotBlank()) {
-        return ApiException(status, parsed.code.ifBlank { codeFor(status) }, parsed.message, parsed.field)
+        return ApiException(status, parsed.code.ifBlank { codeFor(status) }, parsed.message, parsed.field, received)
     }
-    return ApiException(status, codeFor(status), fallbackMessage(status))
+    // Publication is a change of state even without a recovery message.
+    if (status == 503 && parsed?.code == "upload_publishing") {
+        return ApiException(status, parsed.code, fallbackMessage(status), received = received)
+    }
+    return ApiException(status, codeFor(status), fallbackMessage(status), received = received)
 }
 
 private fun codeFor(status: Int): String = when (status) {

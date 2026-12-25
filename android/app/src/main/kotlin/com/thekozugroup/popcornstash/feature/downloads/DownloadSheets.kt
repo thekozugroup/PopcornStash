@@ -21,15 +21,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.TextField
+import com.thekozugroup.popcornstash.ui.components.popcornFieldColors
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -56,12 +63,31 @@ import com.thekozugroup.popcornstash.ui.theme.Popcorn
 /** A Popcorn bottom sheet: `surface`, rounded top corners, the content clear of the keyboard and the navigation bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DownloadsSheet(onDismiss: () -> Unit, tag: String, gesturesEnabled: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+fun DownloadsSheet(
+    onDismiss: () -> Unit,
+    tag: String,
+    gesturesEnabled: Boolean = true,
+    guardDismiss: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val requestClose by rememberUpdatedState(onDismiss)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = if (!guardDismiss) Modifier else Modifier.onPreviewKeyEvent {
+            if (it.key != Key.Escape) return@onPreviewKeyEvent false
+            if (it.type == KeyEventType.KeyUp) requestClose()
+            true
+        },
         sheetGesturesEnabled = gesturesEnabled,
         dragHandle = if (gesturesEnabled) ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }) else null,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // A drag or scrim tap can hide the sheet before onDismissRequest. Keep the
+        // editor mounted until the controller accepts the close, including after Back.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { next ->
+            if (guardDismiss && next == SheetValue.Hidden) {
+                requestClose()
+                false
+            } else true
+        }),
         containerColor = Popcorn.colors.surface,
         contentColor = Popcorn.colors.text,
         shape = Popcorn.shapes.sheet,
@@ -98,32 +124,6 @@ private fun SheetTitle(text: String) {
     )
 }
 
-@Composable
-fun popcornFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Popcorn.colors.focus,
-    unfocusedBorderColor = Color.Transparent,
-    focusedContainerColor = Popcorn.colors.subtle,
-    unfocusedContainerColor = Popcorn.colors.subtle,
-    disabledContainerColor = Popcorn.colors.subtle,
-    errorContainerColor = Popcorn.colors.subtle,
-    focusedLabelColor = Popcorn.colors.text,
-    unfocusedLabelColor = Popcorn.colors.textMuted,
-    cursorColor = Popcorn.colors.text,
-    focusedTextColor = Popcorn.colors.text,
-    unfocusedTextColor = Popcorn.colors.text,
-    focusedPlaceholderColor = Popcorn.colors.textMuted,
-    unfocusedPlaceholderColor = Popcorn.colors.textMuted,
-    focusedSupportingTextColor = Popcorn.colors.textMuted,
-    unfocusedSupportingTextColor = Popcorn.colors.textMuted,
-    errorBorderColor = Popcorn.colors.error,
-    errorLabelColor = Popcorn.colors.error,
-    errorSupportingTextColor = Popcorn.colors.error,
-    errorCursorColor = Popcorn.colors.error,
-    disabledTextColor = Popcorn.colors.textMuted,
-    disabledBorderColor = Color.Transparent,
-    disabledLabelColor = Popcorn.colors.textMuted,
-)
-
 // ------------------------------------------------------------- add a link ----
 
 /**
@@ -147,7 +147,7 @@ fun AddLinkContent(state: AddLinkState, viaVpn: Boolean, onText: (String) -> Uni
         }
         else -> "A web link (http or https) or a magnet link."
     }
-    OutlinedTextField(
+    TextField(
         value = state.text,
         onValueChange = onText,
         label = { Text("Link or magnet") },
@@ -181,7 +181,7 @@ fun AddLinkContent(state: AddLinkState, viaVpn: Boolean, onText: (String) -> Uni
 
 @Composable
 internal fun RuleField(label: String, value: String, onValue: (String) -> Unit, enabled: Boolean, decimal: Boolean = false) {
-    OutlinedTextField(value = value, onValueChange = onValue, label = { Text(label) },
+    TextField(value = value, onValueChange = onValue, label = { Text(label) },
         singleLine = true, enabled = enabled, shape = Popcorn.shapes.control, colors = popcornFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Text),
         modifier = Modifier.fillMaxWidth().padding(bottom = Popcorn.spacing.s))
@@ -253,6 +253,7 @@ fun EditImportContent(
         Category.Episode -> {
             Spacer(Modifier.height(Popcorn.spacing.m))
             Field("Show", form.show, edit.errors[MoveField.Show], !edit.busy, tag = "show field") { onForm(form.copy(show = it)) }
+            Spacer(Modifier.height(Popcorn.spacing.s))
             Row(horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s)) {
                 Field("Season", form.season, edit.errors[MoveField.Season], !edit.busy, numeric = true, placeholder = "1", modifier = Modifier.weight(1f)) {
                     onForm(form.copy(season = it))
@@ -311,7 +312,7 @@ private fun Field(
     tag: String? = null,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    TextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
@@ -391,25 +392,17 @@ fun RemoveDownloadDialog(download: Download, busy: Boolean, onConfirm: () -> Uni
         destructive = true,
         enabled = !busy,
     ) {
-        Column {
-            Text(breakableName(download.name), style = Popcorn.type.item, color = Popcorn.colors.text)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(removeExplanation(download), style = Popcorn.type.body, color = Popcorn.colors.text)
             Spacer(Modifier.height(Popcorn.spacing.xs))
-            Text(removeExplanation(download))
+            Text(breakableName(download.name), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
         }
     }
 }
 
 /** "Accept all 4 suggestions?", then "Moving 2 of 4". */
 @Composable
-fun AcceptAllDialog(state: AcceptAllState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val body = if (state.running) {
-        "Moving ${(state.done + 1).coerceAtMost(state.total)} of ${state.total}."
-    } else {
-        listOfNotNull(
-            "Each file moves to the library shown in its row.",
-            if (state.unchosen > 0) "Choose a library for ${countOf(state.unchosen.toLong(), "file")} afterwards." else null,
-        ).joinToString(" ")
-    }
+fun AcceptAllDialog(state: AcceptAllState, ready: List<ImportRow>, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ConfirmDialog(
         title = "Accept all ${state.total} suggestions?",
         confirm = "Accept all",
@@ -417,6 +410,18 @@ fun AcceptAllDialog(state: AcceptAllState, onConfirm: () -> Unit, onDismiss: () 
         onDismiss = onDismiss,
         enabled = !state.running,
     ) {
-        Text(body, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (state.running) {
+            Text(
+                "Moving ${(state.done + 1).coerceAtMost(state.total)} of ${state.total}.",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        } else {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs)) {
+                ready.groupingBy { requireNotNull(it.target) }.eachCount().forEach { (target, count) ->
+                    Text("${countOf(count.toLong(), "file")} to ${target.name}", color = Popcorn.colors.text)
+                }
+                if (state.unchosen > 0) Text("${countOf(state.unchosen.toLong(), "file")} left for review.")
+            }
+        }
     }
 }

@@ -77,6 +77,7 @@ export function SeriesView({libraryId, libraryName, icon, empty}: SeriesViewProp
       setParams(
         current => {
           const next = new URLSearchParams(current);
+          next.set('view', 'all');
           for (const [key, value] of Object.entries(change)) {
             if (!value) next.delete(key);
             else next.set(key, value);

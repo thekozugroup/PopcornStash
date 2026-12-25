@@ -1,3 +1,21 @@
+## Smaller controls, recoverable actions and a first-run guide
+
+Home and library shelves restore position. Search keeps its scope and sorting when a filter is cleared. The phone layout reserves space for the dock in short windows and at larger text sizes. Both clients use smaller visible controls with full press targets, frosted floating navigation, clearer keyboard focus and less motion where requested. The Android lock still requires a strong biometric.
+
+Downloads separates filtering from manual selection. It shows which files will be kept, checks the current selection on the server and refuses to skip a file that just finished. Inbox confirms the exact selection before a bulk action. Conversion changes check the current library and policy before overwriting a newer choice. The clients keep enough state to explain interrupted operations and retry safely.
+
+An upload verifies previously received bytes before it resumes from a reselected file. A durable pending save keeps the upload, reservation and sort job together. Server recovery checks mount and file identity, contents and destination ownership before finishing. On Unraid, keeping the private file open across unlink reproduced a stuck save on all three focused tests. Opening the verified final file first and closing private handles fixed all three. An unexplained replacement or missing proof stays pending.
+
+The repository front page now leads with the product, the first setup steps and a link to a screenshot tour. The guide index separates everyday tasks from deployment, troubleshooting, releases and contribution. The sample screens contain no owner media.
+
+**Verification before packaging**
+
+- Independent critique covered color and type, material, geometry, accessibility and task flow on web and Android. Search was retested after the first review missed a dock overlap at larger sizes. All 190 combinations reviewed in the final compact Search sweep kept both recovery actions clear of the dock.
+- The browser audit checked light and dark themes at six widths. A stripe test distinguished real background blur from translucent controls. Browser automation used synthetic libraries, an isolated server harness and targeted response fixtures. All 139 browser tests, 243 web unit tests and 78 extension tests passed. Type checks, theme checks, lint, web build and extension packaging passed.
+- Native Linux formatting, strict all-target workspace Clippy and the locked workspace suite passed with 724 tests and 11 opt-in cases excluded. The three requested download recovery cases and the shared-piece storage and restart case passed. Separately, all 37 upload-related server tests passed on an isolated Unraid user-share fixture, including delayed unlink and replacement. These are overlapping counts.
+- The Android suite passed all 1,233 tests including ten server integrations, plus lint, the debug build, screenshot verification and the Lucide check. Reviewed light and dark captures of a pending upload alongside an active transfer.
+- Validated 229 local documentation links across 14 documents and checked the Unraid template XML. No database migration or change to existing media organization is required.
+
 ## Verified release and deployment for compact controls
 
 [Android test build 203](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-203) is the final build from `609c86b36a511aa6e224e89852d45eca1e0e28c6`. Its APK SHA-256 is `940f56192122e232added66be70bd4c8f04bfc70a366355e8a19c7993b271d6c`. The [preceding 202 build](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-202) is from `05f7e87c24505662be7fbf894e68589c1c6fb8e6` with APK SHA-256 `d2abc9bc18bb013550582f87d165bbf073eb204211a2c35afa0c8279ce8d59da`. Both production preflights stopped for the missing production signing identity and certificate pin. Published manual prereleases signed with the existing test certificate, each with a checksum. Verified both tags, signatures and downloaded bytes.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publish the Android app from main as a GitHub release the app updates itself from.
-# README.md ("Releasing", Android app) has the one-time setup; docs/android.md says how
+# docs/releasing.md ("The Android app") has the one-time setup; docs/android.md says how
 # the app finds and installs these builds.
 #
 #   scripts/android-release.sh             build, sign, verify and publish build N

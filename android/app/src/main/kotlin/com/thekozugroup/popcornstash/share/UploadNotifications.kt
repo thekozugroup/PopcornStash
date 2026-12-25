@@ -47,7 +47,7 @@ class UploadNotifications(private val context: Context) {
 
     fun progressNotification(progress: UploadBatchProgress?, stop: PendingIntent?): Notification {
         ensureChannel()
-        val fraction = progress?.fraction
+        val fraction = progress?.takeUnless { it.publishing }?.fraction
         val builder = base()
             .setContentTitle(progress?.let { uploadingTitle(it) } ?: "Uploading")
             .setOngoing(true)
@@ -55,7 +55,7 @@ class UploadNotifications(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setProgress(100, ((fraction ?: 0.0) * 100).toInt(), fraction == null)
         progress?.let { builder.setContentText(uploadingText(it)) }
-        stop?.let { builder.addAction(0, "Stop", it) }
+        if (progress?.publishing != true) stop?.let { builder.addAction(0, "Stop", it) }
         return builder.build()
     }
 
@@ -124,12 +124,17 @@ class UploadNotifications(private val context: Context) {
 
         fun endId(batchId: String) = progressId(batchId) or 0x40000000
 
-        /** "Uploading 3 files", "Uploading Holiday.mov". */
+        /** Notification previews never identify shared files, even on an unlocked phone. */
         fun uploadingTitle(progress: UploadBatchProgress): String =
-            if (progress.totalFiles == 1) "Uploading ${progress.names.first()}" else "Uploading ${progress.totalFiles} files"
+            when {
+                progress.publishing -> "Finishing upload"
+                progress.totalFiles == 1 -> "Uploading 1 file"
+                else -> "Uploading ${progress.totalFiles} files"
+            }
 
         /** "1 of 3 done · 42%", "42%". */
         fun uploadingText(progress: UploadBatchProgress): String {
+            if (progress.publishing) return "Checking Downloads."
             val percent = progress.fraction?.let { "${(it * 100).toInt()}%" }
             val files = if (progress.totalFiles > 1) "${progress.doneFiles} of ${progress.totalFiles} done" else null
             return listOfNotNull(files, percent).joinToString(" · ").ifEmpty { "Starting" }
@@ -143,8 +148,14 @@ class UploadNotifications(private val context: Context) {
                 "${outcome.count} files uploaded" to "They will be sorted on their own."
             }
             is UploadOutcome.SourceGone -> "Upload stopped" to "Share the file again to finish uploading."
-            is UploadOutcome.Failed -> "Upload stopped" to outcome.message
-            is UploadOutcome.RetryLater -> null
+            UploadOutcome.SourceChanged -> "Upload stopped" to
+                "The file no longer matches the upload. Check Downloads before sharing it again."
+            is UploadOutcome.Failed -> "Upload stopped" to "Open Downloads to check what arrived before sharing again."
+            UploadOutcome.PublicationUnconfirmed -> "Upload not confirmed" to
+                "The server may still finish. Check Downloads and server storage before sharing again."
+            is UploadOutcome.RetryLater -> if (outcome.verificationUnavailable) {
+                "Upload paused" to "The server couldn’t verify this upload. Check for a server update."
+            } else null
             UploadOutcome.NotSignedIn, UploadOutcome.Stopped -> null
         }
     }

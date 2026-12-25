@@ -36,10 +36,17 @@ export function makePhoto(name: string): string {
   return out;
 }
 
-/** True once the server log shows the sorter took `name` from Downloads/Completed. */
+/** The import journal bypasses the legacy sort log. Verify the recorded source and its published item. */
 export function sortedFromCompleted(name: string): boolean {
-  const log = fs.readFileSync(env.serverLog, 'utf8');
-  return log.split('\n').some(line => line.includes('sorted a file') && line.includes(`from=Downloads/Completed/${name}`));
+  const filename = Buffer.from(name).toString('hex');
+  const count = execFileSync('sqlite3', ['-readonly', '-cmd', '.timeout 3000', path.join(env.config, 'popcornstash.db'), `
+    SELECT count(*) FROM downloads d
+    JOIN download_items di ON di.download_id = d.id
+    JOIN items i ON i.id = di.item_id AND i.source_download_id = d.id
+    WHERE d.kind = 'upload' AND d.state = 'sorted' AND d.name = CAST(X'${filename}' AS TEXT)
+      AND d.rel_path = 'Downloads/Completed/' || d.name
+      AND i.status = 'ready' AND i.rel_path <> d.rel_path`], {encoding: 'utf8'});
+  return count.trim() === '1';
 }
 
 /** Opens `url` and waits until the app's service worker controls the page. */

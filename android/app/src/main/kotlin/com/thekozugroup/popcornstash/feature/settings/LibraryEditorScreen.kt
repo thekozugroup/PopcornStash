@@ -27,7 +27,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.thekozugroup.popcornstash.ui.components.popcornFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -118,18 +120,24 @@ fun LibraryEditorPage(
                 // A save the server refused: bring the field it names into view.
                 LaunchedEffect(state.errors) {
                     val first = EditorField.entries.firstOrNull { it in state.errors } ?: return@LaunchedEffect
+                    // Wait for the field error to be measured before requesting its rectangle.
+                    withFrameNanos { }
                     requesters.getValue(first).bringIntoView()
                 }
                 Column(
                     Modifier
                         .fillMaxSize()
                         .imePadding()
+                        // Keep focus and validation entirely clear of the floating controls.
+                        .padding(top = top, bottom = bottomClearance)
                         .verticalScroll(scroll)
-                        .padding(top = top)
-                        .padding(horizontal = Popcorn.spacing.gutter)
-                        .padding(bottom = bottomClearance),
+                        .padding(horizontal = Popcorn.spacing.gutter),
                 ) {
-                    NameAndIcon(state, draft, actions, Modifier.bringIntoViewRequester(requesters.getValue(EditorField.Name)))
+                    NameAndIcon(
+                        state, draft, actions,
+                        Modifier.bringIntoViewRequester(requesters.getValue(EditorField.Name)),
+                        Modifier.bringIntoViewRequester(requesters.getValue(EditorField.Icon)),
+                    )
                     WhatItHolds(state, draft, actions, Modifier.bringIntoViewRequester(requesters.getValue(EditorField.Type)))
                     NewFiles(state, draft, actions, Modifier.bringIntoViewRequester(requesters.getValue(EditorField.Claims)))
                     Folder(state, draft, actions, Modifier.bringIntoViewRequester(requesters.getValue(EditorField.Folder)))
@@ -149,10 +157,16 @@ fun LibraryEditorPage(
 }
 
 @Composable
-private fun NameAndIcon(state: LibraryEditorUi, draft: LibraryDraft, actions: LibraryEditorActions, modifier: Modifier) {
+private fun NameAndIcon(
+    state: LibraryEditorUi,
+    draft: LibraryDraft,
+    actions: LibraryEditorActions,
+    modifier: Modifier,
+    iconErrorModifier: Modifier,
+) {
     FormSection("Name and icon", "How it looks on Home and in the web sidebar.", modifier, first = true) {
         val nameError = state.errors[EditorField.Name]
-        OutlinedTextField(
+        TextField(
             value = draft.name,
             onValueChange = actions::setName,
             label = { Text("Name") },
@@ -162,14 +176,16 @@ private fun NameAndIcon(state: LibraryEditorUi, draft: LibraryDraft, actions: Li
             supportingText = { Text(nameError ?: "Up to $LIBRARY_NAME_MAX characters.") },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             shape = Popcorn.shapes.control,
-            colors = stashFieldColors(),
+            colors = popcornFieldColors(),
             modifier = Modifier.fillMaxWidth().testTag("library name"),
         )
         Spacer(Modifier.height(Popcorn.spacing.m))
         FieldLabel("Icon")
         Spacer(Modifier.height(Popcorn.spacing.xs))
         IconPicker(icons = state.icons, selected = draft.icon, onSelect = actions::setIcon, enabled = !state.busy)
-        FieldError(state.errors[EditorField.Icon])
+        state.errors[EditorField.Icon]?.let { message ->
+            FieldError(message, iconErrorModifier.conversionAlert(message).padding(8.dp))
+        }
         Spacer(Modifier.height(Popcorn.spacing.l))
         Text("On Home", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
         Spacer(Modifier.height(Popcorn.spacing.xs))
@@ -310,7 +326,7 @@ private fun Folder(state: LibraryEditorUi, draft: LibraryDraft, actions: Library
             Spacer(Modifier.height(Popcorn.spacing.s))
             val folderError = state.errors[EditorField.Folder]
             if (draft.folderMode == FolderMode.New) {
-                OutlinedTextField(
+                TextField(
                     value = draft.newFolder,
                     onValueChange = actions::setNewFolder,
                     label = { Text("Folder name") },
@@ -321,7 +337,7 @@ private fun Folder(state: LibraryEditorUi, draft: LibraryDraft, actions: Library
                     textStyle = Popcorn.type.body.copy(fontFamily = FontFamily.Monospace),
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     shape = Popcorn.shapes.control,
-                    colors = stashFieldColors(),
+                    colors = popcornFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("folder name"),
                 )
             } else {
@@ -343,7 +359,7 @@ private fun FolderPicker(state: LibraryEditorUi, draft: LibraryDraft, actions: L
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = Popcorn.colors
     ExposedDropdownMenuBox(expanded = expanded && !state.busy, onExpandedChange = { expanded = it && !state.busy }) {
-        OutlinedTextField(
+        TextField(
             value = draft.existingFolder?.let { "$it/" } ?: "",
             onValueChange = {},
             readOnly = true,
@@ -358,7 +374,7 @@ private fun FolderPicker(state: LibraryEditorUi, draft: LibraryDraft, actions: L
             singleLine = false,
             maxLines = 3,
             shape = Popcorn.shapes.control,
-            colors = stashFieldColors(),
+            colors = popcornFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("folder picker")

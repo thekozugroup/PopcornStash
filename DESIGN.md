@@ -42,11 +42,11 @@ typography:
     fontWeight: 500
     lineHeight: 1.3333
 rounded:
-  control: "24px"
-  panel: "20px"
-  dialog: "32px"
-  media: "12px"
-  tag: "24px"
+  control: "12px"
+  panel: "16px"
+  dialog: "24px"
+  media: "10px"
+  tag: "8px"
   progress: "4px"
 spacing:
   field-gap: "8px"
@@ -128,7 +128,7 @@ Primary buttons use charcoal on light surfaces and paper on dark surfaces. Laven
 
 ## Typography
 
-Use Inter for body copy, controls and metadata, with a local font file and system fallback. On the web, the page heading uses Helvetica Neue where available with Inter as fallback. Use a 32–38px page title, 16px/25px for body, 14px/20px for labels and controls, and 12px for compact captions. Keep tabular figures for status and file sizes. Use a UI monospace face only for literal codes and commands.
+Use Inter for body copy, controls and metadata, with a local font file and system fallback. On the web, the page heading uses Helvetica Neue where available with Inter as fallback. Use 32–34px page titles on desktop and 22–30px on phones, 16px for body, 14px/20px for labels and controls, and 12px for compact captions. Keep tabular figures for status and file sizes. Use a UI monospace face only for literal codes and commands.
 
 **File names** ("Saltwater.Choir.2022.1080p.WEB.webm") in Downloads and the Inbox wrap after their dots, underscores and hyphens, never mid-word; only a long run without separators breaks where it must. **Web addresses and paths** wrap after their slashes, dots, hyphens and other separators, never inside "https://" and never with a line that starts with a separator ("…/live-at-" then "the-pier", not "…live-at-the" then "-pier"); one inside a sentence ("enter this address: http://stash.local:8788") moves to the next line whole and breaks only when it is longer than a line. **Short facts stay whole:** a date ("Oct 14, 2026") never splits inside a sentence, and a folder's name in a list ("Grandma's Slides/") is shown whole: a short one keeps its line, and one too long for the row wraps at its spaces and separators instead of ending in an ellipsis, because a phone shows no tooltip. On phones a folder row's icon sits at the top, beside the name and its counts, with "Make a library" under them.
 
@@ -142,15 +142,17 @@ Use Inter for body copy, controls and metadata, with a local font file and syste
 
 **Shell.** Desktop uses a sticky 228px sidebar with the brand, Home, Search, libraries in the owner's order, Other files, Inbox and Downloads. The circular Settings button sits beside the brand in the navigation header. The foot holds VPN and account status. Only the middle scrolls when the libraries need more space. The main column is at most 1320px with a `clamp(24px, 5vw, 64px)` gutter. Under 800px use a compact top bar with the full navigation drawer and a floating bottom dock for Home, Search, up to two visible libraries and Downloads. The dock uses icon-only links. Settings and the menu remain circular controls at the trailing edge of the top bar. Reserve space under the last page element for the dock and safe area.
 
-**Page header.** One h1, at most one sentence under it, then 28–34px to the content. Trailing actions are rare (Inbox's "Accept all suggestions"); when the action is the page's only way forward ("Go to Home" on a not-found page) it sits under the sentence.
+**Page header.** One h1, at most one sentence under it, then 24px to the content on desktop or 16px on phones. Trailing actions are rare (Inbox's "Accept all suggestions"); when the action is the page's only way forward ("Go to Home" on a not-found page) it sits under the sentence.
 
 **Settings.** The Settings h1, then a tab strip (one tab per section), then the section's one-sentence lead. Under 640px an owner's six tabs would scroll sideways and hide Libraries and System, so they become one full-width section picker (Astryx Selector) that lists every section; a member's two tabs fit and stay tabs. Every section keeps its own address (`/settings/vpn`). Each section keeps its h2 for the document outline but hides it, because the selected tab already shows the name. Sections are groups: on screens 1100px and wider, a 200-260px intro column (h3, one or two sentences, and the group's action, such as "Invite someone", "Add a passkey" or "Create a token") beside the controls, with 48px between the columns. Groups are separated by a thin top rule and 32px of padding; wide tables (the audit log) stack the intro above.
+
+**Search.** Keep the current scope beside the query. On a narrow phone with large type, shorten the global scope to “All + Inbox” and keep the pressed star on a 48px target. The open picker always spells out the options. On a short landscape screen, use a single row with a sort icon and leave the full names in its menu. Put the zero count by the heading when the recovery actions move ahead of the explanation. Clearing a query preserves the scope, order and favourites filter.
 
 **Media grids.** Columns come from `repeat(auto-fill, minmax(…))`, never fixed counts: posters 2:3 at least 148px with 20px columns and 28px rows, 16:9 frames at least 208px, square photos at least 112px with 4px gaps grouped by month. Which one a library uses is its `layout`, decided by the server (docs/architecture.md, Libraries): `posters` and `series` draw posters, `frames` and Other files draw frames, `timeline` draws photos. Home shelves scroll sideways with snap points: posters 168px, frames 288px, photos 148px (132, 232 and 112px on phones, edge to edge with the gutter kept as scroll padding). Shelves with one or two tiles sit side by side instead of taking a row each. Home has one shelf per library, in the owner's order, each holding up to twelve of that library's newest items, so a burst in one library never pushes another off Home; a library of series holds one tile per show instead (up to twelve, the most recently added first, from the server's `shows`), so its shelf agrees with its count; photos are square tiles without captions. A show is pictured by its poster everywhere in its library (Home, the library page, the show's page): the server's choice, its first episode in that library with a picture.
 
 **Facts.** Short facts (a file's video, audio and size; the VPN's server, protocol and kill switch; background jobs) read as columns: label above value, 32px between columns, wrapping on narrow screens. Longer fact lists use label-beside-value rows.
 
-**Rhythm.** 8px inside a field, 16px between related items, 20px between form fields, 24px between a section heading and its content, 32px between page blocks, 48px between Home's sections.
+**Rhythm.** 8px inside a field, 16px between related items, 20px between form fields, 24px between a section heading and its content, 32px between page blocks, 48px between Home sections on desktop and 32px on phones.
 
 ## Elevation & Depth
 
@@ -160,19 +162,25 @@ Use immediate pressed or loading feedback during an action. A short check draw a
 
 ## Shapes
 
-Use the Kozu 4px spacing grid, with 8px between related controls. Use 24px control, 20px container and 32px dialog radii as the default. Small status marks and thin progress tracks use tighter geometry. Maintain a quiet radius on media so the imagery still defines the tile. Keep touch targets at least 48px, even when a checkbox or icon is drawn smaller.
+Use the Kozu 4px spacing grid, with 8px between related controls. Use 12px control, 16px panel and 24px dialog radii as the default. Small status marks and thin progress tracks use tighter geometry. Maintain a quiet radius on media so the imagery still defines the tile. Keep touch targets at least 48px, even when a checkbox or icon is drawn smaller.
 
 ## Components
+
+### Reading and control sizes
+
+Keep the picture, its title and the remaining time together. On a short landscape phone, place the title beside a smaller frame so the next shelf heading clears the floating dock. On narrow screens let names wrap at natural breaks and keep a number with its unit. Use the document font size to scale the text. Keep the space for a thumb or keyboard focus independent of the visible icon and corner radius.
+
+When a filter narrows access to a long list, make the current selection count and next action easy to reach. Moving between filters and results preserves manual selections. For bulk imports and Trash, confirm the files and destinations reviewed. If those change, ask for a fresh decision before writing.
 
 ### Buttons and fields
 
 Use one primary action per task. Put a field label above its control, supporting copy next to the label and errors under the field. Use the distinct theme focus ring plus a visible selected indicator on controls that toggle. Keep the hit area full size when a compact glyph sits inside it. Provide a programmatic name for icon buttons and dialog triggers. Separate settings groups with space or a divider.
 
 ### Navigation
-- **Sidebar rows:** 48px tall with 24px corners; an 18px Lucide line icon at stroke 1.5, then 8px, then the 14px medium label, the icon centred on the label's line. Icon and label share the secondary ink at rest and primary ink on the selection tint. The current destination is the place the page belongs to: its address or anything under it (a show's page is inside its library), and on an item's page (`/item/:id`) the item's library, Other files, or Inbox for a file waiting there; an item outside all of them (a folder that is not a library, the trash) marks nothing. Use each destination’s existing icon in all states. The Inbox count stays a neutral badge at the trailing edge.
+- **Sidebar rows:** 48px targets with a 16px Lucide line icon at stroke 1.75, then 8px, then the 14px medium label, the icon centred on the label's line. Icon and label share the secondary ink at rest and primary ink on the selection tint. The current destination is the place the page belongs to: its address or anything under it (a show's page is inside its library), and on an item's page (`/item/:id`) the item's library, Other files, or Inbox for a file waiting there; an item outside all of them (a folder that is not a library, the trash) marks nothing. Use each destination’s existing icon in all states. The Inbox count stays a neutral badge at the trailing edge.
 - **One icon per destination, everywhere:** fixed places keep fixed glyphs: Home `house`, Other files `file-text`, Inbox `inbox`, Downloads `arrow-down-to-line` (as on Home's downloads notice), Settings `settings`. Each library shows the icon its owner chose from the curated list (docs/architecture.md, Libraries; the four starting libraries use Movies `film`, Shows `tv`, Home Videos `clapperboard`, Photos `image`), and that same glyph is its empty-state icon and the placeholder on its picture-less tiles. The fixed glyphs are not in the list, so no library can look like Home or Inbox, and neither is `folder`, which belongs to folders that are not a library. Fixed places are defined once (`web/src/app/navigation.ts`) and library icons map through one table of names to lucide-react components, so the sidebar, the phone menu, the quick links, Home and the Android app never disagree. A name the web does not know draws `folder`.
 - **Library names in navigation:** one line; a long name ends in an ellipsis and keeps its full text in a tooltip and as the link's name. Names are the owner's words, shown as typed (no case change).
-- **Phone:** the drawer lists the named destinations. The floating dock centers a 22px glyph in each 48px circular target. The active glyph uses lavender over a filled selection. Keep accessible names, hover titles and an inset keyboard focus ring.
+- **Phone:** the drawer lists the named destinations. The floating dock centers a 20px glyph in each 48px circular target. The active glyph uses lavender over a filled selection. Keep accessible names, hover titles and an inset keyboard focus ring.
 - **Settings:** the gear in the navigation header opens Settings. In the compact header it sits beside the menu button. The opened menu also lists Settings by name.
 
 ### Disclosure rows
@@ -186,7 +194,7 @@ A Collapsible trigger ("Use a WireGuard or OpenVPN file instead") is a 48px row 
 The VPN page opens with a panel: a status dot and a title in words ("Protected · NordVPN · Netherlands", "Torrents are off on this server"; a list of names wraps between its parts, each dot staying with the part it introduces and dropping away at the start of a line), one detail sentence only when it adds a reason or says what still works, an explanation of what the tunnel covers, Reconnect and Remove, and the connection facts (public address, server, protocol for NordVPN, connected since, kill switch, and the provider only while the status line does not already name it). With STASH_ALLOW_NO_VPN the title is "No VPN: torrents use this network" with the reason (naming an unused saved VPN), without the tunnel explanation or Reconnect; facts are only the public address and the kill switch; the setup group says "Not used while torrents skip the VPN." and how to turn the VPN back on (recreate the container, never "restart": a restart keeps the old environment), and the Web downloads choice is greyed out under "There is no VPN on this server, so they use this network." The page names the variable twice: once as the reason, once in the way back. On Downloads and the share page the tag "No VPN: torrents use this network" is followed only by the reason ("STASH_ALLOW_NO_VPN is on. Your router must protect the traffic."; for members "The server is set up this way.").
 
 ### Media tile
-- **Character:** the picture is the tile. Thumbnail at its shape's ratio with a 12px radius, then the title (two lines, then truncated) and one metadata line ("2014 · 1 min", "Jun 13, 2024 · 12 s", "PDF · 592 B").
+- **Character:** the picture is the tile. Thumbnail at its shape's ratio with a 10px radius, then the title (two lines, then truncated) and one metadata line ("2014 · 1 min", "Jun 13, 2024 · 12 s", "PDF · 592 B").
 - **States:** a 4px lavender bar on an opaque Stage Black track along the image's bottom edge shows partial watch progress; hover tints the image; keyboard focus rings the whole tile. Files without a picture show a 22px icon on Zinc Subtle: the library's icon in a library, the file type's (music, document) in Other files.
 
 ### Episode rows
@@ -272,7 +280,7 @@ The whole app accepts dropped files; a full-window overlay says where they will 
 
 ## Popcorn family assets
 
-The web header, sidebar and sign-in page use the standalone Lucide Popcorn symbol in the text color: 32px in the brand lockup, 40px for a large standalone mark, stroke 1.75. Keep the full contour visible. The flattened gradient app tile is for launcher/install surfaces, not in-page branding.
+The web header, sidebar and sign-in page use the standalone Lucide Popcorn symbol in the text color: 26px in the brand lockup, 40px for a large standalone mark, stroke 1.75. Keep the full contour visible. The flattened gradient app tile is for launcher/install surfaces, not in-page branding.
 
 The shared handoff template is `design-family/DESIGN.md`. The app icon uses the merged popcorn silhouette in `brand/popcorn.png`, rendered and exported by Apple Icon Composer from `brand/PopcornStash.icon`. Material, lighting and the blue gradient are flattened in `brand/popcornstash.png`. PopcornSR uses violet and PopcornBatch uses orange (`brand/family/`); The app tile gradients are independent of the Kozu workspace palette.
 
@@ -292,7 +300,7 @@ The Files action opens the same manifest used during torrent review. Keep the fi
 
 ### Concentric geometry
 
-Keep all custom corners on the shared semantic radius tokens: controls 24px, panels 28px and dialogs 32px. Media and glyph wells use the tighter media scale. When a surface closely frames another,
+Keep all custom corners on the shared semantic radius tokens: controls 12px, panels 16px and dialogs 24px. Media and glyph wells use the tighter media scale. When a surface closely frames another,
 use `outer radius = inner radius + inset` on every adjacent edge; include a real layout
 border in the inset. Astryx menus and segmented controls already derive their inner radius
 from their own padding; retain that behavior. A full-bleed layer inherits its parent's
@@ -319,4 +327,4 @@ Shared layout refinements: desktop brand and page-title/action rows begin at 28p
 
 
 ### Download folder organization
-Operate refinement: the source download is the main folder. Browse child folders with counts and breadcrumbs; keep Collapse subfolders visible as a reversible view choice. Physical New subfolder, Rename folder and Flatten files live under Folder actions so the default view stays focused on videos. A rename shows source/destination, file/folder counts and blockers before Rename on Atlas. Cancel never writes; a failure requires a fresh preview. Maintain Astryx controls, compact checkbox marks with 48px targets, wrapping toolbars and Kozu typography.
+The source download is the main folder. Show its videos together by default. Put Show subfolders, Collapse subfolders, Select videos and folder actions in the library menu. Use counts and breadcrumbs when browsing child folders. Keep changes to the view separate from physical moves and renames. A rename shows source/destination, file/folder counts and blockers before Rename on Atlas. Cancel never writes; a failure requires a fresh preview. Maintain Astryx controls, compact checkbox marks with 48px targets, wrapping toolbars and Kozu typography.

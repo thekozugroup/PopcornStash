@@ -140,7 +140,8 @@ fun LibraryFeedScreen(
                         Column {
                             Text("Continue watching", style = Popcorn.type.title, color = Popcorn.colors.text,
                                 modifier = Modifier.padding(horizontal = Popcorn.spacing.gutter, vertical = Popcorn.spacing.s).semantics { heading() })
-                            ResumeCarousel(feed.continueWatching, format, { library.icon }, actions.resume, actions.openItem, actions.startOver)
+                            ResumeCarousel(feed.continueWatching, format, { library.icon }, actions.resume, actions.openItem,
+                                actions.startOver, bottomClearance = bottomClearance)
                             Spacer(Modifier.height(Popcorn.spacing.xxl - Popcorn.spacing.s))
                         }
                     }

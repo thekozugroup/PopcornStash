@@ -43,16 +43,20 @@ test('an invited family member joins with a passkey and cannot open owner settin
   await expect(ownerPage.getByRole('listitem').filter({hasText: MEMBER_NAME})).toBeVisible({timeout: 15_000});
   await expect(ownerPage.getByText('No open invites.', {exact: false})).toBeVisible({timeout: 15_000});
 
-  // Members can browse...
+  // Members can browse the feed and open the full movie grid.
   await page.goto(libraryPath(LIBRARY.movies));
+  await expect(page.getByRole('list', {name: 'Recently added', exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'Library options'}).click();
+  await page.getByRole('menuitem', {name: 'All videos', exact: true}).click();
+  await expect(page).toHaveURL(`${libraryPath(LIBRARY.movies)}?view=all`);
   await expect(page.getByRole('list', {name: 'Movies'}).getByRole('link', {name: /^Paper Boats/})).toBeVisible();
 
-  // ...but owner-only settings are hidden, and closed if reached by address.
+  // Owner-only settings are hidden, and closed if reached by address.
   await page.goto('/settings');
   const tabs = page.getByRole('navigation', {name: 'Tabs'});
   await expect(tabs.getByRole('link', {name: 'Devices'})).toBeVisible();
   await expect(tabs.getByRole('link', {name: 'Security'})).toBeVisible();
-  for (const owners of ['VPN', 'People', 'Libraries', 'System']) {
+  for (const owners of ['VPN', 'People', 'Libraries', 'Transcoding', 'System']) {
     await expect(tabs.getByRole('link', {name: owners})).toHaveCount(0);
   }
   // Devices tells a member where the app comes from and how to get in without building anything.
@@ -61,11 +65,17 @@ test('an invited family member joins with a passkey and cannot open owner settin
   await expect(app).toContainText('Get the app from whoever runs this server.');
   await expect(app.getByRole('link')).toHaveCount(0);
   await expect(app).toContainText('Once the owner sets the server up for it, you can sign in with your passkey instead.');
-  for (const path of ['/settings/vpn', '/settings/people', '/settings/system', '/settings/libraries', '/settings/libraries/new']) {
+  for (const path of [
+    '/settings/vpn', '/settings/people', '/settings/system', '/settings/libraries', '/settings/libraries/new',
+    '/settings/transcoding', `/settings/transcoding/${LIBRARY.movies}`, `/settings/libraries/${LIBRARY.movies}/conversion`,
+  ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', {name: 'Only the owner can change this'})).toBeVisible();
   }
-  for (const url of ['/api/settings', '/api/users', '/api/invites', '/api/system', '/api/audit', '/api/vpn/nordvpn/countries', '/api/libraries/folders']) {
+  for (const url of [
+    '/api/settings', '/api/users', '/api/invites', '/api/system', '/api/audit', '/api/vpn/nordvpn/countries', '/api/libraries/folders',
+    '/api/transcoding', `/api/libraries/${LIBRARY.movies}/conversion`,
+  ]) {
     const response = await page.request.get(url);
     expect(response.status(), url).toBe(403);
     expect((await response.json()).error.code, url).toBe('forbidden');

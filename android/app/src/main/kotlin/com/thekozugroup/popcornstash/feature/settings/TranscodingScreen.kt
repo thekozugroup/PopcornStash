@@ -1,6 +1,8 @@
 package com.thekozugroup.popcornstash.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,7 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
@@ -43,7 +50,22 @@ import com.thekozugroup.popcornstash.ui.theme.PopcornCorners
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
-internal const val MKV_EXPLANATION = "Only smaller, verified MKV files replace originals. If the video already uses the selected codec, the server can copy compatible streams without recompressing them."
+internal const val MKV_EXPLANATION = "Only smaller, verified MKV files replace originals."
+
+// Keep keyboard focus on the explanation, never on an action that changes files or discards a draft.
+@Composable
+internal fun Modifier.conversionAlert(message: String): Modifier {
+    val alert = semantics { liveRegion = LiveRegionMode.Polite }
+    val input = LocalInputModeManager.current
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(message) {
+        if (input.inputMode == InputMode.Keyboard) focus.requestFocus()
+    }
+    return alert.focusRequester(focus).onFocusChanged { focused = it.isFocused }
+        .then(if (focused) Modifier.border(2.dp, Popcorn.colors.focus, Popcorn.shapes.control) else Modifier)
+        .focusable(enabled = input.inputMode == InputMode.Keyboard)
+}
 
 @Composable
 internal fun TranscodingRoute(
@@ -51,6 +73,7 @@ internal fun TranscodingRoute(
     bottomClearance: Dp,
     onBack: () -> Unit,
     onOptions: (String) -> Unit,
+    onReviewRetry: (String) -> Unit,
 ) {
     val model: TranscodingModel = viewModel(factory = viewModelFactory { initializer { TranscodingModel(services.api) } })
     val state by model.state.collectAsStateWithLifecycle()
@@ -60,7 +83,7 @@ internal fun TranscodingRoute(
             model.watch(services.data.conversionChanges)
         }
     }
-    TranscodingPage(state, bottomClearance, onBack, onOptions, model::retry, model::dismissError, model::confirm)
+    TranscodingPage(state, bottomClearance, onBack, onOptions, model::retry, model::dismissError, model::confirm, onReviewRetry)
 }
 
 @Composable
@@ -72,9 +95,11 @@ internal fun TranscodingPage(
     onRetry: () -> Unit,
     onDismissError: () -> Unit,
     onConfirm: (TranscodingAction) -> Unit,
+    onReviewRetry: (String) -> Unit = onOptions,
 ) {
     val list = rememberLazyListState()
     var pending by remember { mutableStateOf<TranscodingAction?>(null) }
+    var reviewExpired by remember { mutableStateOf(false) }
     val overview = state.overview
     val gutter = Popcorn.spacing.gutter
     PageWithTopBar(
@@ -90,7 +115,7 @@ internal fun TranscodingPage(
             }
         },
     ) { top ->
-        val warning = state.loadError ?: state.actionError
+        val warning = state.loadError ?: state.actionError ?: LIBRARY_CHANGED.takeIf { reviewExpired }
         val banner = overview != null && warning != null
         Column(Modifier.fillMaxSize()) {
             if (banner) {
@@ -98,13 +123,13 @@ internal fun TranscodingPage(
                     Modifier.fillMaxWidth().padding(top = top, start = gutter, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val message = if (state.loadError == null) warning else "Showing the last update. $warning"
                     Text(
-                        if (state.loadError == null) warning else "Showing the last update. $warning",
-                        Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        message, Modifier.weight(1f).conversionAlert(message).padding(8.dp),
                         style = Popcorn.type.metadata, color = Popcorn.colors.error,
                     )
                     if (state.loadError != null) QuietButton("Try again", onRetry)
-                    else QuietButton("Dismiss", onDismissError)
+                    else QuietButton("Dismiss", { reviewExpired = false; onDismissError() })
                 }
             }
             LazyColumn(
@@ -114,12 +139,15 @@ internal fun TranscodingPage(
             ) {
                 if (overview == null) {
                     item {
-                        if (state.loadError != null) LoadFailed(state.loadError, onRetry, title = "Transcoding did not load")
+                        if (state.loadError != null) LoadFailed(state.loadError, onRetry,
+                            modifier = Modifier.conversionAlert(state.loadError), title = "Transcoding did not load")
                         else LoadingTranscoding()
                     }
                     return@LazyColumn
                 }
-                item("storage") { StorageSummary(overview.savings) }
+                item("storage") {
+                    StorageSummary(overview.savings, Modifier.padding(horizontal = gutter).padding(top = Popcorn.spacing.s))
+                }
                 val (active, recent) = overview.jobs.partition { it.active }
                 if (active.isNotEmpty()) {
                     item("running") { DashboardHeading("In progress") }
@@ -163,19 +191,36 @@ internal fun TranscodingPage(
                 }
                 items(recent, key = { it.id }) { job ->
                     ActivityRow(job)
+                    if (job.stopped) {
+                        val library = overview.libraries.singleOrNull { it.id == job.libraryId }
+                        if (library != null && library.policy.enabled) {
+                            QuietButton(
+                                "Review retry options", { onReviewRetry(library.id) },
+                                Modifier.padding(start = gutter).semantics {
+                                    contentDescription = "Review retry options for ${library.name}"
+                                },
+                                enabled = state.editable,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
-    LaunchedEffect(state.loadError) {
-        if (state.loadError != null) pending = null
-    }
     val action = pending
-    if (action != null && overview != null) {
+    val expired = action is TranscodingAction.Change && overview?.matches(action.library) != true
+    LaunchedEffect(state.loadError, expired) {
+        if (state.loadError != null || expired) {
+            pending = null
+            reviewExpired = expired && state.loadError == null
+        }
+    }
+    if (action != null && overview != null && !expired && state.loadError == null) {
         val cancel = { pending = null }
         val confirm = {
             pending = null
+            reviewExpired = false
             onConfirm(action)
         }
         when (action) {
@@ -228,14 +273,14 @@ private fun ConversionSavings.percentLabel(): String =
     NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(percent) + "%"
 
 @Composable
-private fun StorageSummary(savings: ConversionSavings) {
+internal fun StorageSummary(savings: ConversionSavings, modifier: Modifier = Modifier) {
     val original = formatBytes(savings.originalBytes)
     val current = formatBytes(savings.currentBytes)
     val saved = formatBytes(savings.savedBytes)
     val count = if (savings.videos == 1L) "1 video" else "${savings.videos} videos"
     val fraction = if (savings.originalBytes > 0) savings.currentBytes.toDouble() / savings.originalBytes else 0.0
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = Popcorn.spacing.gutter).padding(top = Popcorn.spacing.s)
+        modifier.fillMaxWidth()
             .background(Popcorn.colors.subtle, Popcorn.shapes.panel).padding(Popcorn.spacing.gutter)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
@@ -251,16 +296,23 @@ private fun StorageSummary(savings: ConversionSavings) {
             style = amount.copy(fontFeatureSettings = "tnum"),
         )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs),
         ) {
-            for (label in listOf(count, "Original $original", "Current $current")) {
-                Text(label, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
-            }
+            Text(
+                "Using ${current.replace(' ', '\u00a0')} of ${original.replace(' ', '\u00a0')}",
+                style = Popcorn.type.metadata,
+                color = Popcorn.colors.text,
+            )
+            Text(count, style = Popcorn.type.metadata, color = muted)
         }
         LinearProgressIndicator(
             progress = { fraction.toFloat().coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(6.dp).clearAndSetSemantics {},
+            modifier = Modifier.fillMaxWidth().height(6.dp).clearAndSetSemantics {
+                contentDescription = "Current storage $current of $original original"
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction.toFloat().coerceIn(0f, 1f), 0f..1f)
+            },
             color = Popcorn.colors.accent, trackColor = Popcorn.colors.outline,
             gapSize = 0.dp, drawStopIndicator = {},
         )
@@ -287,13 +339,13 @@ private fun LibraryControls(
         if (policy.enabled && library.pending > 0) add("${library.pending} waiting")
         add(when {
             savings.videos == 0L -> "No videos"
-            savings.savedBytes > 0 -> "${formatBytes(savings.savedBytes)} saved (${savings.percentLabel()})"
+            savings.savedBytes > 0 -> "${formatBytes(savings.savedBytes)} saved\u00a0(${savings.percentLabel()})"
             savings.videos == 1L -> "1 video"
             else -> "${savings.videos} videos"
         })
-    }.joinToString(" · ")
+    }.joinToString("\n")
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val stacked = maxWidth <= 320.dp || LocalDensity.current.fontScale > 1.3f
+        val stacked = maxWidth <= 304.dp || LocalDensity.current.fontScale > 1.3f
         Column {
             Row(Modifier.fillMaxWidth().padding(end = Popcorn.spacing.xxs), verticalAlignment = Alignment.CenterVertically) {
                 SwitchRow(
@@ -309,15 +361,7 @@ private fun LibraryControls(
                 )
                 if (!stacked) FormatMenu(library, enabled, onOptions, onChange)
             }
-            if (stacked) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = Popcorn.spacing.m, end = Popcorn.spacing.xxs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Format", Modifier.weight(1f), style = Popcorn.type.item)
-                    FormatMenu(library, enabled, onOptions, onChange)
-                }
-            }
+            if (stacked) FormatMenu(library, enabled, onOptions, onChange, stacked = true)
         }
     }
 }
@@ -328,18 +372,32 @@ private fun FormatMenu(
     enabled: Boolean,
     onOptions: (String) -> Unit,
     onChange: (ConversionPolicy) -> Unit,
+    stacked: Boolean = false,
 ) {
     val policy = library.policy
     val colors = Popcorn.colors
-    var menu by remember(policy, enabled) { mutableStateOf(false) }
+    var menu by remember(library.base, enabled) { mutableStateOf(false) }
     Box {
         TextButton(
             onClick = { menu = true }, enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 84.dp)
-                .semantics { contentDescription = "Format and options for ${library.name}" },
-            colors = ButtonDefaults.textButtonColors(contentColor = colors.text),
+            modifier = Modifier.heightIn(min = 48.dp)
+                .then(if (stacked) Modifier.fillMaxWidth() else Modifier)
+                .semantics {
+                    contentDescription = "Format and options for ${library.name}"
+                    stateDescription = codecLabel(policy.codec)
+                },
+            contentPadding = PaddingValues(horizontal = if (stacked) Popcorn.spacing.m else 8.dp, vertical = 4.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.text, disabledContentColor = colors.textMuted),
         ) {
-            Text(codecLabel(policy.codec), style = Popcorn.type.action)
+            if (stacked) {
+                Text("Options", Modifier.weight(1f), style = Popcorn.type.action)
+                Text(codecLabel(policy.codec), style = Popcorn.type.action)
+            } else {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Options", style = Popcorn.type.action)
+                    Text(codecLabel(policy.codec), style = Popcorn.type.metadata, color = colors.textMuted)
+                }
+            }
             Spacer(Modifier.width(4.dp))
             LucideIcon(PopcornIcons.Expand, contentDescription = null, size = 16.dp)
         }
@@ -395,8 +453,8 @@ internal fun ConversionConfirmation(
                 else -> "Change $codec settings?"
             },
             if (before.enabled) "Save changes" else "Turn on",
-            "Converts existing videos and new imports in $name. $MKV_EXPLANATION " +
-                "Re-encoding can reduce picture quality. You can’t undo replacements." +
+            "This replaces originals in $name and can reduce picture quality. You can’t undo replacements.\n\n" +
+                "Applies to existing videos and new imports. $MKV_EXPLANATION" +
                 if (before.enabled) " Changing settings stops current work and checks videos again." else "",
         )
     }
@@ -406,7 +464,8 @@ internal fun ConversionConfirmation(
 }
 
 private val ConversionJob.active get() = state == "encoding" || state == "verifying" || state == "publishing"
-internal val ConversionJob.finished get() = state == "complete" || state == "failed" || state == "skipped" || state == "cancelled"
+internal val ConversionJob.stopped get() = state == "failed" || state == "cancelled"
+internal val ConversionJob.finished get() = state == "complete" || state == "skipped" || stopped
 
 @Composable
 internal fun ActivityRow(job: ConversionJob, gutter: Dp = Popcorn.spacing.gutter) {

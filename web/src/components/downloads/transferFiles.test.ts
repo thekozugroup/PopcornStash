@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {TransferFile} from '../../api/downloadFiles';
-import {fileProgressText, finishPlan, isVerified, selectedFiles, selectionEdits, stillMatchesConfirmation} from './transferFiles';
+import {canSkipFile, chooseFiles, fileProgressText, fileWindow, finishPlan, isVerified, sameReview, selectedFiles, selectionEdits, stillMatchesConfirmation} from './transferFiles';
 import {emptyFileRules, selectionFromFilters} from './fileRules';
 
 const sample: TransferFile = {
@@ -10,18 +10,27 @@ const sample: TransferFile = {
 const done = {...sample, complete: true, verified_bytes: sample.size};
 
 describe('file progress', () => {
+  it('offers Skip only for selected files with verified bytes remaining', () => {
+    expect(canSkipFile(sample)).toBe(true);
+    expect(canSkipFile({...sample, verified_bytes: 0})).toBe(true);
+    for (const change of [{selected: false}, {size: 0, verified_bytes: 0}, {verified_bytes: sample.size},
+      {verified_bytes: null}, {complete: undefined}, {complete: true}, {size: Infinity}]) {
+      expect(canSkipFile({...sample, ...change})).toBe(false);
+    }
+  });
+
   it('distinguishes verified progress, a recheck, and an older server response', () => {
-    expect(fileProgressText(sample, false, true)).toBe('5% · 50 B of 1 KB');
+    expect(fileProgressText(sample, false, true)).toBe('5%\u200250\u00a0B of 1\u00a0KB');
     expect(fileProgressText({...sample, verified_bytes: 999}, false, true)).toMatch(/^99%/);
-    expect(fileProgressText({...sample, verified_bytes: null}, false, true)).toBe('Progress unavailable · 1 KB');
-    expect(fileProgressText({...sample, verified_bytes: undefined, complete: undefined}, true, true)).toBe('Selected · 1 KB');
+    expect(fileProgressText({...sample, verified_bytes: null}, false, true)).toBe('Progress unavailable\u20021\u00a0KB');
+    expect(fileProgressText({...sample, verified_bytes: undefined, complete: undefined}, true, true)).toBe('Selected\u20021\u00a0KB');
     expect(fileProgressText({...done, complete: false}, false, true)).toMatch(/^Verifying/);
-    expect(fileProgressText(done, false, true)).toBe('Complete · 1 KB');
+    expect(fileProgressText(done, false, true)).toBe('Complete\u20021\u00a0KB');
   });
 
   it('distinguishes an unsaved skip from a skipped file with shared pieces', () => {
-    expect(fileProgressText(sample, false, false)).toBe('Will skip · 50 B of 1 KB');
-    expect(fileProgressText({...sample, selected: false}, false, false)).toBe('Skipped · 50 B of 1 KB');
+    expect(fileProgressText(sample, false, false)).toBe('Will skip\u200250\u00a0B of 1\u00a0KB');
+    expect(fileProgressText({...sample, selected: false}, false, false)).toBe('Skipped\u200250\u00a0B of 1\u00a0KB');
     expect(fileProgressText({...sample, selected: false}, false, true)).toMatch(/^Will download/);
   });
 
@@ -35,13 +44,49 @@ describe('file progress', () => {
 });
 
 describe('live selection', () => {
+  it('accepts progress and reordering but rejects changes to the reviewed selection or review state', () => {
+    const other = {...sample, index: 17, selected: false};
+    const review = {ready: true, review_required: true, files: [sample, other]};
+    expect(sameReview(review, {...review, files: [other, done]})).toBe(true);
+    for (const change of [{ready: false}, {review_required: false}, {files: [sample]},
+      {files: [sample, {...other, selected: true}]}, {files: [sample, {...other, path: 'new.bin'}]}]) {
+      expect(sameReview(review, {...review, ...change})).toBe(false);
+    }
+  });
+
+  it('Filter replaces manual choices outside search results', () => {
+    const video: TransferFile = {...sample, index: 19, kind: 'video', path: 'clip.mkv'};
+    const files = [sample, video];
+    const manual = chooseFiles(new Map(), fileWindow(files, 'clip', 1).visible, false);
+    expect(selectedFiles(files, manual)).toEqual(new Set([7]));
+    const matches = selectionFromFilters(files, emptyFileRules, ['video']).selected!;
+    expect(selectedFiles(files, selectionEdits(files, matches))).toEqual(new Set([19]));
+  });
+
   it('preserves manual overrides and combines them with untouched remote selections', () => {
     const second = {...sample, index: 17, selected: false};
-    const edits = selectionEdits([sample, second], new Set());
+    const edits = chooseFiles(new Map(), [sample], false);
     expect([...edits]).toEqual([[7, false]]);
     const polled = [{...sample, verified_bytes: 300}, {...second, selected: true}];
     expect([...selectedFiles(polled, edits)]).toEqual([17]);
     expect(selectedFiles([sample], new Map([[96, true]]))).toEqual(new Set([7]));
+  });
+
+  it('limits bulk changes to shown results and remembers hidden choices after a matching poll', () => {
+    const files = [sample, {...sample, path: 'Clip-one', index: 10}, {...sample, path: 'Clip-two', index: 23}];
+    const first = fileWindow(files, ' CLIP ', 1);
+    expect(first.count).toBe(2);
+    const edits = chooseFiles(new Map(), first.visible, false);
+    const polled = files.map(file => ({...file, selected: file.index !== 10}));
+    const next = chooseFiles(edits, fileWindow(polled, 'fixture', 1).visible, false);
+    expect(selectedFiles(fileWindow(files, '', 3).visible, next)).toEqual(new Set([23]));
+    expect(selectedFiles(files, edits)).toEqual(new Set([7, 23]));
+  });
+
+  it('keeps an explicit Filter choice across reordered polls even for initially matching selections', () => {
+    const other = {...sample, index: 42, selected: false};
+    const edits = selectionEdits([sample, other], new Set([7]));
+    expect(selectedFiles([{...other, selected: true}, {...sample, selected: false}], edits)).toEqual(new Set([7]));
   });
 
   it('applies filters explicitly and retains subsequent individual choices during polls', () => {
