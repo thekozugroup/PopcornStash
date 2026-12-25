@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -93,6 +94,23 @@ class TorrentFilesScreenshotTest {
 
     @Test @Config(qualifiers = "w800dp-h1100dp-xhdpi")
     fun transferTabletDark() = captureTransfer("torrent-transfer-tablet-dark", dark = true)
+
+    @Test
+    fun transferLongPath() = capture("torrent-transfer-long-path-light", transfer.copy(
+        files = transfer.files.map { file ->
+            if (file.index == 5) file.copy(path = "Harbor Lights/Behind the scenes/Location scouting/Original camera footage/clip-b.mkv")
+            else file
+        },
+    )) {
+        compose.onNodeWithText("Show full path").assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xxhdpi", fontScale = 2.0f)
+    fun shortWindowReview() = capture("torrent-files-landscape-dark", ready, dark = true) {
+        compose.onNodeWithTag("torrent file list").performScrollToKey(12)
+        compose.onNodeWithContentDescription("1 of 5 selected").assertIsDisplayed()
+        compose.onNodeWithText("Start download").assertIsDisplayed()
+    }
 
     private fun captureFilters(name: String, dark: Boolean) = capture(
         name,

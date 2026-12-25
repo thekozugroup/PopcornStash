@@ -4,6 +4,8 @@ Changes to PopcornStash, newest first. Version numbers follow [Semantic Versioni
 
 ## [Unreleased]
 
+- Android remembers a folder search when you return from a collection. You can expand long paths, keep the selected count in view in landscape and follow keyboard focus from **Filter** to the matching files.
+- Android can now finish pairing and open the library without a crash when the server takes time to send its reply. Cancelling a request also stops a stalled response.
 - Review torrent files before the transfer starts. Choose file types, sizes and names, then press **Filter**. Search leaves the selection alone. Check individual progress and finish just the verified files if a transfer stalls.
 - Home and video libraries have resume shelves, local suggestions and collections. Folder tools stay in the library menu.
 - The web and Android apps have more compact controls, frosted navigation, stronger keyboard focus and improved layouts for short screens and larger text.

@@ -5,8 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,6 +38,7 @@ import java.util.concurrent.TimeUnit
 class DownloadFoldersTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val temporary = TemporaryFolder()
+    private val restoration by lazy { StateRestorationTester(compose) }
     private val server = MockWebServer()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val paths = CopyOnWriteArrayList<String>()
@@ -93,7 +96,7 @@ class DownloadFoldersTest {
     @After fun cleanup() { scope.cancel(); server.close() }
     private fun waitFor(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     private fun show(dark: Boolean = false, owner: Boolean = true, initialKey: String = "", onBack: () -> Unit = {}) {
-        compose.setContent { PopcornTheme(darkTheme = dark, reduceMotion = true) { Box(Modifier.fillMaxSize().background(Popcorn.colors.page)) {
+        restoration.setContent { PopcornTheme(darkTheme = dark, reduceMotion = true) { Box(Modifier.fillMaxSize().background(Popcorn.colors.page)) {
             DownloadFoldersScreen("movies", "Movies", services, owner, 96.dp, onBack, {}, {}, {}, initialKey = initialKey)
         } } }
         waitFor(if (failFolders) fallbackMessage(503) else "Harbor collection")
@@ -127,6 +130,89 @@ class DownloadFoldersTest {
         compose.onNodeWithText("Harbor Two").assertExists()
         assertTrue(paths.any { it.startsWith("GET /api/items?") && it.contains("library_id=movies") && it.contains("download_group=download%3Aone") })
         assertTrue(paths.none { it.contains("/folders?") })
+    }
+    @Test fun folderSearchAndVideoSearchSurviveRecreationAndGuardedBackIndependently() {
+        groups = groups + DownloadFolder("download:two", "Harbor lights", 2, 100, 2)
+        show()
+        val search = compose.onNode(hasSetTextAction())
+        search.performTextInput("harB")
+        waitFor("Harbor lights")
+        compose.onNodeWithText("Archive").assertDoesNotExist()
+        open()
+        search.assertTextContains("").assertIsNotFocused()
+        assertTrue(paths.none { "q=harB" in it })
+
+        search.performTextInput("One")
+        waitFor("Harbor One")
+        selectFirstVideo()
+        restoration.emulateSavedInstanceStateRestore()
+        waitEnabled("Move selected")
+        search.assertTextContains("One")
+        assertTrue("q=One" in paths.last { it.startsWith("GET /api/items?") })
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Select Harbor One").assertIsOn()
+        compose.onNodeWithText("Move selected").assertIsEnabled()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Clear selection").performClick()
+
+        waitFor("Harbor lights")
+        search.assertTextContains("harB")
+        compose.onNodeWithText("Archive").assertDoesNotExist()
+        compose.onNodeWithText("Harbor lights").performClick()
+        waitFor("Harbor Two")
+        search.assertTextContains("")
+        compose.onNodeWithText("Move selected").assertDoesNotExist()
+        val request = paths.last { it.startsWith("GET /api/items?") }
+        assertTrue("download_group=download%3Atwo" in request)
+        assertFalse("q=harB" in request || "q=One" in request)
+        assertTrue(writes.isEmpty())
+    }
+    @Test fun toolbarBackRestoresFilteredFolderPositionAfterSortingVideos() {
+        groups = groups + List(40) {
+            DownloadFolder("download:shelf-$it", "Harbor shelf ${100 + it}", 2, 100, it.toLong())
+        }
+        show()
+        compose.onNode(hasSetTextAction()).performTextInput("Harbor")
+        waitFor("Harbor collection")
+        val grid = compose.onNodeWithTag("folder results")
+        grid.performScrollToKey("download:shelf-20")
+        grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 37f) }
+        val anchor = compose.onNodeWithText("Harbor shelf 121")
+        val top = anchor.fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithText("Harbor shelf 122").performClick()
+        waitFor("Harbor One")
+        compose.onNodeWithContentDescription("Sort videos").performClick()
+        compose.onNodeWithText("Recently added").performClick()
+        waitFor("Harbor One")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("Harbor shelf 121")
+        assertEquals(top, anchor.fetchSemanticsNode().boundsInRoot.top, 1f)
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Harbor shelf 121")
+        assertEquals(top, anchor.fetchSemanticsNode().boundsInRoot.top, 1f)
+        grid.performScrollToIndex(0)
+        compose.onNode(hasSetTextAction()).assertTextContains("Harbor")
+        compose.onNodeWithContentDescription("Sort folders")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Name"))
+        compose.onNodeWithText("Archive").assertDoesNotExist()
+    }
+    @Test fun removedCollectionReturnsToFilteredFoldersUntilSearchIsCleared() {
+        show()
+        val search = compose.onNode(hasSetTextAction())
+        search.performTextInput("Harbor")
+        waitFor("Harbor collection")
+        open()
+        groups = groups.drop(1)
+        action("Refresh folders")
+        waitFor("No download folders match. New downloads appear here after import.")
+        search.assertTextContains("Harbor")
+        compose.onNodeWithText("Archive").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        waitFor("Archive")
+        compose.onNodeWithText("Harbor collection").assertDoesNotExist()
+        assertTrue(writes.isEmpty())
     }
     @Test fun refreshDropsDeletedCollectionAndReturnsToRemainingFolders() {
         show(); open()
@@ -180,6 +266,7 @@ class DownloadFoldersTest {
         compose.onNodeWithText("Download folders").assertDoesNotExist()
         action("Show subfolders")
         waitFor("Clips")
+        compose.onNodeWithText("1 video · 100 B").assertIsDisplayed()
         assertTrue(paths.last { it.startsWith("GET /api/items?") }.contains("download_folder="))
         val itemRequests = paths.count { it.startsWith("GET /api/items?") }
         action("Collapse subfolders")

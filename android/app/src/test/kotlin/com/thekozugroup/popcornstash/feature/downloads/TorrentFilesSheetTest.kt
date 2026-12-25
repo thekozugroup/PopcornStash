@@ -2,6 +2,8 @@ package com.thekozugroup.popcornstash.feature.downloads
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -24,9 +27,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.thekozugroup.popcornstash.data.api.TorrentFile
 import com.thekozugroup.popcornstash.data.api.TorrentFileKind
+import com.thekozugroup.popcornstash.ui.theme.Popcorn
 import com.thekozugroup.popcornstash.ui.theme.PopcornTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,10 +54,14 @@ class TorrentFilesSheetTest {
 
     private lateinit var inputMode: InputModeManager
 
-    private fun show() {
+    private var ring = 0
+    private var gap = 0
+    private fun show(dark: Boolean = false, onFilter: () -> Set<Int>? = { calls += "filter"; null }) {
         compose.setContent {
             inputMode = LocalInputModeManager.current
-            PopcornTheme(darkTheme = false, reduceMotion = true) {
+            PopcornTheme(darkTheme = dark, reduceMotion = true) {
+                ring = Popcorn.colors.focus.toArgb()
+                gap = Popcorn.colors.onAccent.toArgb()
                 TorrentFilesContent(
                     shown.value,
                     onToggle = { index ->
@@ -62,11 +71,37 @@ class TorrentFilesSheetTest {
                     onSave = { calls += "save" },
                     onCancel = { calls += "cancel" },
                     onRetry = { calls += "retry" },
-                    onFilter = { calls += "filter"; null },
+                    onFilter = onFilter,
                     onSkip = { calls += "skip ${it.index} ${it.path}" },
                     onFinish = { calls += "finish selected=${it.selected.sorted()} complete=${it.completed.sorted()}" },
                 )
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h700dp-mdpi")
+    fun selectedUnitHasAContrastingFocusGapInLight() = checkSelectedFocus(false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h700dp-mdpi")
+    fun selectedUnitHasAContrastingFocusGapInDark() = checkSelectedFocus(true)
+
+    private fun checkSelectedFocus(dark: Boolean) {
+        show(dark)
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val selected = compose.onNodeWithText("MB")
+        selected.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        val pixels = selected.captureToImage().toPixelMap()
+        val x = pixels.width / 2
+        val y = pixels.height / 2
+        for (edge in listOf<(Int) -> Int>(
+            { pixels[x, it].toArgb() }, { pixels[x, pixels.height - 1 - it].toArgb() },
+            { pixels[it, y].toArgb() }, { pixels[pixels.width - 1 - it, y].toArgb() },
+        )) {
+            assertEquals(ring, edge(0))
+            assertEquals(ring, edge(1))
+            assertEquals(gap, edge(2))
         }
     }
 
@@ -96,6 +131,7 @@ class TorrentFilesSheetTest {
             shown.value = manifest.copy(draft = TorrentRuleDraft(enabled = true, include = "Film"))
         }
         compose.onNodeWithText("Name contains").assertExists()
+        compose.onNodeWithText("Matches file and folder names.", substring = true).assertExists()
         compose.onNodeWithText("Hide name filters").performScrollTo().performClick()
         compose.onNodeWithText("Name contains").assertDoesNotExist()
         compose.runOnIdle { shown.value = shown.value.copy(refreshing = true) }
@@ -128,6 +164,45 @@ class TorrentFilesSheetTest {
         compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("retry", "cancel"), calls)
+    }
+
+    @Test
+    fun filteringDoesNotLeaveKeyboardFocusBehindAnEmptySearch() {
+        shown.value = shown.value.copy(reviewRequired = true)
+        show { setOf(4) }
+        compose.onNodeWithText("Find files").performScrollTo().performTextInput("missing")
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        compose.onNodeWithText("Filter").performScrollTo()
+            .performSemanticsAction(SemanticsActions.RequestFocus).performClick()
+        compose.onNodeWithContentDescription("Find files").assertIsDisplayed().assertIsFocused()
+        compose.onNodeWithText("No matching files.").assertIsDisplayed()
+    }
+
+    @Test
+    fun applyingFilterWithAKeyboardFocusesTheFirstMatchEvenWhenOffscreen() {
+        val many = (1..99).map { TorrentFile(it, "Part $it.mkv", 1000, TorrentFileKind.Video, it == 1) }
+        shown.value = shown.value.copy(files = many, reviewRequired = true, selected = setOf(1))
+        show {
+            setOf(83, 92).also { shown.value = shown.value.copy(selected = it) }
+        }
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        compose.onNodeWithText("Filter").performScrollTo()
+            .performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused().performClick()
+        compose.onNodeWithTag("torrent file 83").assertIsDisplayed().assertIsFocused().assertIsOn()
+            .performClick().assertIsOff().assertIsFocused()
+    }
+
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xxhdpi", fontScale = 2.0f)
+    fun shortReviewKeepsTheChangingCountAndStartVisibleAtTheLastFile() {
+        val many = (1..99).map { TorrentFile(it, "Part $it.mkv", 1000, TorrentFileKind.Video, true) }
+        shown.value = shown.value.copy(files = many, reviewRequired = true, selected = many.map { it.index }.toSet())
+        show()
+        compose.onNodeWithTag("torrent file list").performScrollToKey(99)
+        compose.onNodeWithContentDescription("99 of 99 selected").assertIsDisplayed()
+        compose.onNodeWithTag("torrent file 99").assertIsDisplayed().performClick().assertIsOff()
+        compose.onNodeWithContentDescription("98 of 99 selected").assertIsDisplayed()
+        compose.onNodeWithText("Start download").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
     }
 
     @Test
@@ -187,6 +262,28 @@ class TorrentFilesSheetTest {
         )
         shown.value = shown.value.copy(files = active, selected = setOf(4, 8))
         show()
+    }
+
+    @Test
+    fun activeFilePathExpandsAndCollapsesWithoutSkipping() {
+        val path = "Synthetic/".repeat(14) + "chapter.mkv"
+        val active = files[0].copy(path = path, selected = true, verifiedBytes = 1, complete = false)
+        shown.value = shown.value.copy(files = listOf(active, files[1].copy(selected = true)), selected = setOf(4, 8))
+        show()
+        fun layout(): TextLayoutResult {
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(path, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            return results.single()
+        }
+        assertEquals(2, layout().lineCount)
+        compose.onNodeWithText("Show full path").performClick()
+        assertTrue(layout().lineCount > 2)
+        assertFalse(layout().hasVisualOverflow)
+        compose.onNodeWithText("Collapse path").performClick()
+        assertEquals(2, layout().lineCount)
+        compose.onNodeWithContentDescription("Skip $path").assertIsEnabled()
+        assertTrue(calls.isEmpty())
     }
 
     @Test
@@ -256,6 +353,7 @@ class TorrentFilesSheetTest {
         compose.onNodeWithText("Start download").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithText("Cancel").assertIsDisplayed()
         filter.performClick()
+        filter.assertIsFocused()
         assertEquals(listOf("filter"), calls)
     }
 

@@ -43,6 +43,7 @@ fun SwitchRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .then(if (enabled) Modifier.actionFocus() else Modifier)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(horizontal = horizontalPadding, vertical = Popcorn.spacing.s),
         verticalAlignment = Alignment.CenterVertically,

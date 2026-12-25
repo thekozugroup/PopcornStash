@@ -2,6 +2,7 @@ package com.thekozugroup.popcornstash.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.SegmentedButtonColors
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -23,6 +24,11 @@ internal fun ChoiceSegments(content: @Composable SingleChoiceSegmentedButtonRowS
         content = content,
     )
 }
+
+/** Separate the focus outline from the selected fill with a 1dp contrasting gap. */
+@Composable
+internal fun Modifier.choiceSegmentTarget(selected: Boolean): Modifier =
+    heightIn(min = Popcorn.spacing.minTouch).actionFocus(contrastGap = selected)
 
 @Composable
 fun choiceSegmentColors(background: Color = Popcorn.colors.subtle): SegmentedButtonColors {

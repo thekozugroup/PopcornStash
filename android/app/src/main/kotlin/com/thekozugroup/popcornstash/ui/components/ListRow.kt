@@ -40,7 +40,9 @@ fun ListRow(
     horizontalPadding: Dp = Popcorn.spacing.gutter,
 ) {
     val clickable = if (onClick != null) {
-        Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+        Modifier
+            .actionFocus()
+            .clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
     } else {
         Modifier
     }

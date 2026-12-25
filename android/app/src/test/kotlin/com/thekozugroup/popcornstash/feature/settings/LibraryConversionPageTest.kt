@@ -25,6 +25,14 @@ import org.robolectric.annotation.Config
 class LibraryConversionPageTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun activityCountsOnePendingVideo() {
+        val view = LibraryConversion(policy = ConversionPolicy(enabled = true), pending = 1)
+        compose.setContent { PopcornTheme {
+            LibraryConversionPage(ConversionUi(view, view.policy), {}, {}, {}, {})
+        } }
+        compose.onNodeWithText("1 video waiting to be checked.").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun onlyTheActiveConversionButtonAnnouncesWorking() {
         val view = LibraryConversion(policy = ConversionPolicy(enabled = true),
             jobs = listOf(ConversionJob("one", title = "Sample", state = "failed")))

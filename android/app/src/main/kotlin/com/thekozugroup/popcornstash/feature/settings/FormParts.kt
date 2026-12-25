@@ -42,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.thekozugroup.popcornstash.ui.components.actionFocus
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
 // The form parts of Settings and the library editor (android/DESIGN.md, Library editor):
@@ -117,7 +118,8 @@ fun RadioRow(
         label = label,
         description = description,
         enabled = enabled,
-        modifier = modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
+        modifier = (if (enabled) modifier.actionFocus() else modifier)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
     ) {
         RadioButton(
             selected = selected,
@@ -148,7 +150,8 @@ fun CheckRow(
         label = label,
         description = description,
         enabled = enabled,
-        modifier = modifier.toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
+        modifier = (if (enabled) modifier.actionFocus() else modifier)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
     ) {
         Checkbox(
             checked = checked,

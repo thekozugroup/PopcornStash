@@ -214,7 +214,7 @@ class TorrentFilesFlowTest {
         val min = compose.onNodeWithText("Min")
         discard.assertDoesNotExist()
         min.performTextInput("10")
-        compose.onNodeWithText("Apply or discard filter changes.").assertIsDisplayed()
+        compose.onNodeWithText("Choose Filter or discard changes.").assertIsDisplayed()
         compose.onNodeWithTag("torrent file list").performScrollToKey(8)
         audio.performScrollTo().performClick().assertIsOn()
         start.assertIsNotEnabled()

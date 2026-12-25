@@ -1,7 +1,7 @@
 package com.thekozugroup.popcornstash.feature.downloads
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +30,7 @@ import androidx.compose.material3.SegmentedButton
 import com.thekozugroup.popcornstash.ui.components.choiceSegmentColors
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegmentMark
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegments
+import com.thekozugroup.popcornstash.ui.components.choiceSegmentTarget
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
@@ -81,6 +82,7 @@ import com.thekozugroup.popcornstash.ui.components.QuietButton
 import com.thekozugroup.popcornstash.ui.components.SearchField
 import com.thekozugroup.popcornstash.ui.components.SecondaryButton
 import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
+import com.thekozugroup.popcornstash.ui.components.actionFocus
 import com.thekozugroup.popcornstash.ui.theme.Popcorn
 
 @Composable
@@ -257,12 +259,16 @@ fun TorrentFilesContent(
         }
         val selection: @Composable () -> Unit = {
             Spacer(Modifier.height(Popcorn.spacing.xs))
-            val count = if (compact) "${selected.size}/${state.files.size}" else "${selected.size} of ${state.files.size}"
-            Text("$count selected · ${formatBytes(bytes)}", style = Popcorn.type.action.copy(fontFeatureSettings = "tnum"),
-                color = Popcorn.colors.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (short) {
+                Text("${formatBytes(bytes)} selected", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+            } else {
+                val count = if (compact) "${selected.size}/${state.files.size}" else "${selected.size} of ${state.files.size}"
+                Text("$count selected · ${formatBytes(bytes)}", style = Popcorn.type.action.copy(fontFeatureSettings = "tnum"),
+                    color = Popcorn.colors.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
             if (!managing && !state.requiresReopen && state.filterError == null) {
                 if (state.filtersPending) {
-                    val hint = if (onDiscardFilterChanges == null) "Tap Filter to update selection." else "Apply or discard filter changes."
+                    val hint = if (onDiscardFilterChanges == null) "Tap Filter to update selection." else "Choose Filter or discard changes."
                     Text(hint, style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
                 } else if (state.selected.isEmpty()) FieldError("Select at least one file.")
             }
@@ -274,6 +280,9 @@ fun TorrentFilesContent(
         val focus = LocalFocusManager.current
         val input = LocalInputModeManager.current
         val reopenFocus = remember { FocusRequester() }
+        var destination by remember(state.download.id, state.reviewRequired, search, managing, state.canEdit) {
+            mutableStateOf<FilterDestination?>(null)
+        }
         LaunchedEffect(state.error, state.requiresReopen) {
             if (state.requiresReopen) {
                 if (input.inputMode == InputMode.Keyboard) reopenFocus.requestFocus() else focus.clearFocus()
@@ -331,11 +340,18 @@ fun TorrentFilesContent(
                         TorrentRules(state, compact, showNameFilters, { nameFiltersOverride = !showNameFilters },
                             onDraft, onType, onDiscardFilterChanges) {
                             val matches = onFilter() ?: return@TorrentRules
-                            focus.clearFocus()
                             // Heading, rules, search (with the inline summary on short screens), then files.
                             val first = visible.indexOfFirst { it.index in matches }
-                            val unchanged = !state.reviewRequired && matches == state.expectedSelected
-                            listState.requestScrollToItem(if (unchanged || first <= 0) 2 else 3 + first)
+                            if (input.inputMode == InputMode.Keyboard) {
+                                // Empty results still need a place to continue editing the selection.
+                                val target = first.coerceAtLeast(0)
+                                destination = FilterDestination(visible.getOrNull(target)?.index)
+                                listState.requestScrollToItem(if (visible.isEmpty()) 2 else 3 + target)
+                            } else {
+                                focus.clearFocus()
+                                val unchanged = !state.reviewRequired && matches == state.expectedSelected
+                                listState.requestScrollToItem(if (unchanged || first <= 0) 2 else 3 + first)
+                            }
                         }
                     }
                 }
@@ -350,7 +366,8 @@ fun TorrentFilesContent(
                     // Keep file indices stable while the keyboard opens or closes.
                     if (short && pending == null) selection()
                     Spacer(Modifier.height(Popcorn.spacing.xs))
-                    SearchField(search, { search = it }, "Find files", enabled = !state.busy)
+                    SearchField(search, { search = it }, "Find files", enabled = !state.busy,
+                        modifier = Modifier.afterFilter(destination != null && destination?.index == null) { destination = null })
                     if (visible.isEmpty()) Text("No matching files.", style = Popcorn.type.body, color = Popcorn.colors.textMuted)
                 }
                 items(visible, key = { it.index }, contentType = { managing }) { file ->
@@ -363,7 +380,8 @@ fun TorrentFilesContent(
                         description = if (state.reviewRequired) "${file.kind.label} · ${formatBytes(file.size)}"
                             else file.transferDescription(file.index in state.selected),
                         enabled = state.canEdit,
-                        modifier = Modifier.testTag("torrent file ${file.index}"),
+                        modifier = Modifier.testTag("torrent file ${file.index}")
+                            .afterFilter(destination?.index == file.index) { destination = null },
                     )
                 }
             }
@@ -374,6 +392,13 @@ fun TorrentFilesContent(
         } else if (hasFiles && !short) selection()
         Spacer(Modifier.height(if (compact) Popcorn.spacing.xs else Popcorn.spacing.m))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.xs, Alignment.End)) {
+            if (short && hasFiles && pending == null) {
+                Text("${selected.size}/${state.files.size}", style = Popcorn.type.action.copy(fontFeatureSettings = "tnum"),
+                    color = Popcorn.colors.text, modifier = Modifier.weight(1f).align(Alignment.CenterVertically).clearAndSetSemantics {
+                        contentDescription = "${selected.size} of ${state.files.size} selected"
+                        liveRegion = LiveRegionMode.Polite
+                    })
+            }
             val action = if (short) Modifier else Modifier.fillMaxWidth()
             if (state.requiresReopen) {
                 val label = if (state.hasDraft) "Discard and reopen" else "Reopen files"
@@ -412,7 +437,7 @@ private fun TorrentRules(
                     Row(horizontalArrangement = Arrangement.spacedBy(space.s)) {
                         pair.forEach { kind ->
                             CheckRow(kind.label, kind in state.types, onToggle = { onType(kind) },
-                                enabled = enabled, modifier = Modifier.weight(1f).ruleFocus())
+                                enabled = enabled, modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -423,7 +448,7 @@ private fun TorrentRules(
                 val selected = label == unit
                 SegmentedButton(
                     selected = selected, onClick = { onDraft(draft.copy(gigabytes = label == "GB")) },
-                    enabled = enabled, modifier = Modifier.heightIn(min = space.minTouch).ruleFocus(),
+                    enabled = enabled, modifier = Modifier.choiceSegmentTarget(selected),
                     shape = Popcorn.shapes.control, colors = choiceSegmentColors(),
                     icon = { ChoiceSegmentMark(selected) }, label = { Text(label) },
                 )
@@ -442,7 +467,7 @@ private fun TorrentRules(
         if (expanded) {
             RuleField("Name contains", draft.include, { onDraft(draft.copy(include = it)) }, enabled)
             RuleField("Name excludes", draft.exclude, { onDraft(draft.copy(exclude = it)) }, enabled)
-            Text("Separate names with commas.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
+            Text("Matches file and folder names. Use commas.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
         }
         if (state.types.isNotEmpty()) Text("Filter replaces manual choices.", style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
         FieldError(state.filterError)
@@ -487,11 +512,18 @@ private fun TorrentRules(
     }
 }
 
+// A null index targets Find files when the current search hides every row.
+private data class FilterDestination(val index: Int?)
+
+/** Ask for focus after the lazy list composes the destination, including offscreen matches. */
 @Composable
-private fun Modifier.ruleFocus(): Modifier {
-    var focused by remember { mutableStateOf(false) }
-    return onFocusChanged { focused = it.isFocused }
-        .then(if (focused) Modifier.border(2.dp, Popcorn.colors.focus, Popcorn.shapes.control) else Modifier)
+private fun Modifier.afterFilter(requested: Boolean, onDone: () -> Unit): Modifier {
+    val requester = remember { FocusRequester() }
+    if (requested) LaunchedEffect(requester) {
+        requester.requestFocus()
+        onDone()
+    }
+    return focusRequester(requester)
 }
 
 @Composable
@@ -501,8 +533,17 @@ private fun TorrentFileProgressRow(file: TorrentFile, canSkip: Boolean, onSkip: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Popcorn.spacing.s),
     ) {
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs)) {
-            Text(file.path, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = Popcorn.type.item, color = Popcorn.colors.text)
+        var expanded by remember(file.path) { mutableStateOf(false) }
+        var clipped by remember(file.path) { mutableStateOf(false) }
+        val details = if (clipped || expanded) {
+            Modifier.heightIn(min = Popcorn.spacing.minTouch).actionFocus().clickable(role = Role.Button) { expanded = !expanded }
+        } else Modifier.semantics(mergeDescendants = true) {}
+        Column(Modifier.weight(1f).then(details), verticalArrangement = Arrangement.spacedBy(Popcorn.spacing.xxs)) {
+            Text(file.path, maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                style = Popcorn.type.item, color = Popcorn.colors.text,
+                onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
+            if (clipped || expanded) Text(if (expanded) "Collapse path" else "Show full path",
+                style = Popcorn.type.action, color = Popcorn.colors.text)
             Text(file.transferDescription(file.selected), style = Popcorn.type.metadata, color = Popcorn.colors.textMuted)
             if (file.selected && file.size > 0) {
                 val verified = file.verifiedBytes?.takeIf { it in 1..file.size }

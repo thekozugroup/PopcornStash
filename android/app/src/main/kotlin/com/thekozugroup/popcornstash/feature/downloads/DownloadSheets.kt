@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -52,6 +51,7 @@ import com.thekozugroup.popcornstash.data.api.Download
 import com.thekozugroup.popcornstash.data.api.Structure
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegmentMark
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegments
+import com.thekozugroup.popcornstash.ui.components.choiceSegmentTarget
 import com.thekozugroup.popcornstash.ui.components.ConfirmDialog
 import com.thekozugroup.popcornstash.ui.components.choiceSegmentColors
 import com.thekozugroup.popcornstash.ui.components.PrimaryButton
@@ -340,7 +340,7 @@ private fun KindChoice(selected: Category, enabled: Boolean, onSelect: (Category
         options.forEach { (category, label) ->
             SegmentedButton(
                 selected = selected == category,
-                modifier = Modifier.heightIn(min = Popcorn.spacing.minTouch),
+                modifier = Modifier.choiceSegmentTarget(selected == category),
                 onClick = { onSelect(category) },
                 enabled = enabled,
                 shape = Popcorn.shapes.control,

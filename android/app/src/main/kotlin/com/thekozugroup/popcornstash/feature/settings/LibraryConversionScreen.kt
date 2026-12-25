@@ -305,7 +305,12 @@ internal fun LibraryConversionPage(
             FormSection("Storage savings", "Verified replacements for videos still in this library.") {
                 StorageSummary(view.savings)
             }
-            FormSection("Activity", if (view.policy.enabled) "${view.pending} videos waiting to be checked." else "Automatic conversion is off.") {
+            val waiting = when {
+                !view.policy.enabled -> "Automatic conversion is off."
+                view.pending == 1 -> "1 video waiting to be checked."
+                else -> "${view.pending} videos waiting to be checked."
+            }
+            FormSection("Activity", waiting) {
                 val canClear = state.canEdit && view.jobs.any { it.finished }
                 var clearing by remember(view.base, libraryName, canClear) { mutableStateOf(false) }
                 ConversionActionRow(state, ConversionOperation.Clear) { busy ->

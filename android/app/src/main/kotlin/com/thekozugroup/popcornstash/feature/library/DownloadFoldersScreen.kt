@@ -42,8 +42,19 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
     var collapsed by rememberSaveable(id, key) { mutableStateOf(true) }
     var tree by remember(id, key, folder) { mutableStateOf<DownloadTree?>(null) }
     var preview by remember(id, key, folder) { mutableStateOf<RenameFolderPreview?>(null) }
-    var query by rememberSaveable(id, key) { mutableStateOf("") }
-    var sort by rememberSaveable(id) { mutableStateOf("title") }
+    // Keep the folder list alive while a collection has its own search and ordering.
+    val folderQuery = rememberSaveable(id, initialKey) { mutableStateOf("") }
+    val folderSort = rememberSaveable(id, initialKey) { mutableStateOf("title") }
+    val videoQuery = rememberSaveable(id, key) { mutableStateOf("") }
+    val videoSort = rememberSaveable(id, key) { mutableStateOf("title") }
+    var query by if (key.isEmpty()) folderQuery else videoQuery
+    var sort by if (key.isEmpty()) folderSort else videoSort
+    val folderGrid = rememberSaveable(
+        id, initialKey, folderQuery.value, folderSort.value, saver = LazyGridState.Saver,
+    ) { LazyGridState() }
+    val videoGrid = rememberSaveable(
+        id, key, folder, collapsed, videoQuery.value, videoSort.value, saver = LazyGridState.Saver,
+    ) { LazyGridState() }
     var groups by remember(id) { mutableStateOf<List<DownloadFolder>?>(null) }
     var files by remember(id, key, folder, collapsed, query, sort) { mutableStateOf(emptyList<Item>()) }
     var cursor by remember(id, key, folder, collapsed, query, sort) { mutableStateOf<String?>(null) }
@@ -71,6 +82,9 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
     val api = services.api
     val pictures = com.thekozugroup.popcornstash.ui.media.LocalPictures.current
     val group = groups?.firstOrNull { it.key == key }
+    fun folderSummary(count: Int, size: Long) =
+        "${services.format.count(count.toLong(), "video")} · ${services.format.bytes(size)}"
+
     fun message(e: Exception): String { if (e is CancellationException) throw e; return (e as? ApiException)?.message ?: "PopcornStash did not answer. Try again." }
     fun request(after: String? = null) = ItemQuery(libraryId = id, downloadGroup = key, downloadFolder = if (collapsed) null else folder, q = query.trim(), sort = sort, order = if (sort == "title") "asc" else "desc", limit = 60, cursor = after)
     fun clearSelection() {
@@ -279,7 +293,8 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
             })
     }) { top ->
         val results: LazyGridScope.() -> Unit = {
-            item("view", span = { GridItemSpan(maxLineSpan) }) {
+            // A new scope gets a fresh editor, without carrying over focus or IME composition.
+            item("view:$id:$key", span = { GridItemSpan(maxLineSpan) }) {
                 Column(gutter, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment = Alignment.CenterVertically) {
                         SearchField(
@@ -335,7 +350,7 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
                 val visible = groups.orEmpty().filter { it.name.contains(query, ignoreCase = true) }.let { values -> when (sort) { "size" -> values.sortedByDescending { it.size }; "added" -> values.sortedByDescending { it.addedAt }; else -> values.sortedBy { it.name.lowercase() } } }
                 items(visible, key = { it.key }, span = { GridItemSpan(maxLineSpan) }) { folder ->
                     Column {
-                        ListRow(folder.name, horizontalPadding = 0.dp, supporting = "${folder.itemCount} videos · ${services.format.bytes(folder.size)}", onClick = if (busy) null else ({ key = folder.key }), leading = { LucideIcon(PopcornIcons.Folder, null) })
+                        ListRow(folder.name, horizontalPadding = 0.dp, supporting = folderSummary(folder.itemCount, folder.size), onClick = if (busy) null else ({ key = folder.key }), leading = { LucideIcon(PopcornIcons.Folder, null) })
                         RowDivider(inset = false)
                     }
                 }
@@ -343,7 +358,7 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
             } else {
                 if(!collapsed) items(tree?.folders.orEmpty(),key={"folder:${it.folder}"},span={GridItemSpan(maxLineSpan)}) { child ->
                     Column {
-                        ListRow(child.name, horizontalPadding = 0.dp, supporting="${child.itemCount} videos · ${services.format.bytes(child.size)}",
+                        ListRow(child.name, horizontalPadding = 0.dp, supporting = folderSummary(child.itemCount, child.size),
                             onClick = if (busy) null else ({ changeFolder(child.folder) }), leading = { LucideIcon(PopcornIcons.Folder, null) })
                         RowDivider(inset = false)
                     }
@@ -395,6 +410,12 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
             }
             LazyVerticalGrid(
                 modifier = Modifier.testTag("folder results"),
+                // Measuring a short placeholder would clamp a saved result position to the top.
+                state = when {
+                    loading || loadError != null -> remember { LazyGridState() }
+                    key.isEmpty() -> folderGrid
+                    else -> videoGrid
+                },
                 columns = GridCells.Adaptive(180.dp),
                 contentPadding = PaddingValues(top = top, start = Popcorn.spacing.gutter, end = Popcorn.spacing.gutter, bottom = bottomClearance),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -422,7 +443,9 @@ fun DownloadFoldersScreen(id: String, name: String, services: LibraryServices, i
             preview?.let { value ->
                 Text("From: ${value.from}",style=Popcorn.type.metadata)
                 Text("To: ${value.to}",style=Popcorn.type.metadata)
-                Text("${value.fileCount} files in ${value.folderCount} folders",style=Popcorn.type.metadata)
+                val files = services.format.count(value.fileCount.toLong(), "file")
+                val folders = services.format.count(value.folderCount.toLong(), "folder")
+                Text("$files in $folders", style = Popcorn.type.metadata)
                 value.blocked.forEach{Text(it,color=Popcorn.colors.error,style=Popcorn.type.metadata)}
             }
             TextField(newName, { newName = it;preview=null }, label = { Text("Folder name") }, singleLine = true, enabled = !busy, colors = popcornFieldColors(), shape = Popcorn.shapes.control)

@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegmentMark
 import com.thekozugroup.popcornstash.ui.components.ChoiceSegments
+import com.thekozugroup.popcornstash.ui.components.choiceSegmentTarget
 import com.thekozugroup.popcornstash.ui.components.choiceSegmentColors
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -186,7 +187,7 @@ private fun SeasonPicker(seasons: List<Int>, selected: Int, onSelect: (Int) -> U
                     shape = Popcorn.shapes.control,
                     icon = { ChoiceSegmentMark(season == selected) },
                     colors = choiceSegmentColors(),
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier.choiceSegmentTarget(season == selected),
                 ) {
                     Text(
                         if (seasons.size > 3 && season != 0) "S$season" else MediaFormat.seasonName(season),

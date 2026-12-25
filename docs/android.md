@@ -18,12 +18,14 @@ Removing a library keeps its files by default. An owner who chooses **Also remov
 
 ## Download the current test APK
 
-[Download the signed test APK](https://github.com/thekozugroup/PopcornStash/releases/download/test-build-android-205/popcornstash-debug.apk) · [Build 205 and checksum](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-205)
+[Download the signed test APK](https://github.com/thekozugroup/PopcornStash/releases/download/test-build-android-206/popcornstash-debug.apk) · [Build 206 and checksum](https://github.com/thekozugroup/PopcornStash/releases/tag/test-build-android-206)
 
 1. Download the APK and its `.sha256` file from the same GitHub release. Check the APK’s SHA-256 digest against the one in the checksum file. On a Mac, run `shasum -a 256 -c popcornstash-debug.apk.sha256` in the download folder. On Linux, use `sha256sum -c popcornstash-debug.apk.sha256`. Both should report `OK`. Stop if the values differ.
 2. Open the verified APK in Files on your Android device. If prompted, allow this source to install apps only for the installation. Keep [Play Protect](https://support.google.com/googleplay/answer/2812853) enabled. If it flags the app, stop and check the release.
 3. Choose **Install** for the first copy or **Update** to keep your data when upgrading a test build signed with the same key. If Android rejects the signature, keep your existing installation while you check which build you have.
-4. Open the app, complete the biometric check and [pair with a code](#pair-with-a-code).
+4. Open the app and complete the biometric check. If you see the sign-in screen, [pair with a code](#pair-with-a-code).
+
+**Already on build 205?** If the app closes after pairing or opening a library, install 206 over your existing copy. This fixes a crash while loading replies from the server. If Home opens after you unlock, your pairing is still active.
 
 For a USB upgrade, use `adb install -r popcornstash-debug.apk`. This prerelease requires a manual update. The in-app updater is for production-signed releases.
 
@@ -59,7 +61,9 @@ The phone then appears by model name in **Settings → Devices**. Removing it th
 
 ### Search and file organization
 
-Open a library's three-dot menu and choose **Folder view**. Inside a collection, **Show subfolders** and **Collapse subfolders** change only what you see. Owners can choose **Select videos** or **Organize files** to move items. Open **Browse files** as a member.
+Open a library's three-dot menu and choose **Folder view**. Search or sort the folders, then open a collection to search its videos separately. Back restores your folder search, sorting and place in the list.
+
+Inside a collection, **Show subfolders** and **Collapse subfolders** change only what you see. Owners can choose **Select videos** or **Organize files** to move items. Open **Browse files** as a member.
 
 - **Rename folder** changes the actual folder on the server. Review the proposed changes before confirming.
 - **Flatten files** gathers files under the download folder. Check the preview before choosing **Move files**. Conflicts, stale previews or active work can prevent a move.
@@ -104,9 +108,11 @@ A magnet link needs a peer to share its file list. When the list arrives, **Revi
 3. Tap **Filter** to replace the selection across the whole torrent. Pending edits and invalid rules leave your current choices in place. Applying valid rules with no types clears all checkboxes.
 4. Adjust individual files, check the selected count and total size, then tap **Start download**. If nothing matches, choose files manually.
 
+On a short screen the count stays beside the action buttons. With a keyboard, **Filter** moves focus to the first visible match. **Find files** narrows the list without changing your choices.
+
 ### Viewing a transfer’s files
 
-To check a slow download, open **Files and progress**. Choose **Skip** for a file with verified but incomplete progress, or **Edit selection** for several files. If another device changes the selection, review the current list before saving again. Opening a transfer preserves its selection.
+To check a slow download, open **Files and progress**. Use **Show full path** to tell similar items apart. Choose **Skip** for a file with verified but incomplete progress, or **Edit selection** for several files. If another device changes the selection, review the current list before saving again. Opening a transfer preserves its selection.
 
 When some selected files are complete, **Finish completed** shows how many you can import. Confirming discards unfinished and skipped files. **Keep downloading** leaves the transfer running.
 
